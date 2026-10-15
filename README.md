@@ -1,17 +1,35 @@
-# blindsolveit
+# BlindSolveIT
 
-A new Flutter project.
+App Android realizzata con Flutter per imparare e allenarsi nel "blind solving" (risoluzione a occhi bendati) del cubo di Rubik. Instaura una connessione a uno "smart cube" di marca GAN, registra le mosse via Bluetooth Low Energy durante la solve e analizza gli errori.
 
-## Getting Started
+Progetto della tesi di laurea triennale in Ingegneria Informatica, Università degli Studi di Bergamo.
 
-This project is a starting point for a Flutter application.
+## Architettura
 
-A few resources to get you started if this is your first Flutter project:
+Il progetto segue le regole della Clean Architecture. Ogni strato è una cartella di `lib/`, con gli stessi nomi del Component Diagram:
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- `entities/`: strato 1, il Domain Model.
+- `use_cases/`: strato 2, la logica dell'applicazione. In `interfaces/` le interfacce che questo strato richiede agli strati esterni.
+- `interface_adapters/`: strato 3. In `interfaces/` le interfacce richieste a Frameworks & Drivers, in `presenters/` i ViewModel.
+- `frameworks_drivers/`: strato 4: driver GAN, database, file system, renderer 3D, interfaccia utente. In `app/` il widget dell'app e il collegamento tra interfacce e implementazioni (provider Riverpod).
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+La cartella `test/` ripete la struttura di `lib/`.
+
+### Regola delle dipendenze
+
+Gli import vanno solo verso l'interno: `entities/` non importa nulla del progetto, `use_cases/` importa solo da `entities/`, `interface_adapters/` dai due strati interni, `frameworks_drivers/` da tutti. `entities/` e `use_cases/` sono Dart puro, senza Flutter né Riverpod.
+
+## Convenzioni
+
+- Nomi nel codice in inglese; le interfacce hanno il prefisso `I`, come nel diagramma.
+- Commenti e messaggi dei commit in italiano; ogni commit cita la card della board (per esempio `#12`).
+- Testi dell'interfaccia in italiano, tutti in `frameworks_drivers/ui/app_strings.dart`: nessun testo visibile all'utente è scritto direttamente nei widget, così l'app si può tradurre facilmente in caso di necessità.
+- Formattazione con `dart format`, controllo con `flutter analyze` (regole di `flutter_lints`).
+
+## Avvio
+
+Requisiti: Flutter 3.47.7 (stable), telefono Android con il debug USB attivo.
+
+    flutter pub get
+    flutter run
+    flutter test
