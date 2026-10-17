@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/home_screen.dart';
 
 class BlindSolveItApp extends StatelessWidget {
   const BlindSolveItApp({super.key});
@@ -10,10 +11,7 @@ class BlindSolveItApp extends StatelessWidget {
     return MaterialApp(
       title: AppStrings.appTitle,
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.indigo)),
-      home: Scaffold(
-        appBar: AppBar(title: const Text(AppStrings.appTitle)),
-        body: const Center(child: Text(AppStrings.underConstruction)),
-      ),
+      home: const HomeScreen(),
     );
   }
 }
