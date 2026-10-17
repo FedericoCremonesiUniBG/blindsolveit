@@ -5,6 +5,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_mac.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_constants.dart';
 
 /// Schermata provvisoria (card #7): cerca i cubi GAN e confronta l'indirizzo
 /// della scansione con il MAC trasmesso nei dati del produttore.
@@ -22,6 +23,8 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
   bool _scanning = false;
   String? _error;
 
+  String? _gattCheck;
+
   Future<void> _startScan() async {
     setState(() {
       _devices.clear();
@@ -32,7 +35,7 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
       await UniversalBle.requestPermissions();
       _scanSubscription = UniversalBle.scanStream.listen(_onDeviceFound);
       await UniversalBle.startScan(
-        scanFilter: ScanFilter(withNamePrefix: ['GAN']),
+        scanFilter: ScanFilter(withNamePrefix: [GanGen4.namePrefix]),
       );
     } catch (e) {
       await _scanSubscription?.cancel();
@@ -73,6 +76,41 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
     return null;
   }
 
+  Future<void> _checkGanServices(BleDevice device) async {
+    if (_scanning) await _stopScan();
+    setState(() {
+      _error = null;
+      _gattCheck = AppStrings.bleTestConnecting;
+    });
+    try {
+      await device.connect();
+      final services = await device.discoverServices();
+      final gen4 = services.where((s) => s.uuid == GanGen4.service).firstOrNull;
+      final characteristics =
+          gen4?.characteristics.map((c) => c.uuid).toSet() ?? <String>{};
+      if (!mounted) return;
+      setState(() {
+        _gattCheck = AppStrings.bleTestGattCheck(
+          service: gen4 != null,
+          command: characteristics.contains(GanGen4.commandCharacteristic),
+          state: characteristics.contains(GanGen4.stateCharacteristic),
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _gattCheck = null;
+        _error = e.toString();
+      });
+    } finally {
+      try {
+        await device.disconnect();
+      } catch (_) {
+        // Se la connessione non è mai riuscita non c'è niente da chiudere.
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final devices = _devices.values.toList();
@@ -92,6 +130,11 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
             ),
           ),
           if (_error != null) Text(AppStrings.bleTestError(_error!)),
+          if (_gattCheck != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(_gattCheck!),
+            ),
           Expanded(
             child: devices.isEmpty
                 ? const Center(child: Text(AppStrings.bleTestNoDevices))
@@ -131,6 +174,10 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
                   '${data.payloadRadix16}',
                 ),
               ),
+            TextButton(
+              onPressed: () => _checkGanServices(device),
+              child: const Text(AppStrings.bleTestCheckServices),
+            ),
           ],
         ),
       ),
