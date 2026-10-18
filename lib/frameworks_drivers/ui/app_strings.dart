@@ -26,4 +26,24 @@ abstract final class AppStrings {
       'Servizio Gen4: ${service ? 'sì' : 'no'}\n'
       'Caratteristica dei comandi: ${command ? 'sì' : 'no'}\n'
       'Caratteristica delle notifiche: ${state ? 'sì' : 'no'}';
+
+  // Schermata del registro delle mosse (provvisoria, card #13)
+  static const moveLogOpen = 'Registra mosse';
+  static const moveLogTitle = 'Registro mosse';
+  static const moveLogReady = 'Connesso: esegui le mosse sul cubo';
+  static const moveLogDisconnected = 'Cubo disconnesso';
+  static const moveLogEmpty = 'Nessuna mossa ricevuta';
+  static const moveLogClear = 'Azzera';
+  static const moveLogCopy = 'Copia';
+  static const moveLogCopied = 'Registro copiato';
+  static String moveLogRow({
+    required int gesture,
+    required int message,
+    required int serial,
+    required String move,
+    required int cubeTimestamp,
+    required int? delta,
+  }) =>
+      'G$gesture  N$message  #$serial  ${move.padRight(2)}  '
+      't=$cubeTimestamp  d=${delta ?? '-'}';
 }

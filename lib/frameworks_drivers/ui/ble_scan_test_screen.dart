@@ -5,6 +5,7 @@ import 'package:universal_ble/universal_ble.dart';
 
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_mac.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/move_log_test_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_constants.dart';
 
 /// Schermata provvisoria (card #7): cerca i cubi GAN e confronta l'indirizzo
@@ -111,6 +112,14 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
     }
   }
 
+  Future<void> _openMoveLog(BleDevice device) async {
+    if (_scanning) await _stopScan();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => MoveLogTestScreen(device: device)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final devices = _devices.values.toList();
@@ -177,6 +186,10 @@ class _BleScanTestScreenState extends State<BleScanTestScreen> {
             TextButton(
               onPressed: () => _checkGanServices(device),
               child: const Text(AppStrings.bleTestCheckServices),
+            ),
+            TextButton(
+              onPressed: () => _openMoveLog(device),
+              child: const Text(AppStrings.moveLogOpen),
             ),
           ],
         ),
