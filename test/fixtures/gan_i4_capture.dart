@@ -49,7 +49,7 @@ class GanI4Capture {
     for (final entry in json['traffic'] as List<dynamic>) {
       final traffic = entry as Map<String, dynamic>;
       if (traffic['op'] == 'notify') {
-        notifications.add(_hexToBytes(traffic['data'] as String));
+        notifications.add(hexToBytes(traffic['data'] as String));
       }
     }
 
@@ -72,12 +72,13 @@ class GanI4Capture {
     final device = json['device'] as Map<String, dynamic>;
     return GanI4Capture._(device['mac'] as String, notifications, moves);
   }
+}
 
-  static Uint8List _hexToBytes(String hex) {
-    final bytes = Uint8List(hex.length ~/ 2);
-    for (var i = 0; i < bytes.length; i++) {
-      bytes[i] = int.parse(hex.substring(2 * i, 2 * i + 2), radix: 16);
-    }
-    return bytes;
+/// Converte un testo esadecimale (due caratteri per byte) in byte.
+Uint8List hexToBytes(String hex) {
+  final bytes = Uint8List(hex.length ~/ 2);
+  for (var i = 0; i < bytes.length; i++) {
+    bytes[i] = int.parse(hex.substring(2 * i, 2 * i + 2), radix: 16);
   }
+  return bytes;
 }
