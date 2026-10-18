@@ -20,4 +20,9 @@ void main() {
     const tPerm = "R U R' U' R' F R R U' R' U' R U R' F'";
     expect(capture.moves.map((m) => m.move).join(' '), '$tPerm $tPerm');
   });
+
+  test('contiene 11 stati del cubo e la batteria al 37%', () {
+    expect(capture.facelets, hasLength(11));
+    expect(capture.batteryLevel, 37);
+  });
 }

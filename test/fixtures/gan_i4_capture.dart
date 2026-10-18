@@ -29,8 +29,19 @@ class CapturedMove {
 /// Contiene i pacchetti cifrati ricevuti dal cubo e le mosse che la libreria
 /// originale ne ha ricavato: sono l'ingresso e il risultato atteso dei test
 /// della traduzione del driver.
+/// Sessione registrata con un GAN i4 (protocollo Gen4), tratta da
+/// smartcube-web-bluetooth (licenza MIT, vedi fixtures/gan_i4/README.md).
+/// Contiene i pacchetti cifrati ricevuti dal cubo e gli eventi che la libreria
+/// originale ne ha ricavato: sono l'ingresso e il risultato atteso dei test
+/// della traduzione del driver.
 class GanI4Capture {
-  GanI4Capture._(this.mac, this.notifications, this.moves);
+  GanI4Capture._(
+    this.mac,
+    this.notifications,
+    this.moves,
+    this.facelets,
+    this.batteryLevel,
+  );
 
   /// MAC del cubo registrato, da cui si ricava la chiave di cifratura.
   final String mac;
@@ -40,6 +51,13 @@ class GanI4Capture {
 
   /// Mosse decodificate dalla libreria originale, nell'ordine di arrivo.
   final List<CapturedMove> moves;
+
+  /// Stati del cubo decodificati dalla libreria originale (stringhe di 54
+  /// caratteri nella notazione di Kociemba), nell'ordine di arrivo.
+  final List<String> facelets;
+
+  /// Livello di batteria decodificato dalla libreria originale, in percentuale.
+  final int batteryLevel;
 
   static GanI4Capture load() {
     final file = File('test/fixtures/gan_i4/gan_i4_capture.json');
@@ -54,6 +72,8 @@ class GanI4Capture {
     }
 
     final moves = <CapturedMove>[];
+    final facelets = <String>[];
+    int? batteryLevel;
     for (final entry in json['events'] as List<dynamic>) {
       final event =
           (entry as Map<String, dynamic>)['event'] as Map<String, dynamic>;
@@ -66,11 +86,21 @@ class GanI4Capture {
             cubeTimestamp: event['cubeTimestamp'] as int,
           ),
         );
+      } else if (event['type'] == 'FACELETS') {
+        facelets.add(event['facelets'] as String);
+      } else if (event['type'] == 'BATTERY') {
+        batteryLevel = event['batteryLevel'] as int;
       }
     }
 
     final device = json['device'] as Map<String, dynamic>;
-    return GanI4Capture._(device['mac'] as String, notifications, moves);
+    return GanI4Capture._(
+      device['mac'] as String,
+      notifications,
+      moves,
+      facelets,
+      batteryLevel!,
+    );
   }
 }
 
