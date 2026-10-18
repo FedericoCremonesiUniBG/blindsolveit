@@ -9,6 +9,7 @@ class CapturedMove {
     required this.face,
     required this.direction,
     required this.cubeTimestamp,
+    required this.localTimestamp,
   });
 
   /// Notazione della mossa, per esempio "R" o "U'".
@@ -22,6 +23,10 @@ class CapturedMove {
 
   /// Istante della mossa secondo l'orologio interno del cubo, in millisecondi.
   final int cubeTimestamp;
+
+  /// Istante di arrivo della mossa secondo l'orologio del dispositivo che ha
+  /// fatto la registrazione, in millisecondi.
+  final int localTimestamp;
 }
 
 /// Sessione registrata con un GAN i4 (protocollo Gen4), tratta da
@@ -84,6 +89,7 @@ class GanI4Capture {
             face: event['face'] as int,
             direction: event['direction'] as int,
             cubeTimestamp: event['cubeTimestamp'] as int,
+            localTimestamp: event['localTimestamp'] as int,
           ),
         );
       } else if (event['type'] == 'FACELETS') {
