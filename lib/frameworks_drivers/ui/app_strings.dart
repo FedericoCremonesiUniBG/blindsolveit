@@ -27,7 +27,7 @@ abstract final class AppStrings {
       'Caratteristica dei comandi: ${command ? 'sì' : 'no'}\n'
       'Caratteristica delle notifiche: ${state ? 'sì' : 'no'}';
 
-  // Schermata del registro delle mosse (provvisoria, card #13)
+  // Schermata del registro delle mosse (provvisoria, card #13 e #14)
   static const moveLogOpen = 'Registra mosse';
   static const moveLogTitle = 'Registro mosse';
   static const moveLogReady = 'Connesso: esegui le mosse sul cubo';
@@ -36,14 +36,27 @@ abstract final class AppStrings {
   static const moveLogClear = 'Azzera';
   static const moveLogCopy = 'Copia';
   static const moveLogCopied = 'Registro copiato';
+  static const moveLogStateLabel = 'Stato';
+  static const moveLogBatteryLabel = 'Batteria';
+  static const moveLogResetLabel = 'Reset';
+  static String moveLogSent(String command) => 'Invio comando: $command';
+  static String moveLogBatteryNote(int level) => 'Batteria: $level%';
+  static String moveLogFaceletsNote(String facelets, {required bool solved}) {
+    final faces = [
+      for (var i = 0; i < facelets.length; i += 9) facelets.substring(i, i + 9),
+    ];
+    return 'Stato: ${faces.join(' ')} (${solved ? 'risolto' : 'non risolto'})';
+  }
+
+  static String moveLogSummary({required int count, required int lastSerial}) =>
+      'Mosse ricevute: $count, ultimo numero di serie: #$lastSerial';
   static String moveLogRow({
-    required int gesture,
     required int message,
     required int serial,
     required String move,
     required int cubeTimestamp,
     required int? delta,
   }) =>
-      'G$gesture  N$message  #$serial  ${move.padRight(2)}  '
+      'N$message  #$serial  ${move.padRight(2)}  '
       't=$cubeTimestamp  d=${delta ?? '-'}';
 }

@@ -21,14 +21,13 @@ void main() {
       expect(MoveLog().entries, isEmpty);
     });
 
-    test('la prima mossa apre il gesto 1 e non ha intervallo', () {
+    test('la prima mossa è la notifica 1 e non ha intervallo', () {
       final log = MoveLog()..addMessage([_move(_r, 0, 1000, serial: 10)]);
 
       final entry = log.entries.single;
       expect(entry.move, 'R');
       expect(entry.serial, 10);
       expect(entry.cubeTimestamp, 1000);
-      expect(entry.gesture, 1);
       expect(entry.message, 1);
       expect(entry.delta, isNull);
     });
@@ -51,24 +50,6 @@ void main() {
       expect(log.entries.last.delta, 10);
     });
 
-    test('una pausa oltre 2000 ms apre un nuovo gesto, 2000 esatti no', () {
-      final log = MoveLog()
-        ..addMessage([_move(_r, 0, 1000)])
-        ..addMessage([_move(_r, 0, 3000)])
-        ..addMessage([_move(_r, 0, 5001)]);
-
-      expect(log.entries.map((e) => e.delta), [null, 2000, 2001]);
-      expect(log.entries.map((e) => e.gesture), [1, 1, 2]);
-    });
-
-    test('la pausa che separa i gesti si può cambiare', () {
-      final log = MoveLog(gestureGap: 100)
-        ..addMessage([_move(_r, 0, 0)])
-        ..addMessage([_move(_r, 0, 101)]);
-
-      expect(log.entries.map((e) => e.gesture), [1, 2]);
-    });
-
     test('una notifica senza mosse non viene contata', () {
       final log = MoveLog()
         ..addMessage([])
@@ -86,7 +67,7 @@ void main() {
       log.addMessage([_move(_l, 1, 9000)]);
 
       final entry = log.entries.single;
-      expect((entry.gesture, entry.message, entry.delta), (1, 1, null));
+      expect((entry.message, entry.delta), (1, null));
     });
   });
 }

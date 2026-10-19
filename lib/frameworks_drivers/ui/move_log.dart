@@ -1,18 +1,14 @@
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_events.dart';
 
-/// Una riga del registro delle mosse (prototipo della card #13).
+/// Una riga del registro delle mosse (prototipo delle card #13 e #14).
 class MoveLogEntry {
   const MoveLogEntry({
-    required this.gesture,
     required this.message,
     required this.move,
     required this.serial,
     required this.cubeTimestamp,
     required this.delta,
   });
-
-  /// Numero del gesto a cui appartiene la mossa, da 1.
-  final int gesture;
 
   /// Numero della notifica che portava la mossa, da 1. Si contano solo le
   /// notifiche che contengono almeno una mossa.
@@ -28,13 +24,8 @@ class MoveLogEntry {
 }
 
 /// Registro delle mosse ricevute dal cubo, con l'intervallo tra una mossa e
-/// la precedente. Le mosse separate da una pausa più lunga di [gestureGap]
-/// millisecondi appartengono a gesti diversi.
+/// la precedente.
 class MoveLog {
-  MoveLog({this.gestureGap = 2000});
-
-  final int gestureGap;
-
   final List<MoveLogEntry> _entries = [];
   int _messages = 0;
 
@@ -47,20 +38,15 @@ class MoveLog {
     _messages++;
     for (final move in moves) {
       final previous = _entries.lastOrNull;
-      var gesture = 1;
-      int? delta;
-      if (previous != null) {
-        delta = move.cubeTimestamp - previous.cubeTimestamp;
-        gesture = delta > gestureGap ? previous.gesture + 1 : previous.gesture;
-      }
       _entries.add(
         MoveLogEntry(
-          gesture: gesture,
           message: _messages,
           move: move.move,
           serial: move.serial,
           cubeTimestamp: move.cubeTimestamp,
-          delta: delta,
+          delta: previous == null
+              ? null
+              : move.cubeTimestamp - previous.cubeTimestamp,
         ),
       );
     }
