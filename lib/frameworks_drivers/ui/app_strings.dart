@@ -50,6 +50,8 @@ abstract final class AppStrings {
 
   static String moveLogSummary({required int count, required int lastSerial}) =>
       'Mosse ricevute: $count, ultimo numero di serie: #$lastSerial';
+  static String moveLogNote(String text, int count) =>
+      count == 1 ? text : '$text (x$count)';
   static String moveLogRow({
     required int message,
     required int serial,

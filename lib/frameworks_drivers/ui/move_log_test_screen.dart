@@ -28,11 +28,6 @@ class MoveLogTestScreen extends StatefulWidget {
 class _MoveLogTestScreenState extends State<MoveLogTestScreen> {
   final MoveLog _log = MoveLog();
 
-  /// Righe che non sono mosse (stato, batteria, comandi inviati). `moves` è il
-  /// numero di mosse già nel registro quando la riga è arrivata: serve a
-  /// metterla al posto giusto tra le mosse.
-  final List<({int moves, String text})> _notes = [];
-
   GanEncrypter? _encrypter;
   StreamSubscription<Uint8List>? _valueSubscription;
   StreamSubscription<bool>? _connectionSubscription;
@@ -90,9 +85,9 @@ class _MoveLogTestScreenState extends State<MoveLogTestScreen> {
         _log.addMessage(events.whereType<GanMoveEvent>().toList());
         for (final event in events) {
           if (event is GanBatteryEvent) {
-            _addNote(AppStrings.moveLogBatteryNote(event.level));
+            _log.addNote(AppStrings.moveLogBatteryNote(event.level));
           } else if (event is GanFaceletsEvent) {
-            _addNote(
+            _log.addNote(
               AppStrings.moveLogFaceletsNote(
                 event.facelets,
                 solved: event.facelets == _solvedFacelets,
@@ -107,13 +102,10 @@ class _MoveLogTestScreenState extends State<MoveLogTestScreen> {
     }
   }
 
-  void _addNote(String text) =>
-      _notes.add((moves: _log.entries.length, text: text));
-
   Future<void> _send(GanCommand command, String label) async {
     final encrypter = _encrypter;
     if (encrypter == null) return;
-    setState(() => _addNote(AppStrings.moveLogSent(label)));
+    setState(() => _log.addNote(AppStrings.moveLogSent(label)));
     try {
       await _write(encrypter.encrypt(buildGanGen4Command(command)));
     } catch (e) {
@@ -145,8 +137,9 @@ class _MoveLogTestScreenState extends State<MoveLogTestScreen> {
   }
 
   List<String> _lines() {
-    Iterable<String> notesAt(int moves) =>
-        _notes.where((note) => note.moves == moves).map((note) => note.text);
+    Iterable<String> notesAt(int moves) => _log.notes
+        .where((note) => note.moves == moves)
+        .map((note) => AppStrings.moveLogNote(note.text, note.count));
 
     final entries = _log.entries;
     final lines = <String>[];
@@ -167,10 +160,7 @@ class _MoveLogTestScreenState extends State<MoveLogTestScreen> {
     return lines;
   }
 
-  void _clear() => setState(() {
-    _log.clear();
-    _notes.clear();
-  });
+  void _clear() => setState(_log.clear);
 
   Future<void> _copy() async {
     await Clipboard.setData(ClipboardData(text: _lines().join('\n')));

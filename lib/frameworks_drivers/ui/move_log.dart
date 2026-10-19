@@ -1,6 +1,6 @@
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_events.dart';
 
-/// Una riga del registro delle mosse (prototipo delle card #13 e #14).
+/// Una riga del registro delle mosse (prototipo delle card #13, #14 e #15).
 class MoveLogEntry {
   const MoveLogEntry({
     required this.message,
@@ -23,13 +23,36 @@ class MoveLogEntry {
   final int? delta;
 }
 
+/// Una riga del registro che non è una mossa (stato, batteria, comando
+/// inviato).
+class MoveLogNote {
+  const MoveLogNote({
+    required this.moves,
+    required this.text,
+    required this.count,
+  });
+
+  /// Numero di mosse già nel registro quando la riga è arrivata: dice dove
+  /// va messa tra le mosse.
+  final int moves;
+
+  final String text;
+
+  /// Quante volte di fila è arrivata la stessa riga, senza altro in mezzo.
+  final int count;
+}
+
 /// Registro delle mosse ricevute dal cubo, con l'intervallo tra una mossa e
-/// la precedente.
+/// la precedente, e delle altre righe (stato, batteria, comandi) con il loro
+/// posto tra le mosse.
 class MoveLog {
   final List<MoveLogEntry> _entries = [];
+  final List<MoveLogNote> _notes = [];
   int _messages = 0;
 
   List<MoveLogEntry> get entries => List.unmodifiable(_entries);
+
+  List<MoveLogNote> get notes => List.unmodifiable(_notes);
 
   /// Aggiunge le mosse arrivate nella stessa notifica, nell'ordine in cui il
   /// cubo le ha scritte.
@@ -52,8 +75,25 @@ class MoveLog {
     }
   }
 
+  /// Aggiunge una riga che non è una mossa. Se è uguale all'ultima riga e
+  /// nel frattempo non è arrivato altro, aumenta solo il contatore di quella.
+  void addNote(String text) {
+    final moves = _entries.length;
+    final last = _notes.lastOrNull;
+    if (last != null && last.moves == moves && last.text == text) {
+      _notes[_notes.length - 1] = MoveLogNote(
+        moves: moves,
+        text: text,
+        count: last.count + 1,
+      );
+    } else {
+      _notes.add(MoveLogNote(moves: moves, text: text, count: 1));
+    }
+  }
+
   void clear() {
     _entries.clear();
+    _notes.clear();
     _messages = 0;
   }
 }

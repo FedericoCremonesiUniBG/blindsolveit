@@ -69,5 +69,58 @@ void main() {
       final entry = log.entries.single;
       expect((entry.message, entry.delta), (1, null));
     });
+
+    test('una riga di nota ricorda quante mosse la precedono', () {
+      final log = MoveLog()
+        ..addNote('prima')
+        ..addMessage([_move(_r, 0, 1000)])
+        ..addNote('dopo');
+
+      expect(log.notes.map((n) => (n.moves, n.text)), [
+        (0, 'prima'),
+        (1, 'dopo'),
+      ]);
+    });
+
+    test('la stessa riga ripetuta di fila è contata, non duplicata', () {
+      final log = MoveLog()
+        ..addNote('Stato A')
+        ..addNote('Stato A')
+        ..addNote('Stato A');
+
+      final note = log.notes.single;
+      expect((note.text, note.count), ('Stato A', 3));
+    });
+
+    test('una mossa in mezzo interrompe il conteggio', () {
+      final log = MoveLog()
+        ..addNote('Stato A')
+        ..addMessage([_move(_r, 0, 1000)])
+        ..addNote('Stato A');
+
+      expect(log.notes.map((n) => n.count), [1, 1]);
+    });
+
+    test('un altro testo in mezzo interrompe il conteggio', () {
+      final log = MoveLog()
+        ..addNote('Stato A')
+        ..addNote('Batteria: 100%')
+        ..addNote('Stato A');
+
+      expect(log.notes.map((n) => n.text), [
+        'Stato A',
+        'Batteria: 100%',
+        'Stato A',
+      ]);
+      expect(log.notes.map((n) => n.count), [1, 1, 1]);
+    });
+
+    test('azzera cancella anche le righe di nota', () {
+      final log = MoveLog()
+        ..addNote('Stato A')
+        ..clear();
+
+      expect(log.notes, isEmpty);
+    });
   });
 }
