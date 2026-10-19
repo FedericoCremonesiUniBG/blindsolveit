@@ -61,4 +61,15 @@ abstract final class AppStrings {
   }) =>
       'N$message  #$serial  ${move.padRight(2)}  '
       't=$cubeTimestamp  d=${delta ?? '-'}';
+
+  // Schermata di prova di cuber (provvisoria, card #16)
+  static const cuberTestTitle = 'Prova cuber';
+  static const cuberTestStart = 'Risolvi cubi mescolati';
+  static String cuberTestMode(String mode) => 'Modo: $mode';
+  static String cuberTestRow({
+    required int index,
+    required int? moves,
+    required int milliseconds,
+  }) => '$index: ${moves ?? '-'} mosse, $milliseconds ms';
+  static String cuberTestTotal(int milliseconds) => 'Totale: $milliseconds ms';
 }
