@@ -1,3 +1,5 @@
+import 'package:blindsolveit/entities/move.dart';
+
 /// Stato di un cubo 3x3: dove si trova ogni angolo e ogni spigolo e come è
 /// girato.
 ///
@@ -66,6 +68,53 @@ final class CubeState {
     edgeOrientation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
   );
 
+  /// Un quarto di giro orario di ciascuna faccia, come stato del cubo risolto
+  /// dopo quella mossa. L'ordine è quello di [Face]: U, R, F, D, L, B.
+  static const _quarterTurns = [
+    // U
+    CubeState._(
+      cornerPermutation: [3, 0, 1, 2, 4, 5, 6, 7],
+      cornerOrientation: [0, 0, 0, 0, 0, 0, 0, 0],
+      edgePermutation: [3, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11],
+      edgeOrientation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
+    // R
+    CubeState._(
+      cornerPermutation: [4, 1, 2, 0, 7, 5, 6, 3],
+      cornerOrientation: [2, 0, 0, 1, 1, 0, 0, 2],
+      edgePermutation: [8, 1, 2, 3, 11, 5, 6, 7, 4, 9, 10, 0],
+      edgeOrientation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
+    // F
+    CubeState._(
+      cornerPermutation: [1, 5, 2, 3, 0, 4, 6, 7],
+      cornerOrientation: [1, 2, 0, 0, 2, 1, 0, 0],
+      edgePermutation: [0, 9, 2, 3, 4, 8, 6, 7, 1, 5, 10, 11],
+      edgeOrientation: [0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0],
+    ),
+    // D
+    CubeState._(
+      cornerPermutation: [0, 1, 2, 3, 5, 6, 7, 4],
+      cornerOrientation: [0, 0, 0, 0, 0, 0, 0, 0],
+      edgePermutation: [0, 1, 2, 3, 5, 6, 7, 4, 8, 9, 10, 11],
+      edgeOrientation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
+    // L
+    CubeState._(
+      cornerPermutation: [0, 2, 6, 3, 4, 1, 5, 7],
+      cornerOrientation: [0, 1, 2, 0, 0, 2, 1, 0],
+      edgePermutation: [0, 1, 10, 3, 4, 5, 9, 7, 8, 2, 6, 11],
+      edgeOrientation: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
+    // B
+    CubeState._(
+      cornerPermutation: [0, 1, 3, 7, 4, 5, 2, 6],
+      cornerOrientation: [0, 0, 1, 2, 0, 0, 2, 1],
+      edgePermutation: [0, 1, 2, 11, 4, 5, 6, 10, 8, 9, 3, 7],
+      edgeOrientation: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 1],
+    ),
+  ];
+
   /// Per ogni posizione degli angoli, il numero del pezzo che la occupa.
   final List<int> cornerPermutation;
 
@@ -81,6 +130,40 @@ final class CubeState {
   /// Vero se ogni faccia è di un solo colore. Poiché i centri non si muovono,
   /// coincide con lo stato [solved].
   bool get isSolved => this == solved;
+
+  /// Lo stato che si ottiene eseguendo [move] su questo. Lo stato di partenza
+  /// non cambia.
+  CubeState apply(Move move) {
+    final quarterTurn = _quarterTurns[move.face.index];
+    var state = this;
+    for (var i = 0; i < move.turn.quarters; i++) {
+      state = state._after(quarterTurn);
+    }
+    return state;
+  }
+
+  /// Lo stato che si ottiene eseguendo [moves] in ordine.
+  CubeState applyAll(Iterable<Move> moves) =>
+      moves.fold(this, (state, move) => state.apply(move));
+
+  /// Applica a questo stato lo spostamento dei pezzi descritto da [turn], che
+  /// è lo stato del cubo risolto dopo un quarto di giro di una faccia.
+  CubeState _after(CubeState turn) {
+    final cp = turn.cornerPermutation;
+    final ep = turn.edgePermutation;
+    return CubeState(
+      cornerPermutation: [for (final from in cp) cornerPermutation[from]],
+      cornerOrientation: [
+        for (var i = 0; i < 8; i++)
+          (cornerOrientation[cp[i]] + turn.cornerOrientation[i]) % 3,
+      ],
+      edgePermutation: [for (final from in ep) edgePermutation[from]],
+      edgeOrientation: [
+        for (var i = 0; i < 12; i++)
+          (edgeOrientation[ep[i]] + turn.edgeOrientation[i]) % 2,
+      ],
+    );
+  }
 
   @override
   bool operator ==(Object other) =>
