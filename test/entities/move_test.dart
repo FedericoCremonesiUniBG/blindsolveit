@@ -7,6 +7,22 @@ void main() {
     test("le facce sono nell'ordine U, R, F, D, L, B", () {
       expect(Face.values.map((face) => face.letter).join(), 'URFDLB');
     });
+
+    test('le facce opposte sono U e D, R e L, F e B', () {
+      expect(Face.up.opposite, Face.down);
+      expect(Face.down.opposite, Face.up);
+      expect(Face.right.opposite, Face.left);
+      expect(Face.left.opposite, Face.right);
+      expect(Face.front.opposite, Face.back);
+      expect(Face.back.opposite, Face.front);
+    });
+
+    test("l'opposta dell'opposta è la faccia di partenza", () {
+      for (final face in Face.values) {
+        expect(face.opposite.opposite, face);
+        expect(face.opposite, isNot(face));
+      }
+    });
   });
 
   group('Turn', () {

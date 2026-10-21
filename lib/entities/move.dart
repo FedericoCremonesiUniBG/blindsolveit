@@ -14,6 +14,9 @@ enum Face {
 
   /// La lettera della faccia nella notazione.
   final String letter;
+
+  /// La faccia dall'altra parte del cubo: U e D, R e L, F e B.
+  Face get opposite => values[(index + 3) % 6];
 }
 
 /// Di quanto gira una faccia, visto dalla faccia stessa.
