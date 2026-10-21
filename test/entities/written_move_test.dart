@@ -14,6 +14,17 @@ final _allMoves = <WrittenMove>[
   ],
 ];
 
+/// Il giro che ogni segno rappresenta: R3 vale tre quarti di giro orari,
+/// cioè R', e R3' vale tre quarti antiorari, cioè R.
+const _turnBySuffix = {
+  '': Turn.clockwise,
+  "'": Turn.counterclockwise,
+  '2': Turn.half,
+  "2'": Turn.half,
+  '3': Turn.counterclockwise,
+  "3'": Turn.clockwise,
+};
+
 void main() {
   group('Slice e RotationAxis', () {
     test('gli strati intermedi sono M, E, S', () {
@@ -82,18 +93,55 @@ void main() {
       });
     });
 
-    test("il mezzo giro si può scrivere anche con l'apostrofo (R2')", () {
-      for (final token in ["R2'", "Uw2'", "r2'", "M2'", "x2'"]) {
-        final move = WrittenMove.tryParse(token);
-
-        expect(move, isNotNull, reason: token);
-        expect(move, WrittenMove.tryParse(token.replaceAll("'", '')));
+    test('i sei segni di giro su ogni faccia, normale e wide', () {
+      for (final face in Face.values) {
+        final letter = face.letter;
+        _turnBySuffix.forEach((suffix, turn) {
+          expect(
+            WrittenMove.tryParse('$letter$suffix'),
+            FaceMove(face, turn),
+            reason: '$letter$suffix',
+          );
+          expect(
+            WrittenMove.tryParse('${letter}w$suffix'),
+            WideMove(face, turn),
+            reason: '${letter}w$suffix',
+          );
+          expect(
+            WrittenMove.tryParse('${letter.toLowerCase()}$suffix'),
+            WideMove(face, turn),
+            reason: '${letter.toLowerCase()}$suffix',
+          );
+        });
       }
     });
+
+    test(
+      'i sei segni di giro valgono anche per strato centrale e rotazioni',
+      () {
+        _turnBySuffix.forEach((suffix, turn) {
+          for (final slice in Slice.values) {
+            expect(
+              WrittenMove.tryParse('${slice.letter}$suffix'),
+              SliceMove(slice, turn),
+              reason: '${slice.letter}$suffix',
+            );
+          }
+          for (final axis in RotationAxis.values) {
+            expect(
+              WrittenMove.tryParse('${axis.letter}$suffix'),
+              RotationMove(axis, turn),
+              reason: '${axis.letter}$suffix',
+            );
+          }
+        });
+      },
+    );
 
     test("l'apostrofo tipografico vale come l'apostrofo", () {
       const expected = {
         'R\u2019': FaceMove(Face.right, Turn.counterclockwise),
+        'R3\u2019': FaceMove(Face.right, Turn.clockwise),
         'Uw\u2019': WideMove(Face.up, Turn.counterclockwise),
         'M\u2019': SliceMove(Slice.middle, Turn.counterclockwise),
         'x2\u2019': RotationMove(RotationAxis.x, Turn.half),
@@ -109,7 +157,12 @@ void main() {
         ' ',
         'Q',
         'RR',
-        'R3',
+        'R0',
+        'R1',
+        'R4',
+        'R33',
+        "R3''",
+        "R'3",
         "R''",
         "R'2",
         'R22',
@@ -147,6 +200,9 @@ void main() {
         'u': 'Uw',
         "r'": "Rw'",
         "R2'": 'R2',
+        'R3': "R'",
+        "R3'": 'R',
+        'Rw3': "Rw'",
         'Uw2': 'Uw2',
         "M'": "M'",
         'E': 'E',

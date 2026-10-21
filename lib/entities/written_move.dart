@@ -49,8 +49,9 @@ sealed class WrittenMove {
 
   /// Legge una mossa, per esempio `R`, `U'`, `Rw2`, `u`, `M`, `x2`.
   ///
-  /// Il segno del giro è nessuno (orario), `'` (antiorario), `2` (mezzo giro)
-  /// oppure `2'` (mezzo giro, come `2`). L'apostrofo tipografico `’` vale
+  /// Il segno del giro è nessuno (orario), `'` (antiorario), `2` o `2'`
+  /// (mezzo giro), `3` (tre quarti di giro orari, come `'`) o `3'` (tre
+  /// quarti antiorari, come nessun segno). L'apostrofo tipografico `’` vale
   /// come `'`. Restituisce null se [token] non è una mossa.
   static WrittenMove? tryParse(String token) {
     final match = _tokenPattern.firstMatch(token.replaceAll('\u2019', "'"));
@@ -62,8 +63,8 @@ sealed class WrittenMove {
       return null;
     }
     final turn = switch (match[2]) {
-      null => Turn.clockwise,
-      "'" => Turn.counterclockwise,
+      null || "3'" => Turn.clockwise,
+      "'" || '3' => Turn.counterclockwise,
       _ => Turn.half,
     };
     return build(turn);
@@ -92,7 +93,7 @@ sealed class WrittenMove {
   }
 
   /// Un simbolo seguito, se c'è, dal segno del giro.
-  static final _tokenPattern = RegExp(r"^([A-Za-z]+)(2'?|')?$");
+  static final _tokenPattern = RegExp(r"^([A-Za-z]+)([23]'?|')?$");
 
   /// Una parola: tutto ciò che sta tra due spazi.
   static final _word = RegExp(r'\S+');
