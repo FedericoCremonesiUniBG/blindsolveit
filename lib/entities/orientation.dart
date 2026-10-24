@@ -67,6 +67,20 @@ final class Orientation {
     );
   }
 
+  /// L'orientazione che si ottiene dallo standard con le [rotations] del cubo
+  /// intero, una dopo l'altra nell'ordine dato. Senza rotazioni è lo standard.
+  ///
+  /// Lo scramble si esegue sempre con il bianco in alto e il verde davanti:
+  /// con queste rotazioni l'utente porta poi il cubo nell'orientamento scelto
+  /// (la *rotazione di partenza*). [startRotations] fa il percorso inverso.
+  factory Orientation.fromRotations(Iterable<RotationMove> rotations) {
+    var orientation = standard;
+    for (final rotation in rotations) {
+      orientation = orientation.rotated(rotation.axis, rotation.turn);
+    }
+    return orientation;
+  }
+
   /// Per ogni posizione dell'utente, nell'ordine U, R, F, D, L, B (cioè
   /// `Face.values`), la faccia del cubo che ci si trova.
   final List<Face> _cubeFaces;
@@ -85,6 +99,33 @@ final class Orientation {
 
   /// La faccia del cubo che sta davanti.
   Face get front => cubeFaceAt(Face.front);
+
+  /// Le rotazioni del cubo intero che, partendo dallo standard, portano il cubo
+  /// in questa orientazione: la *rotazione di partenza*. Sono le più corte (0,
+  /// 1 o 2 rotazioni, e un mezzo giro vale una); con il giallo in alto e il
+  /// verde davanti è `z2`. Se due strade hanno la stessa lunghezza vale quella
+  /// trovata per prima da [_findShortestRotations].
+  ///
+  /// La lista non è modificabile. [Orientation.fromRotations] fa il percorso
+  /// inverso.
+  List<RotationMove> get startRotations => _shortestRotations[this]!;
+
+  /// La mossa di faccia che l'utente scrive per la [cubeMove] comunicata dal
+  /// cubo, con il cubo tenuto in questa orientazione: la faccia del cubo è
+  /// quella che l'utente vede nella posizione data da [positionOf], e il giro
+  /// resta lo stesso.
+  ///
+  /// Non è l'inverso della conversione di `MoveSequence`: il cubo non comunica
+  /// le rotazioni, quindi una `D` può essere una `D` o una `Uw`, e qui è letta
+  /// sempre come mossa di faccia. Vale se l'utente non gira il cubo dopo la
+  /// rotazione di partenza (il giroscopio non è usato).
+  FaceMove writtenFor(Move cubeMove) =>
+      FaceMove(positionOf(cubeMove.face), cubeMove.turn);
+
+  /// Il contrario di [writtenFor]: la mossa che il cubo comunica per la mossa
+  /// di faccia [written], con il cubo tenuto in questa orientazione.
+  Move cubeMoveFor(FaceMove written) =>
+      Move(cubeFaceAt(written.face), written.turn);
 
   /// L'orientazione dopo che l'utente gira il cubo intero attorno a [axis] di
   /// [turn]: per una `y` si scrive `rotated(RotationAxis.y, Turn.clockwise)`.
@@ -155,6 +196,37 @@ final class Orientation {
       }
     }
     return List<Orientation>.unmodifiable(found);
+  }
+
+  /// Per ognuna delle 24 orientazioni, le rotazioni più corte che ci portano
+  /// dallo standard.
+  static final Map<Orientation, List<RotationMove>> _shortestRotations =
+      _findShortestRotations();
+
+  /// Cerca per livelli, partendo dallo standard (nessuna rotazione): per ogni
+  /// orientazione già trovata prova ogni rotazione (assi x, y, z; per ciascuno
+  /// giro orario, mezzo giro e antiorario) e, se arriva a un'orientazione
+  /// nuova, tiene quella strada. Le orientazioni escono in ordine di numero di
+  /// rotazioni, quindi ogni strada tenuta è una delle più corte.
+  static Map<Orientation, List<RotationMove>> _findShortestRotations() {
+    final paths = <Orientation, List<RotationMove>>{standard: const []};
+    final queue = <Orientation>[standard];
+    for (var i = 0; i < queue.length; i++) {
+      final from = queue[i];
+      for (final axis in RotationAxis.values) {
+        for (final turn in Turn.values) {
+          final next = from.rotated(axis, turn);
+          if (!paths.containsKey(next)) {
+            paths[next] = List<RotationMove>.unmodifiable([
+              ...paths[from]!,
+              RotationMove(axis, turn),
+            ]);
+            queue.add(next);
+          }
+        }
+      }
+    }
+    return Map<Orientation, List<RotationMove>>.unmodifiable(paths);
   }
 
   @override
