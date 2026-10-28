@@ -1,0 +1,146 @@
+@startuml
+title Sequence diagram (Tentativo cronometrato)
+autonumber
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam boxPadding 4
+
+<style>
+participant {
+  Padding 6
+}
+</style>
+
+actor Utente
+participant "UI" as UI
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "Scramble\nService" as SS
+participant "MethodConfig\nService" as MC
+participant "CubeCustomization\nService" as CCS
+participant "SetupMoves\nManager" as SMM
+participant "Attempt\nEvaluator" as AE
+participant "«interface»\nIUserData\nRepository" as R
+participant "«interface»\nICube\nConnection" as IC
+participant "Smart cube" as Cube
+
+note over Utente, Cube : Precondizione: cubo connesso
+
+== Avvio ==
+Utente -> UI : tocca "Nuovo tentativo"
+UI -> P : avviaTentativo()
+P -> SO : avviaTentativo()
+activate SO
+SO -> IC : statoCorrente()
+IC --> SO : stato
+alt stato sconosciuto
+  SO --> P : richiesta: risolvi e conferma
+  P -> UI : chiede di risolvere il cubo
+  activate Utente
+  note left of Utente : risolve il cubo
+  Utente -> UI : tocca "Cubo risolto"
+  deactivate Utente
+  UI -> P : confermaRisolto()
+  P -> SO : confermaRisolto()
+  SO -> IC : impostaStato(risolto)
+else stato non risolto
+  SO --> P : richiesta: risolvi il cubo
+  P -> UI : chiede di risolvere il cubo
+  Utente -> Cube : risolve il cubo
+  Cube ->> IC : mosse
+  IC ->> SO : cuboRisolto()
+end
+SO -> MC : leggiMetodoESchema()
+MC --> SO : metodo, schema
+SO -> CCS : leggiOrientamento()
+CCS --> SO : orientamento
+SO -> SMM : leggiSetupEAlgoritmi()
+SMM --> SO : setup moves, algoritmi
+SO -> SS : generaScramble()
+SS --> SO : scramble
+SO -> SO : creaAttempt()
+SO -> IC : ascoltaMosse()
+SO --> P : scramble
+deactivate SO
+P -> UI : mostra scramble
+
+== Fase Scramble ==
+loop finché lo scramble non è completato
+  Utente -> Cube : esegue una mossa
+  Cube ->> IC : evento mossa
+  IC ->> SO : mossa(m, t)
+  activate SO
+  SO -> SO : registraMossa(m)
+  SO -> SS : verifica(scramble, m)
+  SS --> SO : esito verifica
+  alt deviazione (Should)
+    SO ->> P : correzione(mosse correttive)
+    P -> UI : mostra correzioni
+  else ripresa (Should)
+    SO ->> P : ripresa
+    P -> UI : ripresenta scramble
+  else avanza
+    SO ->> P : avanzamento
+    P -> UI : aggiorna indicatore e 3D
+  end
+  note right : Solo Must: errore, si ricomincia
+  deactivate SO
+end
+SO -> SO : verificaStatoFinale()
+SO -> SO : avviaCronometro()
+SO ->> P : fase MEMO
+P -> UI : mostra cronometro
+
+== Fase Memo ==
+note over Utente, Cube : L'utente memorizza
+
+== Fase Esecuzione ==
+Utente -> Cube : prima mossa
+Cube ->> IC : evento mossa
+IC ->> SO : mossa(m, t)
+activate SO
+SO -> SO : inizia esecuzione
+SO ->> P : fase ESECUZIONE
+deactivate SO
+loop per ogni mossa successiva
+  Utente -> Cube : esegue una mossa
+  Cube ->> IC : evento mossa
+  IC ->> SO : mossa(m, t)
+  activate SO
+  SO -> SO : registraMossa(m)
+  deactivate SO
+end
+
+== Fine ==
+Utente -> UI : tocca lo schermo
+UI -> P : fineTentativo()
+P -> SO : terminaTentativo(t)
+activate SO
+SO -> SO : attende le mosse in ritardo
+SO -> IC : smettiDiAscoltare()
+SO -> AE : valuta(CubeState, tempi)
+AE --> SO : esito, tempi
+SO -> R : salvaTentativo(attempt)
+R --> SO : id del tentativo
+SO --> P : risultato(id, esito, tempi)
+deactivate SO
+P -> UI : mostra risultato
+UI -> Utente : propone "Rivedi la solve"
+opt l'utente sceglie la revisione
+  ref over Utente, R : Sequence diagram (Revisione della solve)
+end
+== Interruzione (in qualsiasi fase) ==
+opt il tentativo viene interrotto
+  alt disconnessione
+    IC ->> SO : disconnesso
+  else uscita dalla schermata o app in background
+    P -> SO : interrompiTentativo()
+  end
+  SO -> SO : scarta il tentativo
+  SO -> IC : smettiDiAscoltare()
+  SO ->> P : tentativo interrotto
+  P -> UI : avvisa l'utente
+end
+@enduml

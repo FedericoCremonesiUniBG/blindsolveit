@@ -1,0 +1,137 @@
+@startuml
+title Sequence diagram (Connessione allo smart cube)
+autonumber
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam boxPadding 4
+
+<style>
+participant {
+  Padding 6
+}
+</style>
+
+actor Utente
+participant "UI" as UI
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+== Ricerca ==
+Utente -> UI : tocca "Connect"
+UI -> P : avviaConnessione()
+P -> UI : mostra istruzioni
+P -> CM : cercaCubi()
+activate CM
+CM -> IC : cercaCubi()
+IC -> ID : scansiona()
+ID ->> Cube : scansione BLE
+loop per ogni cubo trovato
+  Cube ->> ID : advertising
+  ID ->> IC : cuboTrovato(nome)
+  IC ->> CM : cuboTrovato(nome)
+  CM ->> P : cuboTrovato(nome)
+  P -> UI : aggiorna l'elenco
+end
+deactivate CM
+
+== Connessione ==
+Utente -> UI : sceglie il cubo
+UI -> P : connetti(cubo)
+P -> CM : connetti(cubo)
+activate CM
+CM -> IC : connetti(cubo)
+IC -> ID : connetti(cubo)
+ID -> Cube : connessione GATT
+Cube --> ID : connesso
+ID -> ID : handshake e chiavi
+alt connessione riuscita
+  ID --> IC : connesso
+  IC --> CM : connesso
+  CM --> P : connesso
+  P -> UI : mostra "Connesso"
+else connessione fallita
+  ID --> IC : errore
+  IC --> CM : errore
+  CM --> P : errore
+  P -> UI : mostra errore e consigli
+end
+deactivate CM
+
+== Verifica dello stato ==
+opt connessione riuscita
+  P -> CM : statoProposto()
+  activate CM
+  CM -> IC : statoProposto()
+  IC -> ID : richiediStato()
+  ID -> Cube : richiesta stato
+  Cube --> ID : stato interno
+  ID --> IC : stato interno
+  IC --> CM : stato proposto
+  CM --> P : stato proposto
+  deactivate CM
+  P -> UI : mostra lo stato e chiede se coincide
+  Utente -> UI : risponde sì o no
+  UI -> P : rispostaStato(r)
+  alt coincide
+    P -> CM : confermaStatoProposto()
+    CM -> IC : impostaStato(proposto)
+  else non coincide
+    P -> UI : chiede se il cubo è risolto
+    Utente -> UI : "È risolto" o "Non è risolto"
+    UI -> P : rispostaRisolto(r)
+    alt è risolto
+      P -> CM : confermaRisolto()
+      CM -> IC : impostaStato(risolto)
+      opt reset (Should)
+        IC -> ID : resetStato()
+        ID -> Cube : reset
+      end
+    else non è risolto
+      P -> CM : statoSconosciuto()
+      CM -> IC : impostaStato(sconosciuto)
+    end
+  end
+end
+
+== Cubo risolto (in qualsiasi momento) ==
+opt l'utente tocca "Cubo risolto" (nessun tentativo in corso)
+  Utente -> UI : tocca "Cubo risolto"
+  UI -> P : confermaRisolto()
+  P -> CM : confermaRisolto()
+  CM -> IC : impostaStato(risolto)
+  opt reset (Should)
+    IC -> ID : resetStato()
+    ID -> Cube : reset
+  end
+end
+
+== Batteria (Could) ==
+opt il cubo espone la batteria
+  Cube ->> ID : livello batteria
+  ID ->> IC : batteria(livello)
+  IC ->> CM : batteria(livello)
+  CM ->> P : batteria(livello)
+  P -> UI : mostra batteria
+end
+
+== Disconnessione ==
+opt il cubo si disconnette
+  Cube ->> ID : disconnessione
+  ID ->> IC : disconnesso
+  note right of IC : stato = sconosciuto
+  IC ->> CM : disconnesso
+  alt riconnessione automatica (Could)
+    CM -> IC : riconnetti(ultimo cubo)
+    IC --> CM : connesso
+    note right of CM : si ripete la verifica dello stato
+  else senza riconnessione
+    CM ->> P : disconnesso
+    P -> UI : mostra "Connect"
+  end
+end
+@enduml

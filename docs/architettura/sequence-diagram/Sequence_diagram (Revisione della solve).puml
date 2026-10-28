@@ -1,0 +1,94 @@
+@startuml
+title Sequence diagram (Revisione della solve)
+autonumber
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam boxPadding 4
+
+<style>
+participant {
+  Padding 6
+}
+</style>
+
+actor Utente
+participant "UI" as UI
+participant "Presenters/\nViewModels" as P
+participant "SolveHistory\nService" as SH
+participant "Solve\nAnalyzer" as SA
+participant "Solution\nPlanner" as SP
+participant "«interface»\nIUserData\nRepository" as R
+participant "«interface»\nIScene3D" as S3D
+
+note over Utente, S3D : Ingresso: dal tentativo o dallo storico
+
+== Storico ==
+opt ingresso dallo storico
+  Utente -> UI : apre lo storico delle solve
+  UI -> P : apriStorico()
+  P -> SH : elencaSolve()
+  activate SH
+  SH -> R : leggiTentativi()
+  R --> SH : tentativi
+  SH --> P : elenco solve
+  deactivate SH
+  P -> UI : mostra l'elenco delle solve
+  Utente -> UI : sceglie una solve
+end
+
+== Analisi ==
+Utente -> UI : tocca "Rivedi la solve"
+UI -> P : apriRevisione(id)
+P -> SH : rivediSolve(id)
+activate SH
+SH -> R : caricaTentativo(id)
+R --> SH : attempt
+SH -> SA : analizza(attempt)
+activate SA
+SA -> SA : traduce e divide le mosse
+SA -> SP : sequenzePlausibili(attempt)
+activate SP
+SP -> SP : calcola sequenze valide
+SP --> SA : sequenze plausibili
+deactivate SP
+SA -> SA : ricostruisce e confronta
+alt esito = +2
+  SA -> SA : trova l'ultima mossa
+else esito = DNF
+  SA -> SA : trova cause compatibili
+end
+note right of SA : Successo: nessun passo in più
+SA --> SH : analisi
+deactivate SA
+SH --> P : analisi, note
+deactivate SH
+P -> UI : mostra revisione
+P -> S3D : impostaStato(iniziale)
+
+== Riproduzione delle mosse ==
+loop finché l'utente scorre le mosse
+  Utente -> UI : scorre le mosse
+  UI -> P : vaiAMossa(i)
+  P -> S3D : applicaMossa(m)
+  P -> UI : evidenzia la mossa e la lettera corrispondenti
+  opt punto di una causa (DNF)
+    P -> S3D : evidenzia(pezzi)
+    P -> UI : evidenzia la causa nell'elenco
+  end
+end
+
+== Note della solve ==
+opt l'utente scrive una nota
+  Utente -> UI : scrive la nota
+  UI -> P : salvaNota(nota)
+  P -> SH : salvaNota(id, nota)
+  activate SH
+  SH -> R : aggiornaTentativo(id, nota)
+  R --> SH : ok
+  SH --> P : ok
+  deactivate SH
+  P -> UI : conferma il salvataggio
+end
+@enduml
