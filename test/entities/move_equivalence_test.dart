@@ -4,39 +4,17 @@ import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/move_equivalence.dart';
 
-/// Legge le mosse in notazione separate da spazi, per esempio "R U R' U'".
-/// La stringa vuota dà la sequenza vuota. Serve solo ai test: la lettura vera
-/// della notazione dell'utente è la card #21.
-List<Move> _moves(String notation) {
-  if (notation.isEmpty) {
-    return const [];
-  }
-  return [for (final token in notation.split(' ')) _move(token)];
-}
-
-Move _move(String token) {
-  final face = Face.values.firstWhere((face) => face.letter == token[0]);
-  final turn = switch (token.substring(1)) {
-    '' => Turn.clockwise,
-    '2' => Turn.half,
-    "'" => Turn.counterclockwise,
-    _ => throw ArgumentError('Mossa non valida: $token'),
-  };
-  return Move(face, turn);
-}
+import '../fixtures/move_text.dart';
 
 /// Scrive le mosse in notazione, separate da spazi. Nessuna mossa dà "".
 String _text(Iterable<Move> moves) => moves.join(' ');
 
 /// La forma canonica di [notation], scritta in notazione.
-String _canonical(String notation) => _text(_moves(notation).canonicalForm);
+String _canonical(String notation) => _text(readMoves(notation).canonicalForm);
 
 /// Vero se le due sequenze scritte in notazione sono equivalenti.
-bool _equivalent(String a, String b) => _moves(a).isEquivalentTo(_moves(b));
-
-const _sexyMove = "R U R' U'";
-const _tPerm = "R U R' U' R' F R2 U' R' U' R U R' F'";
-const _scramble = "R U2 F' L D B2 U' R2 F L' D2 B";
+bool _equivalent(String a, String b) =>
+    readMoves(a).isEquivalentTo(readMoves(b));
 
 /// Coppie equivalenti perché cambia solo l'ordine di mosse su facce opposte.
 const _orderPairs = [
@@ -46,7 +24,7 @@ const _orderPairs = [
   ("U D' R", "D' U R"),
   ("F B' U", "B' F U"),
   ("R L' U2 D", "L' R D U2"),
-  ("$_tPerm L R'", "$_tPerm R' L"),
+  ("$tPermNotation L R'", "$tPermNotation R' L"),
 ];
 
 /// Coppie equivalenti perché i giri della stessa faccia si sommano.
@@ -68,9 +46,9 @@ void main() {
 
     test('una sequenza già in forma canonica non cambia', () {
       for (final notation in [
-        _sexyMove,
-        _tPerm,
-        _scramble,
+        sexyMoveNotation,
+        tPermNotation,
+        scrambleNotation,
         'F B U D R L',
         "R L' U",
       ]) {
@@ -182,9 +160,9 @@ void main() {
         "R L' R L'",
         'D U B F L R',
         'R R R R',
-        _tPerm,
+        tPermNotation,
       ]) {
-        final once = _moves(notation).canonicalForm;
+        final once = readMoves(notation).canonicalForm;
 
         expect(once.canonicalForm, once, reason: notation);
       }
@@ -263,24 +241,24 @@ void main() {
     test('due sequenze con lo stesso stato non sono per forza equivalenti', () {
       // Sei volte R U R' U' riporta il cubo allo stato risolto, ma le regole
       // di equivalenza non accorciano la sequenza.
-      final sixTimes = List.filled(6, _sexyMove).join(' ');
+      final sixTimes = List.filled(6, sexyMoveNotation).join(' ');
 
-      expect(CubeState.solved.applyAll(_moves(sixTimes)), CubeState.solved);
+      expect(CubeState.solved.applyAll(readMoves(sixTimes)), CubeState.solved);
       expect(_equivalent(sixTimes, ''), isFalse);
     });
 
     test('sequenze equivalenti danno lo stesso stato del cubo', () {
-      final scrambled = CubeState.solved.applyAll(_moves(_scramble));
+      final scrambled = CubeState.solved.applyAll(readMoves(scrambleNotation));
 
       for (final (a, b) in [..._orderPairs, ..._turnPairs]) {
         expect(
-          CubeState.solved.applyAll(_moves(a)),
-          CubeState.solved.applyAll(_moves(b)),
+          CubeState.solved.applyAll(readMoves(a)),
+          CubeState.solved.applyAll(readMoves(b)),
           reason: '$a e $b dal risolto',
         );
         expect(
-          scrambled.applyAll(_moves(a)),
-          scrambled.applyAll(_moves(b)),
+          scrambled.applyAll(readMoves(a)),
+          scrambled.applyAll(readMoves(b)),
           reason: '$a e $b dallo scramble',
         );
       }

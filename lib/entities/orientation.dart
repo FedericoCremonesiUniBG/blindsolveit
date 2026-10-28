@@ -46,7 +46,9 @@ final class Orientation {
   ]);
 
   /// Le 24 orientazioni possibili, in un ordine che non va dato per noto.
-  static final List<Orientation> all = _reachableFromStandard();
+  static final List<Orientation> all = List<Orientation>.unmodifiable(
+    _shortestRotations.keys,
+  );
 
   /// L'orientazione con la faccia del cubo [top] in alto e [front] davanti.
   ///
@@ -181,22 +183,6 @@ final class Orientation {
       Face.back,
     ],
   };
-
-  /// Parte dallo standard e aggiunge, finché ce ne sono, le orientazioni che
-  /// si ottengono con un quarto di giro di x o di y da quelle già trovate. Due
-  /// assi bastano: ogni orientazione si raggiunge con x e y.
-  static List<Orientation> _reachableFromStandard() {
-    final found = <Orientation>[standard];
-    for (var i = 0; i < found.length; i++) {
-      for (final axis in [RotationAxis.x, RotationAxis.y]) {
-        final next = found[i].rotated(axis, Turn.clockwise);
-        if (!found.contains(next)) {
-          found.add(next);
-        }
-      }
-    }
-    return List<Orientation>.unmodifiable(found);
-  }
 
   /// Per ognuna delle 24 orientazioni, le rotazioni più corte che ci portano
   /// dallo standard.

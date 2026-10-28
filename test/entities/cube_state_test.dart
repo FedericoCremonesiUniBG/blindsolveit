@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 
+import '../fixtures/entity_shortcuts.dart';
+import '../fixtures/move_text.dart';
+
 const _corners = [0, 1, 2, 3, 4, 5, 6, 7];
 const _noTwist = [0, 0, 0, 0, 0, 0, 0, 0];
 const _edges = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
@@ -23,52 +26,22 @@ CubeState _state({
   );
 }
 
-/// Lo stato con le quattro liste indicate.
-CubeState _pieces(List<int> cp, List<int> co, List<int> ep, List<int> eo) {
-  return CubeState(
-    cornerPermutation: cp,
-    cornerOrientation: co,
-    edgePermutation: ep,
-    edgeOrientation: eo,
-  );
-}
-
-/// Legge le mosse in notazione separate da spazi, per esempio "R U R' U'".
-List<Move> _moves(String notation) {
-  return [for (final token in notation.split(' ')) _move(token)];
-}
-
-Move _move(String token) {
-  final face = Face.values.firstWhere((face) => face.letter == token[0]);
-  final turn = switch (token.substring(1)) {
-    '' => Turn.clockwise,
-    '2' => Turn.half,
-    "'" => Turn.counterclockwise,
-    _ => throw ArgumentError('Mossa non valida: $token'),
-  };
-  return Move(face, turn);
-}
-
 /// La sequenza che annulla [moves]: le inverse, in ordine opposto.
 List<Move> _inverseOf(List<Move> moves) {
   return [for (final move in moves.reversed) move.inverse];
 }
 
-const _sexyMove = "R U R' U'";
-const _tPerm = "R U R' U' R' F R2 U' R' U' R U R' F'";
-const _scramble = "R U2 F' L D B2 U' R2 F L' D2 B";
-
 /// Stato dopo una sola mossa oraria dal cubo risolto. Quelli di U, R, F, D e B
 /// sono stati letti dal GAN i4 (card #14 e #15). Quello di L viene dal modello
 /// a livello di sticker, perché la prova sul cubo non comprendeva L.
 final _afterOneMove = <String, CubeState>{
-  'U': _pieces(
+  'U': stateFromPieces(
     [3, 0, 1, 2, 4, 5, 6, 7],
     _noTwist,
     [3, 0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11],
     _noFlip,
   ),
-  'R': _pieces([4, 1, 2, 0, 7, 5, 6, 3], [2, 0, 0, 1, 1, 0, 0, 2], [
+  'R': stateFromPieces([4, 1, 2, 0, 7, 5, 6, 3], [2, 0, 0, 1, 1, 0, 0, 2], [
     8,
     1,
     2,
@@ -82,19 +55,19 @@ final _afterOneMove = <String, CubeState>{
     10,
     0,
   ], _noFlip),
-  'F': _pieces(
+  'F': stateFromPieces(
     [1, 5, 2, 3, 0, 4, 6, 7],
     [1, 2, 0, 0, 2, 1, 0, 0],
     [0, 9, 2, 3, 4, 8, 6, 7, 1, 5, 10, 11],
     [0, 1, 0, 0, 0, 1, 0, 0, 1, 1, 0, 0],
   ),
-  'D': _pieces(
+  'D': stateFromPieces(
     [0, 1, 2, 3, 5, 6, 7, 4],
     _noTwist,
     [0, 1, 2, 3, 5, 6, 7, 4, 8, 9, 10, 11],
     _noFlip,
   ),
-  'L': _pieces([0, 2, 6, 3, 4, 1, 5, 7], [0, 1, 2, 0, 0, 2, 1, 0], [
+  'L': stateFromPieces([0, 2, 6, 3, 4, 1, 5, 7], [0, 1, 2, 0, 0, 2, 1, 0], [
     0,
     1,
     10,
@@ -108,7 +81,7 @@ final _afterOneMove = <String, CubeState>{
     6,
     11,
   ], _noFlip),
-  'B': _pieces(
+  'B': stateFromPieces(
     [0, 1, 3, 7, 4, 5, 2, 6],
     [0, 0, 1, 2, 0, 0, 2, 1],
     [0, 1, 2, 11, 4, 5, 6, 10, 8, 9, 3, 7],
@@ -117,7 +90,7 @@ final _afterOneMove = <String, CubeState>{
 };
 
 /// Stato dopo lo scramble di prova, dal modello a livello di sticker.
-final _afterScramble = _pieces(
+final _afterScramble = stateFromPieces(
   [5, 7, 2, 1, 3, 4, 0, 6],
   [0, 1, 2, 1, 0, 0, 0, 2],
   [9, 8, 3, 5, 0, 1, 4, 11, 10, 7, 2, 6],
@@ -283,18 +256,18 @@ void main() {
   group('mosse', () {
     test('ogni mossa oraria dal cubo risolto dà lo stato letto dal cubo', () {
       _afterOneMove.forEach((notation, expected) {
-        final state = CubeState.solved.applyAll(_moves(notation));
+        final state = CubeState.solved.applyAll(readMoves(notation));
 
         expect(state, expected, reason: notation);
       });
     });
 
     test("R U R' U' dà lo stato letto dal GAN i4", () {
-      final state = CubeState.solved.applyAll(_moves(_sexyMove));
+      final state = CubeState.solved.applyAll(readMoves(sexyMoveNotation));
 
       expect(
         state,
-        _pieces([4, 1, 3, 2, 0, 5, 6, 7], [2, 0, 0, 2, 2, 0, 0, 0], [
+        stateFromPieces([4, 1, 3, 2, 0, 5, 6, 7], [2, 0, 0, 2, 2, 0, 0, 0], [
           8,
           1,
           2,
@@ -313,8 +286,8 @@ void main() {
 
     test("R', R2 e F2 danno gli stati calcolati dal modello", () {
       expect(
-        CubeState.solved.applyAll(_moves("R'")),
-        _pieces([3, 1, 2, 7, 0, 5, 6, 4], [2, 0, 0, 1, 1, 0, 0, 2], [
+        CubeState.solved.applyAll(readMoves("R'")),
+        stateFromPieces([3, 1, 2, 7, 0, 5, 6, 4], [2, 0, 0, 1, 1, 0, 0, 2], [
           11,
           1,
           2,
@@ -330,8 +303,8 @@ void main() {
         ], _noFlip),
       );
       expect(
-        CubeState.solved.applyAll(_moves('R2')),
-        _pieces(
+        CubeState.solved.applyAll(readMoves('R2')),
+        stateFromPieces(
           [7, 1, 2, 4, 3, 5, 6, 0],
           _noTwist,
           [4, 1, 2, 3, 0, 5, 6, 7, 11, 9, 10, 8],
@@ -339,8 +312,8 @@ void main() {
         ),
       );
       expect(
-        CubeState.solved.applyAll(_moves('F2')),
-        _pieces(
+        CubeState.solved.applyAll(readMoves('F2')),
+        stateFromPieces(
           [5, 4, 2, 3, 1, 0, 6, 7],
           _noTwist,
           [0, 5, 2, 3, 4, 1, 6, 7, 9, 8, 10, 11],
@@ -405,7 +378,7 @@ void main() {
 
     test("R U R' U' ripetuto sei volte riporta al risolto, non prima", () {
       for (var times = 1; times <= 6; times++) {
-        final moves = _moves(List.filled(times, _sexyMove).join(' '));
+        final moves = readMoves(List.filled(times, sexyMoveNotation).join(' '));
 
         expect(
           CubeState.solved.applyAll(moves).isSolved,
@@ -417,8 +390,8 @@ void main() {
 
     test('la T-perm scambia solo due angoli e due spigoli', () {
       expect(
-        CubeState.solved.applyAll(_moves(_tPerm)),
-        _pieces(
+        CubeState.solved.applyAll(readMoves(tPermNotation)),
+        stateFromPieces(
           [3, 1, 2, 0, 4, 5, 6, 7],
           _noTwist,
           [2, 1, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -428,17 +401,20 @@ void main() {
     });
 
     test('due T-perm di fila riportano al risolto', () {
-      final moves = _moves('$_tPerm $_tPerm');
+      final moves = readMoves('$tPermNotation $tPermNotation');
 
       expect(CubeState.solved.applyAll(moves).isSolved, isTrue);
     });
 
     test('lo scramble di prova dà lo stato calcolato dal modello', () {
-      expect(CubeState.solved.applyAll(_moves(_scramble)), _afterScramble);
+      expect(
+        CubeState.solved.applyAll(readMoves(scrambleNotation)),
+        _afterScramble,
+      );
     });
 
     test('una sequenza seguita dalla sua inversa riporta al risolto', () {
-      final scramble = _moves(_scramble);
+      final scramble = readMoves(scrambleNotation);
 
       final state = CubeState.solved.applyAll([
         ...scramble,

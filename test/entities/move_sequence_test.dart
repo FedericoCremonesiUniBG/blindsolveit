@@ -7,17 +7,10 @@ import 'package:blindsolveit/entities/move_sequence.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
+import '../fixtures/entity_shortcuts.dart';
+
 /// Le mosse nella forma del cubo come testo, per esempio "D B U B' U' D'".
 String _cube(MoveSequence sequence) => sequence.cubeMoves.join(' ');
-
-/// La tabella di [orientation] come sei lettere, nell'ordine delle posizioni
-/// U, R, F, D, L, B: per ogni posizione dell'utente, la faccia del cubo che ci
-/// sta (la stessa funzione di `orientation_test.dart`).
-String _table(Orientation orientation) {
-  return [
-    for (final position in Face.values) orientation.cubeFaceAt(position).letter,
-  ].join();
-}
 
 /// L'orientazione che si ottiene dallo standard con le rotazioni scritte in
 /// [rotations], per esempio "x y" (prima x, poi y). Con la stringa vuota è lo
@@ -45,16 +38,6 @@ String _inverseOf(String notation) {
       else
         "$token'",
   ].join(' ');
-}
-
-/// Uno stato del cubo dalle quattro liste, nell'ordine di Kociemba.
-CubeState _state(List<int> cp, List<int> co, List<int> ep, List<int> eo) {
-  return CubeState(
-    cornerPermutation: cp,
-    cornerOrientation: co,
-    edgePermutation: ep,
-    edgeOrientation: eo,
-  );
 }
 
 /// Le nove rotazioni del cubo intero dallo standard: la scritta e la tabella
@@ -275,13 +258,13 @@ void main() {
         final sequence = MoveSequence.parse(written);
 
         expect(sequence.cubeMoves, isEmpty, reason: written);
-        expect(_table(sequence.end), table, reason: written);
+        expect(orientationTable(sequence.end), table, reason: written);
       }
     });
 
     test("l'ordine conta: x y è diverso da y x", () {
-      expect(_table(MoveSequence.parse('x y').end), 'FURBDL');
-      expect(_table(MoveSequence.parse('y x').end), 'RBDLFU');
+      expect(orientationTable(MoveSequence.parse('x y').end), 'FURBDL');
+      expect(orientationTable(MoveSequence.parse('y x').end), 'RBDLFU');
     });
 
     test('dopo una rotazione le mosse successive cambiano nome', () {
@@ -297,7 +280,7 @@ void main() {
         final sequence = MoveSequence.parse(written);
 
         expect(_cube(sequence), cube, reason: written);
-        expect(_table(sequence.end), table, reason: written);
+        expect(orientationTable(sequence.end), table, reason: written);
       }
     });
 
@@ -318,7 +301,7 @@ void main() {
         final sequence = MoveSequence.parse(written);
 
         expect(_cube(sequence), cube, reason: written);
-        expect(_table(sequence.end), table, reason: written);
+        expect(orientationTable(sequence.end), table, reason: written);
       }
     });
 
@@ -367,7 +350,10 @@ void main() {
         ['D', 'B', 'U', "B'", "U'", "D'"],
       );
       expect(
-        [for (final orientation in sequence.trace) _table(orientation)],
+        [
+          for (final orientation in sequence.trace)
+            orientationTable(orientation),
+        ],
         ['URFDLB', 'UBRDFL', 'UBRDFL', 'UBRDFL', 'UBRDFL', 'UBRDFL', 'URFDLB'],
       );
     });
@@ -391,7 +377,11 @@ void main() {
         final sequence = MoveSequence.parse(written, start: _held(start));
 
         expect(_cube(sequence), cube, reason: '[$start] $written');
-        expect(_table(sequence.end), table, reason: '[$start] $written');
+        expect(
+          orientationTable(sequence.end),
+          table,
+          reason: '[$start] $written',
+        );
       }
     });
 
@@ -400,7 +390,7 @@ void main() {
         (
           '',
           "Uw R U R' U' Uw'",
-          _state(
+          stateFromPieces(
             [0, 2, 1, 4, 3, 5, 6, 7],
             [0, 0, 2, 2, 2, 0, 0, 0],
             [0, 1, 3, 11, 4, 5, 6, 7, 8, 9, 10, 2],
@@ -411,7 +401,7 @@ void main() {
         (
           '',
           'M2 U M2 U2 M2 U M2',
-          _state(
+          stateFromPieces(
             [0, 1, 2, 3, 4, 5, 6, 7],
             [0, 0, 0, 0, 0, 0, 0, 0],
             [2, 3, 0, 1, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -421,7 +411,7 @@ void main() {
         (
           '',
           "Rw U Rw' U'",
-          _state(
+          stateFromPieces(
             [4, 1, 3, 2, 0, 5, 6, 7],
             [2, 0, 0, 2, 2, 0, 0, 0],
             [2, 5, 3, 0, 4, 8, 6, 7, 1, 9, 10, 11],
@@ -431,7 +421,7 @@ void main() {
         (
           'y2',
           'M E S',
-          _state(
+          stateFromPieces(
             [6, 5, 4, 7, 2, 1, 0, 3],
             [0, 0, 0, 0, 0, 0, 0, 0],
             [3, 2, 7, 6, 1, 0, 5, 4, 11, 10, 9, 8],
@@ -441,7 +431,7 @@ void main() {
         (
           'x y',
           "x U D2 Fw' M2",
-          _state(
+          stateFromPieces(
             [3, 1, 6, 2, 0, 5, 4, 7],
             [2, 0, 1, 2, 1, 0, 1, 2],
             [11, 4, 2, 3, 8, 10, 6, 7, 0, 9, 1, 5],

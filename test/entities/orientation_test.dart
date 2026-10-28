@@ -5,15 +5,7 @@ import 'package:blindsolveit/entities/move_sequence.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
-/// La tabella di [orientation] come sei lettere, nell'ordine delle posizioni
-/// U, R, F, D, L, B: per ogni posizione dell'utente, la faccia del cubo che ci
-/// sta. In `UBRDFL` l'utente ha in alto U, a destra B, davanti R, in basso D,
-/// a sinistra F e dietro L.
-String _table(Orientation orientation) {
-  return [
-    for (final position in Face.values) orientation.cubeFaceAt(position).letter,
-  ].join();
-}
+import '../fixtures/entity_shortcuts.dart';
 
 /// L'orientazione ottenuta partendo dallo standard e facendo, nell'ordine, le
 /// rotazioni [turns] del cubo intero.
@@ -140,7 +132,7 @@ const _startRotations24 = <(String, String)>[
 void main() {
   group('Orientation.standard', () {
     test('ogni posizione ha la faccia che porta il suo stesso nome', () {
-      expect(_table(Orientation.standard), 'URFDLB');
+      expect(orientationTable(Orientation.standard), 'URFDLB');
       for (final face in Face.values) {
         expect(Orientation.standard.cubeFaceAt(face), face);
         expect(Orientation.standard.positionOf(face), face);
@@ -190,7 +182,7 @@ void main() {
     test('un giro dallo standard, per ogni asse e ogni giro', () {
       for (final (axis, turn, letters) in _singleRotations) {
         expect(
-          _table(Orientation.standard.rotated(axis, turn)),
+          orientationTable(Orientation.standard.rotated(axis, turn)),
           letters,
           reason: '${axis.letter}${turn.suffix}',
         );
@@ -245,8 +237,8 @@ void main() {
         (RotationAxis.x, Turn.clockwise),
       ]);
 
-      expect(_table(xThenY), 'FURBDL');
-      expect(_table(yThenX), 'RBDLFU');
+      expect(orientationTable(xThenY), 'FURBDL');
+      expect(orientationTable(yThenX), 'RBDLFU');
     });
 
     test('dopo una y la R scritta è la B del cubo e la F è la R', () {
@@ -289,7 +281,7 @@ void main() {
         final orientation = Orientation.fromTopAndFront(top: top, front: front);
 
         expect(
-          _table(orientation),
+          orientationTable(orientation),
           letters,
           reason: '${top.letter} in alto, ${front.letter} davanti',
         );
@@ -301,7 +293,7 @@ void main() {
     test('le tabelle attese sono 24 e sono quelle di Orientation.all', () {
       expect(_expected24, hasLength(24));
       expect(
-        Orientation.all.map(_table).toSet(),
+        Orientation.all.map(orientationTable).toSet(),
         _expected24.map((entry) => entry.$3).toSet(),
       );
     });
@@ -448,21 +440,6 @@ void main() {
       },
     );
 
-    test('una mossa di faccia dà lo stesso risultato di MoveSequence', () {
-      for (final start in Orientation.all) {
-        for (final face in Face.values) {
-          for (final turn in Turn.values) {
-            final written = FaceMove(face, turn);
-            final converted = MoveSequence([written], start: start).cubeMoves;
-
-            expect(converted, [
-              start.cubeMoveFor(written),
-            ], reason: '$start $written');
-          }
-        }
-      }
-    });
-
     test("le mosse del cubo si leggono come le scrive l'utente (modello)", () {
       for (final (rotations, cube, written) in _readAs) {
         final orientation = Orientation.fromRotations(
@@ -490,7 +467,7 @@ void main() {
           final rotation = RotationMove(axis, turn);
           final orientation = Orientation.fromRotations([rotation]);
 
-          expect(_table(orientation), letters, reason: '$rotation');
+          expect(orientationTable(orientation), letters, reason: '$rotation');
           expect(orientation.startRotations, [rotation], reason: '$rotation');
         }
       },
@@ -502,7 +479,7 @@ void main() {
         expect(_startRotations24, hasLength(24));
         for (final (letters, rotations) in _startRotations24) {
           final orientation = Orientation.all.singleWhere(
-            (candidate) => _table(candidate) == letters,
+            (candidate) => orientationTable(candidate) == letters,
           );
 
           expect(

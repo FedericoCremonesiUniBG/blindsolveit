@@ -4,32 +4,12 @@ import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 
-/// Legge le mosse in notazione separate da spazi, per esempio "R U R' U'".
-/// Serve solo ai test: la lettura vera della notazione dell'utente è la
-/// card #21.
-List<Move> _moves(String notation) {
-  return [for (final token in notation.split(' ')) _move(token)];
-}
-
-Move _move(String token) {
-  final face = Face.values.firstWhere((face) => face.letter == token[0]);
-  final turn = switch (token.substring(1)) {
-    '' => Turn.clockwise,
-    '2' => Turn.half,
-    "'" => Turn.counterclockwise,
-    _ => throw ArgumentError('Mossa non valida: $token'),
-  };
-  return Move(face, turn);
-}
+import '../fixtures/move_text.dart';
 
 /// Lo stato del cubo dopo le mosse [notation], partendo dal cubo risolto.
 CubeState _after(String notation) {
-  return CubeState.solved.applyAll(_moves(notation));
+  return CubeState.solved.applyAll(readMoves(notation));
 }
-
-const _sexyMove = "R U R' U'";
-const _tPerm = "R U R' U' R' F R2 U' R' U' R U R' F'";
-const _scramble = "R U2 F' L D B2 U' R2 F L' D2 B";
 
 /// Le 18 mosse di faccia: 6 facce per 3 giri.
 final _faceMoves = [
@@ -60,8 +40,8 @@ void main() {
         "R U U' R'",
         'R2 R2',
         "U D U' D'",
-        List.filled(6, _sexyMove).join(' '),
-        '$_tPerm $_tPerm',
+        List.filled(6, sexyMoveNotation).join(' '),
+        '$tPermNotation $tPermNotation',
       ]) {
         expect(
           Outcome.fromState(_after(notation)),
@@ -149,7 +129,12 @@ void main() {
     });
 
     test('sequenze lontane dal risolto sono un DNF', () {
-      for (final notation in ['R U', "R U R'", _tPerm, _scramble]) {
+      for (final notation in [
+        'R U',
+        "R U R'",
+        tPermNotation,
+        scrambleNotation,
+      ]) {
         expect(
           Outcome.fromState(_after(notation)),
           Outcome.dnf,

@@ -31,11 +31,6 @@ class CapturedMove {
 
 /// Sessione registrata con un GAN i4 (protocollo Gen4), tratta da
 /// smartcube-web-bluetooth (licenza MIT, vedi fixtures/gan_i4/README.md).
-/// Contiene i pacchetti cifrati ricevuti dal cubo e le mosse che la libreria
-/// originale ne ha ricavato: sono l'ingresso e il risultato atteso dei test
-/// della traduzione del driver.
-/// Sessione registrata con un GAN i4 (protocollo Gen4), tratta da
-/// smartcube-web-bluetooth (licenza MIT, vedi fixtures/gan_i4/README.md).
 /// Contiene i pacchetti cifrati ricevuti dal cubo e gli eventi che la libreria
 /// originale ne ha ricavato: sono l'ingresso e il risultato atteso dei test
 /// della traduzione del driver.

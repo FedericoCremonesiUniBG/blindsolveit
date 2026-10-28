@@ -108,10 +108,7 @@ final class MoveSequence {
   WrittenMove move,
 ) {
   return switch (move) {
-    FaceMove(:final face, :final turn) => (
-      [Move(orientation.cubeFaceAt(face), turn)],
-      orientation,
-    ),
+    FaceMove faceMove => ([orientation.cubeMoveFor(faceMove)], orientation),
     // La wide è la mossa della faccia opposta più la rotazione del cubo
     // intero attorno all'asse della faccia. U, R e F (indici 0, 1 e 2)
     // girano come la rotazione, D, L e B nel verso contrario.
