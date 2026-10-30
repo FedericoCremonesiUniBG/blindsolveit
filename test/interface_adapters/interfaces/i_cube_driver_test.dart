@@ -6,13 +6,10 @@ import 'package:blindsolveit/interface_adapters/interfaces/i_cube_driver.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 
 import '../../fixtures/fake_cube_driver.dart';
+import '../../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 const _r = Move(Face.right, Turn.clockwise);
-
-/// Lascia passare gli eventi in coda: i flussi broadcast li consegnano un
-/// momento dopo che sono stati emessi.
-Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 // Questi test provano il driver finto, usato al posto del cubo nei test del
 // connettore e del gestore della connessione, visto attraverso ICubeDriver. I
@@ -43,7 +40,7 @@ void main() {
       final subscription = driver.scan().listen(found.add);
 
       fake.findCube(_cube);
-      await _settle();
+      await settle();
 
       expect(found, [_cube]);
       await subscription.cancel();
@@ -68,7 +65,7 @@ void main() {
       await driver.connect(_cube);
       expect(fake.isConnected, isTrue);
       await driver.disconnect();
-      await _settle();
+      await settle();
 
       expect(fake.isConnected, isFalse);
       expect(received.single, isA<DisconnectionDetected>());
@@ -81,7 +78,7 @@ void main() {
 
       await driver.connect(_cube);
       fake.dropConnection();
-      await _settle();
+      await settle();
 
       expect(fake.isConnected, isFalse);
       expect(received.single, isA<DisconnectionDetected>());
@@ -97,7 +94,7 @@ void main() {
       fake
         ..emit(const BatteryReceived(level: 80))
         ..emit(const MoveReceived(serial: 1, move: _r, cubeTimestamp: 500));
-      await _settle();
+      await settle();
 
       expect(received, hasLength(2));
       expect(received[0], isA<BatteryReceived>());
@@ -114,7 +111,7 @@ void main() {
       final subscription = driver.events.listen(received.add);
 
       await driver.requestState();
-      await _settle();
+      await settle();
 
       final reply = received.whereType<StateReceived>().single;
       expect(reply.serial, 3);
@@ -127,7 +124,7 @@ void main() {
       final subscription = driver.events.listen(received.add);
 
       await driver.requestState();
-      await _settle();
+      await settle();
 
       expect(received, isEmpty);
       await subscription.cancel();

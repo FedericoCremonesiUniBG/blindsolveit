@@ -9,6 +9,7 @@ import 'package:blindsolveit/interface_adapters/smart_cube_connector.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 
 import '../fixtures/fake_cube_driver.dart';
+import '../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 const _r = Move(Face.right, Turn.clockwise);
@@ -17,17 +18,6 @@ const _u = Move(Face.up, Turn.clockwise);
 
 const _solved = KnownCubeState(CubeState.solved);
 const _unknown = UnknownCubeState();
-
-/// Lascia passare gli eventi in coda: i flussi broadcast li consegnano un
-/// momento dopo che sono stati emessi.
-Future<void> _settle() => Future<void>.delayed(Duration.zero);
-
-/// Raccoglie in una lista ciò che arriva su [stream] da questo momento.
-List<T> _collect<T>(Stream<T> stream) {
-  final items = <T>[];
-  stream.listen(items.add);
-  return items;
-}
 
 /// L'evento del driver per una mossa, con numero di serie e orologio del cubo
 /// che questi test non guardano.
@@ -53,10 +43,10 @@ void main() {
 
   group('ricerca', () {
     test('findCubes passa i cubi trovati dal driver', () async {
-      final found = _collect(connector.findCubes());
+      final found = collect(connector.findCubes());
 
       driver.findCube(_cube);
-      await _settle();
+      await settle();
 
       expect(found, [_cube]);
       expect(driver.isScanning, isTrue);
@@ -94,10 +84,10 @@ void main() {
     });
 
     test('setKnownState rende lo stato noto e lo comunica', () async {
-      final changes = _collect(connector.stateChanges);
+      final changes = collect(connector.stateChanges);
 
       connector.setKnownState(CubeState.solved);
-      await _settle();
+      await settle();
 
       expect(connector.state, _solved);
       expect(connector.state.isSolved, isTrue);
@@ -105,21 +95,21 @@ void main() {
     });
 
     test('uno stato impostato due volte è comunicato una volta', () async {
-      final changes = _collect(connector.stateChanges);
+      final changes = collect(connector.stateChanges);
 
       connector.setKnownState(CubeState.solved);
       connector.setKnownState(CubeState.solved);
-      await _settle();
+      await settle();
 
       expect(changes, [_solved]);
     });
 
     test('setStateUnknown torna a sconosciuto e lo comunica', () async {
       connector.setKnownState(CubeState.solved);
-      final changes = _collect(connector.stateChanges);
+      final changes = collect(connector.stateChanges);
 
       connector.setStateUnknown();
-      await _settle();
+      await settle();
 
       expect(connector.state, _unknown);
       expect(changes, [_unknown]);
@@ -128,26 +118,26 @@ void main() {
 
   group('mosse', () {
     test("ogni mossa arriva con l'istante in cui è stata ricevuta", () async {
-      final moves = _collect(connector.moves);
+      final moves = collect(connector.moves);
 
       now = 1000;
       driver.emit(_moveEvent(_r));
-      await _settle();
+      await settle();
       now = 1450;
       driver.emit(_moveEvent(_u));
-      await _settle();
+      await settle();
 
       expect(moves, [const TimedMove(_r, 1000), const TimedMove(_u, 1450)]);
     });
 
     test('con lo stato noto ogni mossa lo aggiorna', () async {
-      final changes = _collect(connector.stateChanges);
+      final changes = collect(connector.stateChanges);
       connector.setKnownState(CubeState.solved);
 
       driver
         ..emit(_moveEvent(_r))
         ..emit(_moveEvent(_u));
-      await _settle();
+      await settle();
 
       final afterR = CubeState.solved.apply(_r);
       final afterRU = afterR.apply(_u);
@@ -165,17 +155,17 @@ void main() {
       driver
         ..emit(_moveEvent(_r))
         ..emit(_moveEvent(_rPrime));
-      await _settle();
+      await settle();
 
       expect(connector.state.isSolved, isTrue);
     });
 
     test('con lo stato sconosciuto le mosse arrivano ma lo stato no', () async {
-      final moves = _collect(connector.moves);
-      final changes = _collect(connector.stateChanges);
+      final moves = collect(connector.moves);
+      final changes = collect(connector.stateChanges);
 
       driver.emit(_moveEvent(_r));
-      await _settle();
+      await settle();
 
       expect(moves, hasLength(1));
       expect(connector.state, _unknown);
@@ -212,7 +202,7 @@ void main() {
 
     test('lo stato arrivato prima della richiesta è ignorato', () async {
       driver.emit(StateReceived(serial: 1, state: CubeState.solved.apply(_r)));
-      await _settle();
+      await settle();
 
       await expectLater(
         connector.requestProposedState(),
@@ -240,11 +230,11 @@ void main() {
     });
 
     test('requestBattery chiede la batteria e i livelli arrivano', () async {
-      final levels = _collect(connector.batteryLevels);
+      final levels = collect(connector.batteryLevels);
 
       await connector.requestBattery();
       driver.emit(const BatteryReceived(level: 80));
-      await _settle();
+      await settle();
 
       expect(driver.calls, ['requestBattery']);
       expect(levels, [80]);
@@ -255,11 +245,11 @@ void main() {
     test('se il cubo si disconnette lo stato torna sconosciuto', () async {
       await connector.connect(_cube);
       connector.setKnownState(CubeState.solved);
-      final changes = _collect(connector.stateChanges);
-      final disconnections = _collect(connector.disconnections);
+      final changes = collect(connector.stateChanges);
+      final disconnections = collect(connector.disconnections);
 
       driver.dropConnection();
-      await _settle();
+      await settle();
 
       expect(connector.state, _unknown);
       expect(changes, [_unknown]);
@@ -268,11 +258,11 @@ void main() {
 
     test('con lo stato già sconosciuto lo stato non cambia', () async {
       await connector.connect(_cube);
-      final changes = _collect(connector.stateChanges);
-      final disconnections = _collect(connector.disconnections);
+      final changes = collect(connector.stateChanges);
+      final disconnections = collect(connector.disconnections);
 
       driver.dropConnection();
-      await _settle();
+      await settle();
 
       expect(changes, isEmpty);
       expect(disconnections, hasLength(1));
@@ -281,10 +271,10 @@ void main() {
     test("chiusa dall'app segue la stessa strada", () async {
       await connector.connect(_cube);
       connector.setKnownState(CubeState.solved);
-      final disconnections = _collect(connector.disconnections);
+      final disconnections = collect(connector.disconnections);
 
       await connector.disconnect();
-      await _settle();
+      await settle();
 
       expect(connector.state, _unknown);
       expect(disconnections, hasLength(1));
@@ -293,11 +283,11 @@ void main() {
 
   group('dispose', () {
     test('chiude i flussi e smette di ascoltare il driver', () async {
-      final moves = _collect(connector.moves);
+      final moves = collect(connector.moves);
 
       await connector.dispose();
       driver.emit(_moveEvent(_r));
-      await _settle();
+      await settle();
 
       expect(moves, isEmpty);
       await expectLater(connector.moves, emitsDone);
