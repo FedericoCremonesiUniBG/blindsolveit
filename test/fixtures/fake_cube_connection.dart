@@ -10,9 +10,10 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// Si comporta come SmartCubeConnector nei punti che contano per chi la usa:
 /// lo stato noto parte sconosciuto, `setKnownState` lo rende noto e ogni
 /// disconnessione lo riporta a sconosciuto. Il test la pilota con [findCube],
-/// [emitMove], [emitBattery] e [dropConnection], decide come risponde con
-/// [connectGate], [connectFailure], [proposedState] e [proposedStateFailure],
-/// e controlla cosa le è stato chiesto con [calls].
+/// [failSearch], [emitMove], [emitBattery] e [dropConnection], decide come
+/// risponde con [connectGate], [connectFailure], [proposedState],
+/// [proposedStateGate] e [proposedStateFailure], e controlla cosa le è stato
+/// chiesto con [calls].
 class FakeCubeConnection implements ICubeConnection {
   /// Se non è null, `connect` resta in attesa finché il test lo completa: serve
   /// a osservare la connessione "in corso".
@@ -25,7 +26,12 @@ class FakeCubeConnection implements ICubeConnection {
   /// Lo stato che `requestProposedState` restituisce.
   CubeState proposedState = CubeState.solved;
 
-  /// Se non è null, `requestProposedState` lancia questo errore.
+  /// Se non è null, `requestProposedState` resta in attesa finché il test lo
+  /// completa: serve a osservare la richiesta "in corso".
+  Completer<void>? proposedStateGate;
+
+  /// Se non è null, `requestProposedState` lancia questo errore, dopo l'attesa
+  /// di [proposedStateGate].
   CubeConnectionException? proposedStateFailure;
 
   /// Le chiamate ricevute, nell'ordine: `findCubes`, `connect <nome>`,
@@ -59,6 +65,10 @@ class FakeCubeConnection implements ICubeConnection {
 
   /// Fa trovare [cube] a chi sta ascoltando la ricerca.
   void findCube(FoundCube cube) => _found.add(cube);
+
+  /// Fa arrivare [error] a chi sta ascoltando la ricerca, come quando il
+  /// Bluetooth è spento o i permessi mancano.
+  void failSearch(Object error) => _found.addError(error);
 
   /// Fa arrivare [move] a chi ascolta le mosse.
   void emitMove(TimedMove move) => _moves.add(move);
@@ -100,6 +110,10 @@ class FakeCubeConnection implements ICubeConnection {
   @override
   Future<CubeState> requestProposedState() async {
     calls.add('requestProposedState');
+    final gate = proposedStateGate;
+    if (gate != null) {
+      await gate.future;
+    }
     final failure = proposedStateFailure;
     if (failure != null) {
       throw failure;

@@ -1,9 +1,9 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:blindsolveit/entities/kociemba_facelets.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_events.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_message_view.dart';
-import 'package:blindsolveit/frameworks_drivers/gan_driver/kociemba_facelets.dart';
 
 const _moveMessage = 0x01;
 const _faceletsMessage = 0xED;

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
+import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 
@@ -11,8 +12,9 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// Realizza il componente ConnectionManager del Sequence diagram "Connessione
 /// allo smart cube". Si appoggia a [ICubeConnection] e non conosce Bluetooth
 /// né driver. I presenter leggono [status] e [statusChanges] per sapere a che
-/// punto è la connessione; lo stato del cubo vero e proprio, cioè dove stanno
-/// i pezzi, resta in [ICubeConnection].
+/// punto è la connessione, e [cubeState] e [cubeStateChanges] per sapere dove
+/// stanno i pezzi; lo stato del cubo vero e proprio resta in
+/// [ICubeConnection].
 ///
 /// Gli esiti delle operazioni passano da [status] e non da eccezioni, tranne
 /// per [requestProposedState], che restituisce un valore.
@@ -43,6 +45,14 @@ class ConnectionManager {
 
   /// Ogni cambiamento di [status]. Flusso broadcast.
   Stream<ConnectionStatus> get statusChanges => _statusChanges.stream;
+
+  /// Ciò che l'app sa dello stato del cubo adesso: sconosciuto, oppure noto, e
+  /// in questo caso le mosse del cubo lo tengono aggiornato.
+  TrackedCubeState get cubeState => _connection.state;
+
+  /// Ogni cambiamento di [cubeState]: una conferma dell'utente, una mossa, una
+  /// disconnessione. Flusso broadcast.
+  Stream<TrackedCubeState> get cubeStateChanges => _connection.stateChanges;
 
   /// Lo stato proposto dal cubo e in attesa di conferma, se c'è. Sparisce
   /// quando l'utente risponde, quando il cubo manda una mossa (lo stato

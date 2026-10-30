@@ -2,11 +2,11 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/kociemba_facelets.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_commands.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_encrypter.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
-import 'package:blindsolveit/frameworks_drivers/gan_driver/kociemba_facelets.dart';
 import 'package:blindsolveit/interface_adapters/interfaces/i_cube_driver.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 

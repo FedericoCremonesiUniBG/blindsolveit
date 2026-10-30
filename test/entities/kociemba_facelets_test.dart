@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:blindsolveit/frameworks_drivers/gan_driver/kociemba_facelets.dart';
+import 'package:blindsolveit/entities/kociemba_facelets.dart';
 
 void main() {
   test('il cubo risolto ha una faccia per colore', () {

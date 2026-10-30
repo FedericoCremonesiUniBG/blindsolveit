@@ -326,6 +326,28 @@ void main() {
     });
   });
 
+  group('stato del cubo', () {
+    test('cubeState parte sconosciuto e segue le conferme', () async {
+      await manager.connect(_cube);
+      expect(manager.cubeState, _unknown);
+
+      manager.confirmSolved();
+
+      expect(manager.cubeState, _solved);
+    });
+
+    test('cubeStateChanges passa i cambiamenti dello stato noto', () async {
+      await manager.connect(_cube);
+      final changes = collect(manager.cubeStateChanges);
+
+      manager.confirmSolved();
+      connection.dropConnection();
+      await settle();
+
+      expect(changes, [_solved, _unknown]);
+    });
+  });
+
   group('batteria', () {
     test('requestBattery chiede il livello alla connessione', () async {
       await manager.requestBattery();
