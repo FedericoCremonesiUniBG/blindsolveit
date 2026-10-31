@@ -27,8 +27,8 @@ class SmartCubeConnector implements ICubeConnection {
   /// nella card #37.
   ///
   /// [stateTimeout] è l'attesa massima della risposta del cubo a
-  /// [requestProposedState]. Senza, l'attesa è di 5 secondi: un valore
-  /// provvisorio, da confermare con la prova sul cubo (card #34).
+  /// [requestProposedState]. Senza, l'attesa è di 5 secondi: sul Samsung S24
+  /// la risposta è arrivata sempre prima (prova della card #34).
   SmartCubeConnector(
     this._driver, {
     int Function()? clock,

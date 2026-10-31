@@ -100,7 +100,7 @@ void main() {
       expect(find.text(AppStrings.connectionNoCubes), findsNothing);
     });
 
-    testWidgets('Ferma ricerca la ferma davvero', (tester) async {
+    testWidgets('Fermare la ricerca la ferma davvero', (tester) async {
       await showScreen(tester);
       await tapText(tester, AppStrings.connectionStart);
 
@@ -195,7 +195,7 @@ void main() {
       expect(find.text(AppStrings.connectionSearchAgain), findsOneWidget);
     });
 
-    testWidgets('Disconnetti riporta al pulsante Connect', (tester) async {
+    testWidgets('Disconnettere riporta al pulsante Connect', (tester) async {
       await connectCube(tester);
 
       await tapText(tester, AppStrings.connectionDisconnect);
