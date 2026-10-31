@@ -85,6 +85,16 @@ class GanCubeDriver implements ICubeDriver {
   @override
   Future<void> resetState() => _send(GanCommand.requestReset);
 
+  @override
+  Future<void> requestMoveHistory({
+    required int newestSerial,
+    required int count,
+  }) async {
+    await _sendMessage(
+      buildGanGen4HistoryCommand(newestSerial: newestSerial, count: count),
+    );
+  }
+
   /// Smette di ascoltare il trasporto e chiude gli eventi; da qui in poi i
   /// comandi falliscono. Non chiude la connessione con il cubo: per quella
   /// c'è [disconnect].
@@ -120,12 +130,17 @@ class GanCubeDriver implements ICubeDriver {
     }
   }
 
-  Future<void> _send(GanCommand command) async {
+  Future<void> _send(GanCommand command) {
+    return _sendMessage(buildGanGen4Command(command));
+  }
+
+  /// Cifra il messaggio in chiaro [plain] e lo scrive verso il cubo.
+  Future<void> _sendMessage(Uint8List plain) async {
     final encrypter = _encrypter;
     if (!_connected || encrypter == null) {
       throw const CubeConnectionException('Cubo non connesso');
     }
-    final message = encrypter.encrypt(buildGanGen4Command(command));
+    final message = encrypter.encrypt(plain);
     await _guard(
       'Invio del comando al cubo non riuscito',
       () => _transport.write(message),
@@ -171,12 +186,16 @@ class GanCubeDriver implements ICubeDriver {
     return switch (event) {
       GanMoveEvent move => MoveReceived(
         serial: move.serial,
-        move: Move(
-          Face.values[move.face],
-          move.direction == 1 ? Turn.counterclockwise : Turn.clockwise,
-        ),
+        move: _toMove(move.face, move.direction),
         cubeTimestamp: move.cubeTimestamp,
       ),
+      GanMoveHistoryEvent history => MoveHistoryReceived([
+        for (final move in history.moves)
+          HistoryMove(
+            serial: move.serial,
+            move: _toMove(move.face, move.direction),
+          ),
+      ]),
       GanFaceletsEvent facelets => StateReceived(
         serial: facelets.serial,
         state: CubeState(
@@ -188,6 +207,14 @@ class GanCubeDriver implements ICubeDriver {
       ),
       GanBatteryEvent battery => BatteryReceived(level: battery.level),
     };
+  }
+
+  /// La mossa nei tipi del dominio, da faccia e verso del protocollo.
+  Move _toMove(int face, int direction) {
+    return Move(
+      Face.values[face],
+      direction == 1 ? Turn.counterclockwise : Turn.clockwise,
+    );
   }
 
   /// Segnala la fine del collegamento, una sola volta per collegamento: la

@@ -85,7 +85,9 @@ abstract interface class ICubeConnection {
   /// stato proposto coincide con quello reale.
   Future<void> resetInternalState();
 
-  /// Le mosse del cubo con il loro istante, finché il cubo è connesso. Flusso
+  /// Le mosse del cubo con il loro istante, finché il cubo è connesso. Le mosse
+  /// perse per strada si recuperano e arrivano in ordine, con un istante
+  /// stimato; se non si recuperano, lo stato noto torna sconosciuto. Flusso
   /// broadcast.
   Stream<TimedMove> get moves;
 

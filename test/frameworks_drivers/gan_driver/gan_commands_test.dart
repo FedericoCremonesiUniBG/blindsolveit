@@ -79,4 +79,67 @@ void main() {
       );
     });
   });
+
+  group('buildGanGen4HistoryCommand', () {
+    Uint8List history(int newestSerial, int count) {
+      return buildGanGen4HistoryCommand(
+        newestSerial: newestSerial,
+        count: count,
+      );
+    }
+
+    // I primi tre esempi sono stati provati su un GAN i4 (card #35).
+    test('4 mosse fino alla 163 sono D1 04 A3 00 04 00', () {
+      expect(history(163, 4), _padded([0xD1, 0x04, 0xA3, 0x00, 0x04, 0x00]));
+    });
+
+    test('16 mosse fino alla 163 sono D1 04 A3 00 10 00', () {
+      expect(history(163, 16), _padded([0xD1, 0x04, 0xA3, 0x00, 0x10, 0x00]));
+    });
+
+    test('con ultima mossa pari parte dalla successiva', () {
+      expect(history(164, 5), _padded([0xD1, 0x04, 0xA5, 0x00, 0x06, 0x00]));
+    });
+
+    test('un numero dispari di mosse sale al pari successivo', () {
+      expect(history(163, 5), _padded([0xD1, 0x04, 0xA3, 0x00, 0x06, 0x00]));
+      expect(history(254, 2), _padded([0xD1, 0x04, 0xFF, 0x00, 0x04, 0x00]));
+    });
+
+    test('non chiede mosse prima dello 0', () {
+      expect(history(0, 1), _padded([0xD1, 0x04, 0x01, 0x00, 0x02, 0x00]));
+      expect(history(1, 3), _padded([0xD1, 0x04, 0x01, 0x00, 0x02, 0x00]));
+    });
+
+    test('ogni richiesta valida parte da un numero dispari', () {
+      for (var serial = 0; serial <= 255; serial++) {
+        for (var count = 1; count <= ganMaxHistoryRequest; count++) {
+          final bytes = history(serial, count);
+          final context = 'serie $serial, mosse $count';
+          expect(bytes, hasLength(20), reason: context);
+          expect(bytes.sublist(0, 2), [0xD1, 0x04], reason: context);
+          expect(bytes[2].isOdd, isTrue, reason: context);
+          expect(bytes[4].isEven, isTrue, reason: context);
+          expect(bytes[4], inInclusiveRange(2, 24), reason: context);
+          expect(bytes[4], lessThanOrEqualTo(bytes[2] + 1), reason: context);
+          // La risposta contiene sempre le mosse chieste, senza numeri
+          // sbagliati: se non passa per lo 0 la più vecchia è nell'intervallo.
+          final oldest = bytes[2] - bytes[4] + 1;
+          if (serial - count + 1 >= 0) {
+            expect(oldest, lessThanOrEqualTo(serial - count + 1));
+          }
+        }
+      }
+    });
+
+    test('un numero di serie fuori da 0-255 lancia RangeError', () {
+      expect(() => history(-1, 4), throwsRangeError);
+      expect(() => history(256, 4), throwsRangeError);
+    });
+
+    test('un numero di mosse fuori da 1-22 lancia RangeError', () {
+      expect(() => history(163, 0), throwsRangeError);
+      expect(() => history(163, ganMaxHistoryRequest + 1), throwsRangeError);
+    });
+  });
 }

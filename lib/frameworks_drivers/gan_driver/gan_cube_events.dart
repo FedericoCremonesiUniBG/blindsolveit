@@ -65,3 +65,35 @@ class GanBatteryEvent extends GanCubeEvent {
   /// Percentuale da 0 a 100.
   final int level;
 }
+
+/// Una mossa letta dalla cronologia del cubo.
+class GanHistoryMove {
+  const GanHistoryMove({
+    required this.serial,
+    required this.face,
+    required this.direction,
+  });
+
+  /// Numero progressivo della mossa (0-255, poi riparte da 0).
+  final int serial;
+
+  /// Faccia nell'ordine del protocollo: 0 U, 1 R, 2 F, 3 D, 4 L, 5 B.
+  final int face;
+
+  /// Verso: 0 orario, 1 antiorario.
+  final int direction;
+
+  /// La mossa in notazione comune, per esempio "R" o "U'".
+  String get move => 'URFDLB'[face] + (direction == 1 ? "'" : '');
+}
+
+/// Le ultime mosse del cubo, mandate in risposta alla richiesta della
+/// cronologia.
+class GanMoveHistoryEvent extends GanCubeEvent {
+  const GanMoveHistoryEvent({required this.moves});
+
+  /// Le mosse, dalla più recente alla più vecchia. Il cubo non manda quelle
+  /// che non ha: ne possono mancare, ma non ce n'è mai una con un numero di
+  /// serie sbagliato.
+  final List<GanHistoryMove> moves;
+}

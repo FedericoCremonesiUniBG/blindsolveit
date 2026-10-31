@@ -6,17 +6,24 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// Driver finto per i test: simula un cubo senza Bluetooth.
 ///
 /// Il test lo pilota con [findCube], [emit] e [dropConnection], decide come
-/// risponde con [stateReply] e [connectFailure], e controlla cosa gli è stato
-/// chiesto con [calls].
+/// risponde con [stateReply], [historyReply], [connectFailure] e
+/// [historyFailure], e controlla cosa gli è stato chiesto con [calls].
 class FakeCubeDriver implements ICubeDriver {
   /// Se non è null, ogni `requestState` fa arrivare questo evento.
   StateReceived? stateReply;
 
+  /// Se non è null, ogni `requestMoveHistory` fa arrivare queste mosse.
+  List<HistoryMove>? historyReply;
+
   /// Se non è null, `connect` lancia questa eccezione.
   CubeConnectionException? connectFailure;
 
+  /// Se non è null, `requestMoveHistory` lancia questa eccezione.
+  CubeConnectionException? historyFailure;
+
   /// Le chiamate ricevute, nell'ordine: `scan`, `connect <nome>`,
-  /// `disconnect`, `requestState`, `requestBattery`, `resetState`.
+  /// `disconnect`, `requestState`, `requestBattery`,
+  /// `requestMoveHistory <ultimo numero di serie> <quante>`, `resetState`.
   final List<String> calls = [];
 
   /// Vero finché qualcuno ascolta il flusso di `scan`.
@@ -89,6 +96,22 @@ class FakeCubeDriver implements ICubeDriver {
   @override
   Future<void> requestBattery() async {
     calls.add('requestBattery');
+  }
+
+  @override
+  Future<void> requestMoveHistory({
+    required int newestSerial,
+    required int count,
+  }) async {
+    calls.add('requestMoveHistory $newestSerial $count');
+    final failure = historyFailure;
+    if (failure != null) {
+      throw failure;
+    }
+    final reply = historyReply;
+    if (reply != null) {
+      emit(MoveHistoryReceived(reply));
+    }
   }
 
   @override

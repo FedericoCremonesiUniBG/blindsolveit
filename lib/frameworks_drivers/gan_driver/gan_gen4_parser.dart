@@ -8,6 +8,7 @@ import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_message_view.dart
 const _moveMessage = 0x01;
 const _faceletsMessage = 0xED;
 const _batteryMessage = 0xEF;
+const _historyMessage = 0xD1;
 
 /// Ogni blocco di mossa occupa 72 bit (9 byte).
 const _moveChunkBits = 72;
@@ -15,13 +16,21 @@ const _moveChunkBits = 72;
 /// Codice a 6 bit della faccia, nell'ordine U, R, F, D, L, B.
 const _moveFaceCodes = [2, 32, 8, 1, 16, 4];
 
+/// Nella cronologia le mosse partono dal bit 24 e occupano 4 bit ciascuna.
+const _historyFirstBit = 24;
+const _historyMoveBits = 4;
+
+/// Codice a 3 bit della faccia nella cronologia, nell'ordine U, R, F, D, L, B.
+const _historyFaceCodes = [1, 5, 3, 0, 4, 2];
+
 /// Decodifica un messaggio Gen4 già decifrato negli eventi che contiene.
 ///
 /// Restituisce una lista vuota per i messaggi non gestiti (giroscopio,
 /// informazioni hardware e altri). Traduzione di `handleStateEvent` di
 /// gan-web-bluetooth e smartcube-web-bluetooth (Andy Fedotov, licenza MIT),
 /// senza la gestione dei numeri di serie e delle mosse perse, che richiede
-/// uno stato e verrà fatta nel connettore.
+/// uno stato e si fa nel connettore. La cronologia delle mosse (`0xD1`) si
+/// legge qui; il formato è stato verificato con un GAN i4 (card #35).
 List<GanCubeEvent> parseGanGen4Message(Uint8List message) {
   final view = GanMessageView(message);
   final eventType = view.getBitWord(0, 8);
@@ -29,6 +38,7 @@ List<GanCubeEvent> parseGanGen4Message(Uint8List message) {
     _moveMessage => _parseMoves(view, message.length),
     _faceletsMessage => <GanCubeEvent>[_parseFacelets(view)],
     _batteryMessage => <GanCubeEvent>[_parseBattery(view)],
+    _historyMessage => <GanCubeEvent>[_parseHistory(view, message.length)],
     _ => const <GanCubeEvent>[],
   };
 }
@@ -90,6 +100,34 @@ GanFaceletsEvent _parseFacelets(GanMessageView view) {
     eo: eo,
     facelets: kociembaFacelets(cp: cp, co: co, ep: ep, eo: eo),
   );
+}
+
+/// La risposta alla richiesta della cronologia: dopo il numero di serie della
+/// mossa più recente seguono le mosse, una ogni 4 bit, dalla più recente alla
+/// più vecchia. Il codice 7 e gli altri codici di faccia non validi indicano
+/// un posto senza mossa e si saltano.
+GanMoveHistoryEvent _parseHistory(GanMessageView view, int messageLength) {
+  final dataLength = view.getBitWord(8, 8);
+  final newestSerial = view.getBitWord(16, 8);
+  final moves = <GanHistoryMove>[];
+  for (var i = 0; i < (dataLength - 1) * 2; i++) {
+    final bit = _historyFirstBit + i * _historyMoveBits;
+    if (bit + _historyMoveBits > messageLength * 8) {
+      break;
+    }
+    final face = _historyFaceCodes.indexOf(view.getBitWord(bit, 3));
+    if (face < 0) {
+      continue;
+    }
+    moves.add(
+      GanHistoryMove(
+        serial: (newestSerial - i) & 0xFF,
+        face: face,
+        direction: view.getBitWord(bit + 3, 1),
+      ),
+    );
+  }
+  return GanMoveHistoryEvent(moves: moves);
 }
 
 GanBatteryEvent _parseBattery(GanMessageView view) {

@@ -195,6 +195,20 @@ void main() {
       expect(battery.level, capture.batteryLevel);
     });
 
+    test('la cronologia arriva come MoveHistoryReceived', () async {
+      await connectCube();
+
+      // La risposta provata sul GAN i4 nella card #35: il primo posto è vuoto.
+      transport.notify(
+        encrypter.encrypt(hexToBytes('d104a5f963a5${'00' * 12}17b9')),
+      );
+      await settle();
+
+      final history = events.whereType<MoveHistoryReceived>().single;
+      expect(history.moves.map((m) => m.serial), [164, 163, 162, 161, 160]);
+      expect(history.moves.map((m) => m.move), readMoves("L' F U' R B'"));
+    });
+
     test('il messaggio del giroscopio non produce eventi', () async {
       await connectCube();
 
@@ -243,6 +257,37 @@ void main() {
       await driver.resetState();
 
       expectSentCommand(GanCommand.requestReset);
+    });
+
+    test('requestMoveHistory manda la richiesta della cronologia', () async {
+      await connectCube();
+
+      await driver.requestMoveHistory(newestSerial: 164, count: 5);
+
+      final plain = buildGanGen4HistoryCommand(newestSerial: 164, count: 5);
+      expect(transport.written, hasLength(1));
+      expect(transport.written.single, isNot(plain));
+      expect(encrypter.decrypt(transport.written.single), plain);
+    });
+
+    test('requestMoveHistory senza connessione fallisce', () async {
+      await expectLater(
+        driver.requestMoveHistory(newestSerial: 164, count: 5),
+        throwsA(isA<CubeConnectionException>()),
+      );
+
+      expect(transport.written, isEmpty);
+    });
+
+    test('requestMoveHistory con troppe mosse lancia RangeError', () async {
+      await connectCube();
+
+      await expectLater(
+        driver.requestMoveHistory(newestSerial: 164, count: 40),
+        throwsRangeError,
+      );
+
+      expect(transport.written, isEmpty);
     });
 
     test('senza connessione i comandi falliscono', () async {

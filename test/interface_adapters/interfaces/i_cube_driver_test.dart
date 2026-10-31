@@ -130,6 +130,29 @@ void main() {
       await subscription.cancel();
     });
 
+    test('requestMoveHistory risponde con la cronologia configurata', () async {
+      const reply = [HistoryMove(serial: 9, move: _r)];
+      fake.historyReply = reply;
+      final received = <CubeDriverEvent>[];
+      final subscription = driver.events.listen(received.add);
+
+      await driver.requestMoveHistory(newestSerial: 9, count: 2);
+      await settle();
+
+      expect(fake.calls, ['requestMoveHistory 9 2']);
+      expect(received.whereType<MoveHistoryReceived>().single.moves, reply);
+      await subscription.cancel();
+    });
+
+    test('requestMoveHistory può fallire come le altre richieste', () async {
+      fake.historyFailure = const CubeConnectionException('cubo occupato');
+
+      await expectLater(
+        driver.requestMoveHistory(newestSerial: 9, count: 2),
+        throwsA(isA<CubeConnectionException>()),
+      );
+    });
+
     test("le richieste restano registrate nell'ordine", () async {
       await driver.connect(_cube);
       await driver.requestState();

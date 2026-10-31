@@ -47,6 +47,36 @@ final class BatteryReceived extends CubeDriverEvent {
   final int level;
 }
 
+/// Una mossa della cronologia del cubo, con il suo numero di serie.
+final class HistoryMove {
+  const HistoryMove({required this.serial, required this.move});
+
+  /// Numero progressivo della mossa, da 0 a 255; dopo 255 riparte da 0.
+  final int serial;
+
+  /// La mossa nella forma del cubo: un quarto di giro, orario o antiorario.
+  final Move move;
+
+  @override
+  bool operator ==(Object other) =>
+      other is HistoryMove && other.serial == serial && other.move == move;
+
+  @override
+  int get hashCode => Object.hash(serial, move);
+
+  @override
+  String toString() => 'HistoryMove($serial, $move)';
+}
+
+/// Le ultime mosse del cubo, in risposta a [ICubeDriver.requestMoveHistory].
+final class MoveHistoryReceived extends CubeDriverEvent {
+  const MoveHistoryReceived(this.moves);
+
+  /// Le mosse con il loro numero di serie, in un ordine qualsiasi. Possono
+  /// essere più o meno di quelle chieste, ma ogni numero di serie è giusto.
+  final List<HistoryMove> moves;
+}
+
 /// La connessione è finita, per iniziativa del cubo o dell'app.
 final class DisconnectionDetected extends CubeDriverEvent {
   const DisconnectionDetected();
@@ -82,6 +112,16 @@ abstract interface class ICubeDriver {
   /// Chiede il livello della batteria. La risposta arriva su [events] come
   /// [BatteryReceived].
   Future<void> requestBattery();
+
+  /// Chiede le [count] mosse che finiscono con quella di numero di serie
+  /// [newestSerial] (da 0 a 255), cioè le ultime [count] se [newestSerial] è
+  /// la più recente. La risposta arriva su [events] come [MoveHistoryReceived].
+  /// [count] va da 1 a 16. Lancia [CubeConnectionException] se la richiesta
+  /// non può essere inviata.
+  Future<void> requestMoveHistory({
+    required int newestSerial,
+    required int count,
+  });
 
   /// Riporta a risolto lo stato interno del cubo. Il cubo risponde mandando
   /// il nuovo stato.
