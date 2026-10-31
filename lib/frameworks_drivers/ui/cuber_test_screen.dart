@@ -69,7 +69,7 @@ class _CuberTestScreenState extends State<CuberTestScreen> {
       if (!mounted) return;
       setState(() {
         _running = false;
-        _lines = [AppStrings.bleTestError(e.toString())];
+        _lines = [AppStrings.cuberTestError(e.toString())];
       });
     }
   }

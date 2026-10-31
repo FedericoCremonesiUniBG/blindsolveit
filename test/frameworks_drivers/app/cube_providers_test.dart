@@ -85,6 +85,27 @@ void main() {
       expect(manager.status, const Connected(_cube));
       expect(connection.calls, ['connect GANi4_prova']);
     });
+
+    test('il presenter usa il manager', () {
+      final connection = FakeCubeConnection();
+      final container = ProviderContainer.test(
+        overrides: [cubeConnectionProvider.overrideWithValue(connection)],
+      );
+      final presenter = container.read(connectionPresenterProvider);
+
+      presenter.startSearch();
+
+      expect(connection.calls, ['findCubes']);
+    });
+
+    test('il presenter è sempre lo stesso oggetto', () {
+      final container = ProviderContainer.test();
+
+      expect(
+        container.read(connectionPresenterProvider),
+        same(container.read(connectionPresenterProvider)),
+      );
+    });
   });
 
   group('chiusura', () {
@@ -100,6 +121,16 @@ void main() {
         expectLater(driver.events, emitsDone),
         expectLater(transport.notifications, emitsDone),
       ]);
+
+      container.dispose();
+
+      await closed;
+    });
+
+    test('chiudere il container chiude il flusso del presenter', () async {
+      final container = ProviderContainer.test();
+      final presenter = container.read(connectionPresenterProvider);
+      final closed = expectLater(presenter.changes, emitsDone);
 
       container.dispose();
 

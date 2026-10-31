@@ -4,6 +4,7 @@ import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart'
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/universal_ble_gan_transport.dart';
 import 'package:blindsolveit/interface_adapters/interfaces/i_cube_driver.dart';
+import 'package:blindsolveit/interface_adapters/presenters/connection_presenter.dart';
 import 'package:blindsolveit/interface_adapters/smart_cube_connector.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
@@ -48,4 +49,11 @@ final connectionManagerProvider = Provider<ConnectionManager>((ref) {
   final manager = ConnectionManager(ref.watch(cubeConnectionProvider));
   ref.onDispose(manager.dispose);
   return manager;
+});
+
+/// Il presenter della connessione, che la schermata di connessione legge.
+final connectionPresenterProvider = Provider<ConnectionPresenter>((ref) {
+  final presenter = ConnectionPresenter(ref.watch(connectionManagerProvider));
+  ref.onDispose(presenter.dispose);
+  return presenter;
 });
