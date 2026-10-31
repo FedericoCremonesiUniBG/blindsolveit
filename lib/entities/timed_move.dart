@@ -2,9 +2,12 @@ import 'package:blindsolveit/entities/move.dart';
 
 /// Una mossa del cubo con l'istante in cui è stata eseguita.
 ///
-/// L'istante è in millisecondi sull'orologio del telefono, già corretto per
-/// il ritardo con cui la mossa arriva via Bluetooth. Ha significato solo la
-/// differenza tra due istanti, non il valore preso da solo.
+/// L'istante è in millisecondi sulla scala dell'orologio del telefono, ma si
+/// ricava da quello del cubo (vedi `CubeClockWindow`): ha gli intervalli
+/// regolari del cubo, senza il ritardo variabile con cui ogni mossa arriva via
+/// Bluetooth. Da una mossa alla successiva non diminuisce mai. Ha significato
+/// solo la differenza tra due istanti, non il valore preso da solo, perché
+/// include il ritardo medio di arrivo.
 final class TimedMove {
   const TimedMove(this.move, this.timestamp);
 

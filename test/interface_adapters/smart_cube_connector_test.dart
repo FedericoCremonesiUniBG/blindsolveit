@@ -23,19 +23,25 @@ const _unknown = UnknownCubeState();
 /// Il numero di serie della prossima mossa che il cubo manda, a partire da 1.
 var _nextSerial = 1;
 
-/// L'evento del driver per una mossa. Il numero di serie segue quello della
-/// mossa precedente; con [serial] il test lo sceglie, per simulare mosse perse
-/// o già ricevute. L'orologio del cubo questi test non lo guardano.
-MoveReceived _moveEvent(Move move, {int? serial}) {
-  final number = serial ?? _nextSerial;
-  _nextSerial = (number + 1) & 0xFF;
-  return MoveReceived(serial: number, move: move, cubeTimestamp: 0);
-}
-
 void main() {
   late FakeCubeDriver driver;
   late int now;
   late SmartCubeConnector connector;
+
+  /// L'evento del driver per una mossa. Il numero di serie segue quello della
+  /// mossa precedente; con [serial] il test lo sceglie, per simulare mosse
+  /// perse o già ricevute. L'istante sull'orologio del cubo è quello del
+  /// telefono ([now]), cioè i due orologi coincidono; con [cubeTimestamp] il
+  /// test lo sceglie.
+  MoveReceived moveEvent(Move move, {int? serial, int? cubeTimestamp}) {
+    final number = serial ?? _nextSerial;
+    _nextSerial = (number + 1) & 0xFF;
+    return MoveReceived(
+      serial: number,
+      move: move,
+      cubeTimestamp: cubeTimestamp ?? now,
+    );
+  }
 
   setUp(() {
     driver = FakeCubeDriver();
@@ -130,10 +136,10 @@ void main() {
       final moves = collect(connector.moves);
 
       now = 1000;
-      driver.emit(_moveEvent(_r));
+      driver.emit(moveEvent(_r));
       await settle();
       now = 1450;
-      driver.emit(_moveEvent(_u));
+      driver.emit(moveEvent(_u));
       await settle();
 
       expect(moves, [const TimedMove(_r, 1000), const TimedMove(_u, 1450)]);
@@ -144,8 +150,8 @@ void main() {
       connector.setKnownState(CubeState.solved);
 
       driver
-        ..emit(_moveEvent(_r))
-        ..emit(_moveEvent(_u));
+        ..emit(moveEvent(_r))
+        ..emit(moveEvent(_u));
       await settle();
 
       final afterR = CubeState.solved.apply(_r);
@@ -162,8 +168,8 @@ void main() {
       connector.setKnownState(CubeState.solved);
 
       driver
-        ..emit(_moveEvent(_r))
-        ..emit(_moveEvent(_rPrime));
+        ..emit(moveEvent(_r))
+        ..emit(moveEvent(_rPrime));
       await settle();
 
       expect(connector.state.isSolved, isTrue);
@@ -173,12 +179,175 @@ void main() {
       final moves = collect(connector.moves);
       final changes = collect(connector.stateChanges);
 
-      driver.emit(_moveEvent(_r));
+      driver.emit(moveEvent(_r));
       await settle();
 
       expect(moves, hasLength(1));
       expect(connector.state, _unknown);
       expect(changes, isEmpty);
+    });
+  });
+
+  group('istante delle mosse', () {
+    // Il cubo manda l'istante della mossa sul suo orologio ([cube]); il test
+    // fa arrivare la mossa all'istante [phone] sul telefono.
+    Future<void> arrive(
+      Move move, {
+      required int cube,
+      required int phone,
+      int? serial,
+    }) async {
+      now = phone;
+      driver.emit(moveEvent(move, serial: serial, cubeTimestamp: cube));
+      await settle();
+    }
+
+    List<int> timestampsOf(List<TimedMove> moves) {
+      return [for (final move in moves) move.timestamp];
+    }
+
+    test('il ritardo di una mossa si attenua nella media', () async {
+      final moves = collect(connector.moves);
+
+      // Il cubo esegue una mossa ogni 100 ms. La F arriva con 36 ms di
+      // ritardo: nella media dei ritardi diventano 12 e poi 9, e gli
+      // intervalli tra le mosse sono 100, 112 e 97 ms invece di 100, 136 e 64.
+      await arrive(_r, cube: 5000, phone: 1000);
+      await arrive(_u, cube: 5100, phone: 1100);
+      await arrive(_f, cube: 5200, phone: 1236);
+      await arrive(_rPrime, cube: 5300, phone: 1300);
+
+      expect(timestampsOf(moves), [1000, 1100, 1212, 1309]);
+    });
+
+    test("il valore dell'orologio del cubo non conta", () async {
+      final moves = collect(connector.moves);
+
+      await arrive(_r, cube: 4000001000, phone: 1000);
+      await arrive(_u, cube: 4000001450, phone: 1450);
+
+      expect(timestampsOf(moves), [1000, 1450]);
+    });
+
+    test('oltre 10 secondi si corregge anche la deriva del cubo', () async {
+      final moves = collect(connector.moves);
+
+      // Il cubo manda una mossa al secondo, ma il suo orologio è più lento
+      // dell'1%: sul telefono passano 1010 ms tra una mossa e l'altra.
+      for (var k = 0; k < 12; k++) {
+        await arrive(_r, cube: 2000000 + 1000 * k, phone: 1000 + 1010 * k);
+      }
+
+      // Con la sola media l'ultima sarebbe 12055, con la retta è esatta.
+      expect(timestampsOf(moves).skip(10), [11100, 12110]);
+    });
+
+    test('gli istanti non tornano mai indietro', () async {
+      final moves = collect(connector.moves);
+
+      // Le prime due mosse, distanti 300 ms per il cubo, arrivano insieme
+      // dopo una pausa del Bluetooth. La media dei ritardi darebbe alla terza
+      // mossa 1440, prima della seconda (1450).
+      await arrive(_r, cube: 5000, phone: 1300);
+      await arrive(_u, cube: 5300, phone: 1300);
+      await arrive(_f, cube: 5340, phone: 1340);
+
+      expect(timestampsOf(moves), [1300, 1450, 1450]);
+    });
+
+    test('una mossa già contata non altera la correzione', () async {
+      final moves = collect(connector.moves);
+
+      await arrive(_r, cube: 5000, phone: 1000, serial: 10);
+      await arrive(_u, cube: 5100, phone: 1100, serial: 11);
+      await arrive(_u, cube: 5100, phone: 1500, serial: 11);
+      await arrive(_f, cube: 5200, phone: 1600, serial: 12);
+
+      // La U ripetuta è ignorata: se contasse, la F sarebbe a 1400.
+      expect(timestampsOf(moves), [1000, 1100, 1333]);
+    });
+
+    test("se l'orologio del cubo riparte, riparte la correzione", () async {
+      final moves = collect(connector.moves);
+
+      await arrive(_r, cube: 5000, phone: 1000);
+      await arrive(_u, cube: 100, phone: 2000);
+
+      expect(timestampsOf(moves), [1000, 2000]);
+    });
+
+    test('una disconnessione azzera la correzione', () async {
+      final moves = collect(connector.moves);
+      await arrive(_r, cube: 100, phone: 1000, serial: 10);
+
+      driver.dropConnection();
+      await settle();
+      await arrive(_u, cube: 5000, phone: 2000, serial: 200);
+
+      // Con i ritardi della connessione precedente sarebbe 3950.
+      expect(timestampsOf(moves), [1000, 2000]);
+    });
+
+    test('il reset dello stato interno azzera la correzione', () async {
+      final moves = collect(connector.moves);
+      await arrive(_r, cube: 100, phone: 1000, serial: 10);
+
+      await connector.resetInternalState();
+      await arrive(_u, cube: 5000, phone: 2000, serial: 20);
+
+      // Il cubo può far ripartire il suo orologio: con la finestra di prima
+      // il secondo istante sarebbe 3950.
+      expect(timestampsOf(moves), [1000, 2000]);
+    });
+
+    test('le mosse recuperate stanno tra la prima e la successiva', () async {
+      final moves = collect(connector.moves);
+      driver.historyReply = const [
+        HistoryMove(serial: 12, move: _f),
+        HistoryMove(serial: 11, move: _u),
+      ];
+
+      await arrive(_r, cube: 5000, phone: 1000, serial: 10);
+      await arrive(_rPrime, cube: 5300, phone: 1320, serial: 13);
+
+      // Le due recuperate dividono in parti uguali il tempo tra la R (1000) e
+      // l'arrivo della R' (1320). La R' è datata dalla finestra: 1310.
+      expect(timestampsOf(moves), [1000, 1106, 1213, 1310]);
+    });
+
+    test("il silenzio si misura dall'arrivo dell'ultima mossa", () async {
+      await arrive(_r, cube: 5000, phone: 1000, serial: 10);
+      await arrive(_u, cube: 5100, phone: 1400, serial: 11);
+
+      // L'istante corretto della U è 1250, ma è arrivata a 1400: a 1760 sono
+      // passati 360 ms dall'arrivo, non ancora i 500 del silenzio.
+      now = 1760;
+      driver.emit(const StateReceived(serial: 12, state: CubeState.solved));
+      await settle();
+      expect(driver.calls, isEmpty);
+
+      now = 1900;
+      driver.emit(const StateReceived(serial: 12, state: CubeState.solved));
+      await settle();
+      expect(driver.calls, ['requestMoveHistory 12 1']);
+    });
+
+    test('senza clock gli istanti contano dalla creazione', () async {
+      final own = SmartCubeConnector(driver);
+      addTearDown(own.dispose);
+      final moves = collect(own.moves);
+
+      driver.emit(moveEvent(_r, cubeTimestamp: 5000));
+      await settle();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      driver.emit(moveEvent(_u, cubeTimestamp: 5020));
+      await settle();
+
+      // L'orologio è monotono (Stopwatch), non l'ora del telefono: parte da
+      // zero e le differenze non possono essere negative.
+      final first = moves.first.timestamp;
+      expect(first, inInclusiveRange(0, 1000));
+      expect(moves.last.timestamp, greaterThanOrEqualTo(first));
     });
   });
 
@@ -194,10 +363,10 @@ void main() {
         HistoryMove(serial: 11, move: _u),
       ];
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
       now = 1300;
-      driver.emit(_moveEvent(_rPrime, serial: 13));
+      driver.emit(moveEvent(_rPrime, serial: 13));
       await settle();
     }
 
@@ -205,9 +374,9 @@ void main() {
       final moves = collect(connector.moves);
 
       driver
-        ..emit(_moveEvent(_r))
-        ..emit(_moveEvent(_u))
-        ..emit(_moveEvent(_f));
+        ..emit(moveEvent(_r))
+        ..emit(moveEvent(_u))
+        ..emit(moveEvent(_f));
       await settle();
 
       expect(moves, hasLength(3));
@@ -218,10 +387,10 @@ void main() {
       final moves = collect(connector.moves);
 
       driver
-        ..emit(_moveEvent(_r, serial: 254))
-        ..emit(_moveEvent(_u))
-        ..emit(_moveEvent(_f))
-        ..emit(_moveEvent(_r));
+        ..emit(moveEvent(_r, serial: 254))
+        ..emit(moveEvent(_u))
+        ..emit(moveEvent(_f))
+        ..emit(moveEvent(_r));
       await settle();
 
       expect(moves, hasLength(4));
@@ -270,13 +439,13 @@ void main() {
         HistoryMove(serial: 11, move: _u),
       ];
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
       now = 1300;
       driver
-        ..emit(_moveEvent(_rPrime, serial: 13))
-        ..emit(_moveEvent(_u, serial: 14));
+        ..emit(moveEvent(_rPrime, serial: 13))
+        ..emit(moveEvent(_u, serial: 14));
       await settle();
 
       expect(moves, [
@@ -292,12 +461,12 @@ void main() {
       final moves = collect(connector.moves);
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
       final changes = collect(connector.stateChanges);
 
       now = 1300;
-      driver.emit(_moveEvent(_rPrime, serial: 13));
+      driver.emit(moveEvent(_rPrime, serial: 13));
       await Future<void>.delayed(pause);
 
       expect(driver.calls, ['requestMoveHistory 12 2']);
@@ -314,11 +483,11 @@ void main() {
       driver.historyReply = const [HistoryMove(serial: 12, move: _f)];
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
       now = 1300;
-      driver.emit(_moveEvent(_rPrime, serial: 13));
+      driver.emit(moveEvent(_rPrime, serial: 13));
       await settle();
 
       expect(connector.state, _unknown);
@@ -332,10 +501,10 @@ void main() {
       driver.historyFailure = const CubeConnectionException('radio spenta');
       final moves = collect(connector.moves);
       connector.setKnownState(CubeState.solved);
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
-      driver.emit(_moveEvent(_rPrime, serial: 13));
+      driver.emit(moveEvent(_rPrime, serial: 13));
       await settle();
 
       expect(driver.calls, ['requestMoveHistory 12 2']);
@@ -344,10 +513,10 @@ void main() {
     });
 
     test('16 mosse perse si chiedono al cubo', () async {
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
-      driver.emit(_moveEvent(_u, serial: 27));
+      driver.emit(moveEvent(_u, serial: 27));
       await settle();
 
       expect(driver.calls, ['requestMoveHistory 26 16']);
@@ -356,10 +525,10 @@ void main() {
     test('con più di 16 mosse perse lo stato diventa sconosciuto', () async {
       final moves = collect(connector.moves);
       connector.setKnownState(CubeState.solved);
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
-      driver.emit(_moveEvent(_u, serial: 28));
+      driver.emit(moveEvent(_u, serial: 28));
       await settle();
 
       expect(driver.calls, isEmpty);
@@ -370,10 +539,10 @@ void main() {
     test('una perdita a cavallo dello 0 non si recupera', () async {
       final moves = collect(connector.moves);
       connector.setKnownState(CubeState.solved);
-      driver.emit(_moveEvent(_r, serial: 254));
+      driver.emit(moveEvent(_r, serial: 254));
       await settle();
 
-      driver.emit(_moveEvent(_u, serial: 2));
+      driver.emit(moveEvent(_u, serial: 2));
       await settle();
 
       expect(driver.calls, isEmpty);
@@ -386,10 +555,10 @@ void main() {
       connector.setKnownState(CubeState.solved);
 
       driver
-        ..emit(_moveEvent(_r, serial: 10))
-        ..emit(_moveEvent(_u))
-        ..emit(_moveEvent(_u, serial: 11))
-        ..emit(_moveEvent(_f, serial: 5));
+        ..emit(moveEvent(_r, serial: 10))
+        ..emit(moveEvent(_u))
+        ..emit(moveEvent(_u, serial: 11))
+        ..emit(moveEvent(_f, serial: 5));
       await settle();
 
       expect(moves, hasLength(2));
@@ -402,12 +571,12 @@ void main() {
 
     test('dopo una disconnessione la numerazione riparte da capo', () async {
       final moves = collect(connector.moves);
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
       driver.dropConnection();
       await settle();
 
-      driver.emit(_moveEvent(_u, serial: 200));
+      driver.emit(moveEvent(_u, serial: 200));
       await settle();
 
       expect(moves, hasLength(2));
@@ -418,11 +587,11 @@ void main() {
       final moves = collect(connector.moves);
       final disconnections = collect(connector.disconnections);
       connector.setKnownState(CubeState.solved);
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
       driver
-        ..emit(_moveEvent(_rPrime, serial: 13))
+        ..emit(moveEvent(_rPrime, serial: 13))
         ..dropConnection();
       await Future<void>.delayed(pause);
 
@@ -434,9 +603,9 @@ void main() {
     test('setKnownState durante la richiesta ha la precedenza', () async {
       final moves = collect(connector.moves);
       connector.setKnownState(CubeState.solved);
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
-      driver.emit(_moveEvent(_u, serial: 13));
+      driver.emit(moveEvent(_u, serial: 13));
       await settle();
 
       connector.setKnownState(CubeState.solved);
@@ -457,7 +626,7 @@ void main() {
     }) async {
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
       now = stateTime;
       driver.emit(StateReceived(serial: stateSerial, state: CubeState.solved));
@@ -496,13 +665,13 @@ void main() {
       driver.historyReply = const [HistoryMove(serial: 11, move: _u)];
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
 
       now = 1700;
       driver
         ..emit(const StateReceived(serial: 11, state: CubeState.solved))
-        ..emit(_moveEvent(_u, serial: 11));
+        ..emit(moveEvent(_u, serial: 11));
       await settle();
 
       expect(moves, [const TimedMove(_r, 1000), const TimedMove(_u, 1350)]);
@@ -517,7 +686,7 @@ void main() {
 
       driver.emit(const StateReceived(serial: 50, state: CubeState.solved));
       await settle();
-      driver.emit(_moveEvent(_r, serial: 51));
+      driver.emit(moveEvent(_r, serial: 51));
       await settle();
 
       expect(moves, hasLength(1));
@@ -528,7 +697,7 @@ void main() {
       driver.emit(const StateReceived(serial: 50, state: CubeState.solved));
       await settle();
 
-      driver.emit(_moveEvent(_r, serial: 55));
+      driver.emit(moveEvent(_r, serial: 55));
       await settle();
 
       expect(driver.calls, ['requestMoveHistory 54 4']);
@@ -539,7 +708,7 @@ void main() {
 
       driver.emit(const StateReceived(serial: 0, state: CubeState.solved));
       await settle();
-      driver.emit(_moveEvent(_r, serial: 100));
+      driver.emit(moveEvent(_r, serial: 100));
       await settle();
 
       expect(moves, hasLength(1));
@@ -549,7 +718,7 @@ void main() {
     test('lo stato con numero di serie 0 non fa recuperare nulla', () async {
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 250));
+      driver.emit(moveEvent(_r, serial: 250));
       await settle();
 
       now = 2000;
@@ -636,7 +805,7 @@ void main() {
     Future<void> playRThenConfirmSolved() async {
       connector.setKnownState(CubeState.solved);
       now = 1000;
-      driver.emit(_moveEvent(_r, serial: 10));
+      driver.emit(moveEvent(_r, serial: 10));
       await settle();
       connector.setKnownState(CubeState.solved);
     }
@@ -650,7 +819,7 @@ void main() {
       now = 2000;
       driver.emit(const StateReceived(serial: 12, state: CubeState.solved));
       await settle();
-      driver.emit(_moveEvent(_u, serial: 13));
+      driver.emit(moveEvent(_u, serial: 13));
       await settle();
 
       final afterU = KnownCubeState(CubeState.solved.apply(_u));
@@ -721,7 +890,7 @@ void main() {
       final moves = collect(connector.moves);
 
       await connector.dispose();
-      driver.emit(_moveEvent(_r));
+      driver.emit(moveEvent(_r));
       await settle();
 
       expect(moves, isEmpty);

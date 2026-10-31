@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:blindsolveit/entities/cube_clock_window.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
@@ -7,14 +8,22 @@ import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/interface_adapters/interfaces/i_cube_driver.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 
-/// Una mossa arrivata dal cubo, con il suo numero di serie e l'istante in cui
-/// è arrivata sul telefono.
+/// Una mossa arrivata dal cubo, con il suo numero di serie, l'istante in cui
+/// è arrivata sul telefono e, se c'è, quello della mossa sull'orologio del
+/// cubo. Le mosse recuperate dalla cronologia non hanno l'istante del cubo, e
+/// il loro istante di arrivo è una stima.
 class _ArrivedMove {
-  const _ArrivedMove(this.serial, this.move, this.timestamp);
+  const _ArrivedMove(
+    this.serial,
+    this.move,
+    this.arrival, {
+    this.cubeTimestamp,
+  });
 
   final int serial;
   final Move move;
-  final int timestamp;
+  final int arrival;
+  final int? cubeTimestamp;
 }
 
 /// Il recupero in corso di mosse perse, in attesa della cronologia del cubo.
@@ -42,6 +51,12 @@ class _Recovery {
 /// dello stato proposto, il recupero delle mosse perse e le notifiche di
 /// disconnessione.
 ///
+/// L'istante di una mossa viene dall'orologio del cubo, regolare ma non
+/// allineato con quello del telefono: una [CubeClockWindow] lo porta sulla
+/// scala del telefono usando le mosse più recenti. Si ricomincia da capo a
+/// ogni disconnessione e a ogni reset dello stato interno. Gli istanti
+/// comunicati non diminuiscono mai.
+///
 /// Lo stato parte sconosciuto e torna tale a ogni disconnessione. Diventa noto
 /// solo con [setKnownState]; da lì ogni mossa lo aggiorna. Lo stato che il
 /// cubo manda da solo non lo modifica mai: va prima proposto all'utente.
@@ -56,13 +71,14 @@ class _Recovery {
 class SmartCubeConnector implements ICubeConnection {
   /// Crea il connector e si mette in ascolto degli eventi di [driver].
   ///
-  /// [clock] restituisce l'istante corrente in millisecondi ed è usato per
-  /// datare le mosse. Senza [clock] conta il tempo trascorso dalla creazione
-  /// del connector; conta solo la differenza tra due istanti. La data è quella
-  /// di arrivo sul telefono: la correzione con l'orologio del cubo è prevista
-  /// nella card #37. Le mosse recuperate dalla cronologia non hanno un istante
-  /// di arrivo: il loro è una stima, distribuita in parti uguali tra la mossa
-  /// prima e quella dopo.
+  /// [clock] restituisce l'istante corrente del telefono in millisecondi. Serve
+  /// a leggere l'arrivo di ogni mossa e a misurare il silenzio dopo l'ultima.
+  /// Senza [clock] conta il tempo trascorso dalla creazione del connector con
+  /// un orologio monotono (`Stopwatch`), che non salta se cambia l'ora del
+  /// telefono; conta solo la differenza tra due istanti. Le mosse recuperate
+  /// dalla cronologia non hanno né l'istante di arrivo né quello del cubo: il
+  /// loro è una stima, distribuita in parti uguali tra la mossa prima e quella
+  /// dopo.
   ///
   /// [stateTimeout] è l'attesa massima della risposta del cubo a
   /// [requestProposedState]. Senza, l'attesa è di 5 secondi: sul Samsung S24
@@ -122,8 +138,15 @@ class SmartCubeConnector implements ICubeConnection {
   /// stato).
   int? _lastSerial;
 
-  /// Istante di arrivo dell'ultima mossa comunicata.
+  /// Istante di arrivo sul telefono dell'ultima mossa comunicata.
+  int? _lastArrival;
+
+  /// Istante, già corretto, dell'ultima mossa comunicata.
   int? _lastMoveTimestamp;
+
+  /// Le ultime mosse con i due istanti, per portare l'orologio del cubo su
+  /// quello del telefono.
+  final CubeClockWindow _clockWindow = CubeClockWindow();
 
   /// Il recupero di mosse perse in corso, se ce n'è uno.
   _Recovery? _recovery;
@@ -196,11 +219,15 @@ class SmartCubeConnector implements ICubeConnection {
   /// nuovo dalla prossima mossa o dal prossimo stato, così la nuova
   /// numerazione non sembra un insieme di mosse perse. Lo fa prima di mandare
   /// il comando, perché la risposta del cubo può arrivare prima che l'invio
-  /// sia finito. Lo stato noto non cambia: lo imposta [setKnownState].
+  /// sia finito. Anche l'orologio del cubo potrebbe ripartire: la finestra per
+  /// la correzione si svuota. Lo stato noto non cambia: lo imposta
+  /// [setKnownState].
   @override
   Future<void> resetInternalState() async {
     _lastSerial = null;
+    _lastArrival = null;
     _lastMoveTimestamp = null;
+    _clockWindow.clear();
     await _driver.resetState();
   }
 
@@ -238,8 +265,14 @@ class SmartCubeConnector implements ICubeConnection {
 
   void _onEvent(CubeDriverEvent event) {
     switch (event) {
-      case MoveReceived(:final serial, :final move):
-        _handleMove(_ArrivedMove(serial & 0xFF, move, _clock()));
+      case MoveReceived(:final serial, :final move, :final cubeTimestamp):
+        final arrived = _ArrivedMove(
+          serial & 0xFF,
+          move,
+          _clock(),
+          cubeTimestamp: cubeTimestamp,
+        );
+        _handleMove(arrived);
       case MoveHistoryReceived(:final moves):
         _onHistory(moves);
       case StateReceived(:final serial, :final state):
@@ -283,13 +316,37 @@ class SmartCubeConnector implements ICubeConnection {
   /// Lo stato si aggiorna prima di comunicare la mossa, così chi riceve la
   /// mossa trova già lo stato che la include.
   void _deliver(_ArrivedMove arrived) {
+    final timestamp = _timestampOf(arrived);
     _lastSerial = arrived.serial;
-    _lastMoveTimestamp = arrived.timestamp;
+    _lastArrival = arrived.arrival;
+    _lastMoveTimestamp = timestamp;
     final current = _state;
     if (current is KnownCubeState) {
       _setState(KnownCubeState(current.state.apply(arrived.move)));
     }
-    _moves.add(TimedMove(arrived.move, arrived.timestamp));
+    _moves.add(TimedMove(arrived.move, timestamp));
+  }
+
+  /// L'istante da comunicare per una mossa. Se ha l'istante del cubo, entra
+  /// nella finestra e l'istante è quello corretto: la finestra vede solo le
+  /// mosse comunicate, non quelle ignorate perché già contate. Senza (mossa
+  /// recuperata) è la stima di arrivo. In ogni caso non è minore dell'istante
+  /// dell'ultima mossa comunicata: la media dei ritardi, dopo una pausa del
+  /// Bluetooth, può dare per un momento istanti che tornano indietro.
+  int _timestampOf(_ArrivedMove arrived) {
+    final cubeTimestamp = arrived.cubeTimestamp;
+    var timestamp = arrived.arrival;
+    if (cubeTimestamp != null) {
+      timestamp = _clockWindow.add(
+        cubeTimestamp: cubeTimestamp,
+        phoneTimestamp: arrived.arrival,
+      );
+    }
+    final last = _lastMoveTimestamp;
+    if (last != null && timestamp < last) {
+      return last;
+    }
+    return timestamp;
   }
 
   /// Avvia il recupero delle mosse con numero di serie da [first] a [newest],
@@ -346,8 +403,9 @@ class SmartCubeConnector implements ICubeConnection {
     _endRecovery();
 
     final waiting = recovery.waiting;
-    final after = waiting.isEmpty ? _clock() : waiting.first.timestamp;
-    final before = _lastMoveTimestamp ?? after;
+    final arrival = waiting.isEmpty ? _clock() : waiting.first.arrival;
+    final before = _lastMoveTimestamp ?? arrival;
+    final after = arrival < before ? before : arrival;
     final span = after - before;
     for (var i = 0; i < lost.length; i++) {
       final timestamp = before + span * (i + 1) ~/ (lost.length + 1);
@@ -412,8 +470,8 @@ class SmartCubeConnector implements ICubeConnection {
     if (step == 0 || step > 128) {
       return;
     }
-    final lastMove = _lastMoveTimestamp;
-    if (lastMove != null && _clock() - lastMove < _quietMilliseconds) {
+    final lastArrival = _lastArrival;
+    if (lastArrival != null && _clock() - lastArrival < _quietMilliseconds) {
       return;
     }
     _startRecovery(first: (last + 1) & 0xFF, newest: serial, waiting: []);
@@ -422,7 +480,9 @@ class SmartCubeConnector implements ICubeConnection {
   void _onDisconnection() {
     _endRecovery();
     _lastSerial = null;
+    _lastArrival = null;
     _lastMoveTimestamp = null;
+    _clockWindow.clear();
     _setState(const UnknownCubeState());
     final pending = _pendingProposal;
     if (pending != null && !pending.isCompleted) {

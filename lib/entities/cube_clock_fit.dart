@@ -1,26 +1,29 @@
+import 'package:blindsolveit/entities/move.dart';
+
 /// Mossa con i suoi due istanti: quello letto sull'orologio del telefono
 /// all'arrivo del messaggio e quello dell'orologio interno del cubo.
 ///
 /// Un istante è null per le mosse perse e poi recuperate dalla cronologia del
 /// cubo, che non hanno un istante di arrivo significativo.
-class GanTimedMove {
-  const GanTimedMove({
+class ClockedMove {
+  const ClockedMove({
     required this.move,
-    required this.localTimestamp,
+    required this.phoneTimestamp,
     required this.cubeTimestamp,
   });
 
-  /// La mossa in notazione comune, per esempio "R" o "U'".
-  final String move;
+  /// La mossa nella forma del cubo.
+  final Move move;
 
   /// Istante di arrivo sul telefono, in millisecondi.
-  final int? localTimestamp;
+  final int? phoneTimestamp;
 
   /// Istante secondo l'orologio del cubo, in millisecondi.
   final int? cubeTimestamp;
 }
 
-/// Retta di regressione lineare ai minimi quadrati: y = pendenza * x + intercetta.
+/// Retta di regressione lineare ai minimi quadrati:
+/// y = pendenza * x + intercetta.
 ///
 /// Le coppie in cui manca x oppure y sono ignorate. Se i valori x sono tutti
 /// uguali la pendenza vale 1; senza coppie valide l'intercetta vale 0.
@@ -52,7 +55,8 @@ class GanTimedMove {
 }
 
 /// Porta gli istanti dell'orologio del cubo sulla scala dell'orologio del
-/// telefono.
+/// telefono, a sessione finita. Mentre le mosse arrivano lo fa
+/// `CubeClockWindow`, con le sole mosse più recenti.
 ///
 /// L'orologio del cubo non è calibrato e si discosta di qualche frazione per
 /// cento da quello del telefono, ma ha intervalli regolari. Gli istanti di
@@ -62,7 +66,7 @@ class GanTimedMove {
 /// che vale 0. Per le mosse perse (istante del cubo null) si usa quello della
 /// mossa vicina più o meno 50 ms. Traduzione di `cubeTimestampLinearFit` di
 /// gan-web-bluetooth (Andy Fedotov, licenza MIT).
-List<GanTimedMove> fitCubeTimestamps(List<GanTimedMove> moves) {
+List<ClockedMove> fitCubeTimestamps(List<ClockedMove> moves) {
   if (moves.isEmpty) return [];
 
   final cube = moves.map((m) => m.cubeTimestamp).toList();
@@ -81,16 +85,16 @@ List<GanTimedMove> fitCubeTimestamps(List<GanTimedMove> moves) {
 
   final line = linearRegression(
     times,
-    moves.map((m) => m.localTimestamp).toList(),
+    moves.map((m) => m.phoneTimestamp).toList(),
   );
   int toPhoneScale(int cubeTimestamp) =>
       (line.slope * cubeTimestamp + line.intercept).round();
   final first = toPhoneScale(times.first);
   return [
     for (var i = 0; i < moves.length; i++)
-      GanTimedMove(
+      ClockedMove(
         move: moves[i].move,
-        localTimestamp: moves[i].localTimestamp,
+        phoneTimestamp: moves[i].phoneTimestamp,
         cubeTimestamp: toPhoneScale(times[i]) - first,
       ),
   ];
@@ -100,10 +104,10 @@ List<GanTimedMove> fitCubeTimestamps(List<GanTimedMove> moves) {
 /// tre decimali: positivo se il cubo è più veloce, negativo se è più lento.
 /// Traduzione di `cubeTimestampCalcSkew` di gan-web-bluetooth (Andy Fedotov,
 /// licenza MIT).
-double cubeClockSkewPercent(List<GanTimedMove> moves) {
+double cubeClockSkewPercent(List<ClockedMove> moves) {
   if (moves.isEmpty) return 0;
   final line = linearRegression(
-    moves.map((m) => m.localTimestamp).toList(),
+    moves.map((m) => m.phoneTimestamp).toList(),
     moves.map((m) => m.cubeTimestamp).toList(),
   );
   return ((line.slope - 1) * 100000).round() / 1000;

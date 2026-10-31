@@ -1,16 +1,22 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_clock_fit.dart';
+import 'package:blindsolveit/entities/cube_clock_fit.dart';
+import 'package:blindsolveit/entities/move.dart';
 
-import '../../fixtures/gan_i4_capture.dart';
+import '../fixtures/gan_i4_capture.dart';
+import '../fixtures/move_text.dart';
+
+const _r = Move(Face.right, Turn.clockwise);
+const _rPrime = Move(Face.right, Turn.counterclockwise);
+const _u = Move(Face.up, Turn.clockwise);
 
 void main() {
   final capture = GanI4Capture.load();
   final recorded = [
     for (final m in capture.moves)
-      GanTimedMove(
-        move: m.move,
-        localTimestamp: m.localTimestamp,
+      ClockedMove(
+        move: readMoves(m.move).single,
+        phoneTimestamp: m.localTimestamp,
         cubeTimestamp: m.cubeTimestamp,
       ),
   ];
@@ -85,16 +91,16 @@ void main() {
         recorded.map((m) => m.move).toList(),
       );
       expect(
-        fitted.map((m) => m.localTimestamp).toList(),
-        recorded.map((m) => m.localTimestamp).toList(),
+        fitted.map((m) => m.phoneTimestamp).toList(),
+        recorded.map((m) => m.phoneTimestamp).toList(),
       );
     });
 
     test('ricava l\'istante di una mossa persa da quelle vicine', () {
       final fitted = fitCubeTimestamps(const [
-        GanTimedMove(move: 'R', localTimestamp: 1000, cubeTimestamp: 5000),
-        GanTimedMove(move: 'U', localTimestamp: null, cubeTimestamp: null),
-        GanTimedMove(move: "R'", localTimestamp: 1200, cubeTimestamp: 5200),
+        ClockedMove(move: _r, phoneTimestamp: 1000, cubeTimestamp: 5000),
+        ClockedMove(move: _u, phoneTimestamp: null, cubeTimestamp: null),
+        ClockedMove(move: _rPrime, phoneTimestamp: 1200, cubeTimestamp: 5200),
       ]);
       expect(fitted.map((m) => m.cubeTimestamp).toList(), [0, 150, 200]);
     });
@@ -106,7 +112,7 @@ void main() {
     test('rifiuta una lista in cui nessuna mossa ha l\'istante del cubo', () {
       expect(
         () => fitCubeTimestamps(const [
-          GanTimedMove(move: 'R', localTimestamp: 1000, cubeTimestamp: null),
+          ClockedMove(move: _r, phoneTimestamp: 1000, cubeTimestamp: null),
         ]),
         throwsArgumentError,
       );
@@ -120,9 +126,9 @@ void main() {
 
     test('un cubo più veloce del telefono dà uno scarto positivo', () {
       final skew = cubeClockSkewPercent(const [
-        GanTimedMove(move: 'R', localTimestamp: 1000, cubeTimestamp: 5000),
-        GanTimedMove(move: 'U', localTimestamp: 1500, cubeTimestamp: 5600),
-        GanTimedMove(move: "R'", localTimestamp: 2000, cubeTimestamp: 6200),
+        ClockedMove(move: _r, phoneTimestamp: 1000, cubeTimestamp: 5000),
+        ClockedMove(move: _u, phoneTimestamp: 1500, cubeTimestamp: 5600),
+        ClockedMove(move: _rPrime, phoneTimestamp: 2000, cubeTimestamp: 6200),
       ]);
       expect(skew, closeTo(20, 1e-9));
     });
