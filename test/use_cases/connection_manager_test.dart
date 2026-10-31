@@ -286,7 +286,7 @@ void main() {
     test('confirmSolved rende noto lo stato risolto', () async {
       await manager.connect(_cube);
 
-      manager.confirmSolved();
+      await manager.confirmSolved();
 
       expect(connection.state, _solved);
       expect(connection.state.isSolved, isTrue);
@@ -296,21 +296,68 @@ void main() {
       await manager.connect(_cube);
       await manager.requestProposedState();
 
-      manager.confirmSolved();
+      await manager.confirmSolved();
 
       expect(manager.proposedState, isNull);
     });
 
-    test('confirmSolved senza connessione non fa niente', () {
-      manager.confirmSolved();
+    test('confirmSolved senza connessione non fa niente', () async {
+      await manager.confirmSolved();
 
       expect(connection.state, _unknown);
       expect(connection.calls, isEmpty);
     });
 
+    test('confirmSolved porta a risolto anche lo stato interno', () async {
+      await manager.connect(_cube);
+
+      await manager.confirmSolved();
+
+      expect(connection.calls, [
+        'connect GANi4_prova',
+        'setKnownState',
+        'resetInternalState',
+      ]);
+    });
+
+    test('lo stato è noto subito, senza aspettare il reset', () async {
+      await manager.connect(_cube);
+      connection.resetGate = Completer<void>();
+
+      final confirming = manager.confirmSolved();
+      await settle();
+
+      expect(connection.state, _solved);
+      expect(connection.calls.last, 'resetInternalState');
+
+      connection.resetGate!.complete();
+      await confirming;
+    });
+
+    test('se il reset fallisce lo stato resta risolto, senza errori', () async {
+      await manager.connect(_cube);
+      connection.resetFailure = _noReply;
+
+      await manager.confirmSolved();
+
+      expect(connection.state, _solved);
+      expect(connection.calls.last, 'resetInternalState');
+    });
+
+    test('il reset lo fa solo "Cubo risolto"', () async {
+      await manager.connect(_cube);
+      connection.proposedState = _afterR();
+      await manager.requestProposedState();
+
+      manager.confirmProposedState();
+      manager.setStateUnknown();
+
+      expect(connection.calls, isNot(contains('resetInternalState')));
+    });
+
     test('setStateUnknown torna a sconosciuto e annulla la proposta', () async {
       await manager.connect(_cube);
-      manager.confirmSolved();
+      await manager.confirmSolved();
       await manager.requestProposedState();
 
       manager.setStateUnknown();
@@ -331,7 +378,7 @@ void main() {
       await manager.connect(_cube);
       expect(manager.cubeState, _unknown);
 
-      manager.confirmSolved();
+      await manager.confirmSolved();
 
       expect(manager.cubeState, _solved);
     });
@@ -340,7 +387,7 @@ void main() {
       await manager.connect(_cube);
       final changes = collect(manager.cubeStateChanges);
 
-      manager.confirmSolved();
+      await manager.confirmSolved();
       connection.dropConnection();
       await settle();
 

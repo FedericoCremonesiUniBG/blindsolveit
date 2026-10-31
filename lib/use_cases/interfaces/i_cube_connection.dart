@@ -81,8 +81,10 @@ abstract interface class ICubeConnection {
   void setStateUnknown();
 
   /// Porta a risolto lo stato interno del cubo (Should), da chiamare quando
-  /// l'utente conferma che il cubo è risolto: alle connessioni successive lo
-  /// stato proposto coincide con quello reale.
+  /// l'utente conferma che il cubo è risolto, dopo [setKnownState]: alle
+  /// connessioni successive lo stato proposto coincide con quello reale. Non
+  /// cambia lo stato noto. Lancia [CubeConnectionException] se il comando non
+  /// può essere inviato.
   Future<void> resetInternalState();
 
   /// Le mosse del cubo con il loro istante, finché il cubo è connesso. Le mosse

@@ -126,14 +126,14 @@ class ConnectionPresenter {
   /// L'utente risponde alla domanda "il cubo è risolto?". Non fa niente se la
   /// domanda non è in corso.
   ///
-  /// Se è risolto, lo stato diventa noto e risolto; altrimenti resta
-  /// sconosciuto. In entrambi i casi la verifica finisce.
-  void answerCubeSolved({required bool solved}) {
+  /// Se è risolto, lo stato diventa noto e risolto (vedi [confirmSolved]);
+  /// altrimenti resta sconosciuto. In entrambi i casi la verifica finisce.
+  Future<void> answerCubeSolved({required bool solved}) async {
     if (_step != StateCheckStep.askingSolved) {
       return;
     }
     if (solved) {
-      confirmSolved();
+      await confirmSolved();
       return;
     }
     _manager.setStateUnknown();
@@ -144,13 +144,19 @@ class ConnectionPresenter {
   /// L'utente tocca "Cubo risolto", in qualsiasi momento a cubo connesso: lo
   /// stato diventa noto e risolto, e un'eventuale verifica in corso finisce.
   /// Non fa niente se il cubo non è connesso.
-  void confirmSolved() {
+  ///
+  /// La schermata si aggiorna subito. Il futuro restituito finisce quando il
+  /// cubo ha ricevuto anche il comando di reset del suo stato interno, ma
+  /// nessuno deve aspettarlo: il reset è un di più e un suo errore non
+  /// cambia ciò che la schermata mostra.
+  Future<void> confirmSolved() async {
     if (_status is! Connected) {
       return;
     }
-    _manager.confirmSolved();
+    final reset = _manager.confirmSolved();
     _cancelCheck();
     _emit();
+    await reset;
   }
 
   /// L'utente riprova a chiedere lo stato al cubo, dopo un errore. Non fa

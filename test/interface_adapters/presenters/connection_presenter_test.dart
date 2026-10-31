@@ -271,6 +271,7 @@ void main() {
       expect(state.proposedNet, isNull);
       expect(state.knownNet, FlatNet.fromState(_afterR()));
       expect(connection.state, KnownCubeState(_afterR()));
+      expect(connection.calls, isNot(contains('resetInternalState')));
     });
 
     test('se coincide ma il cubo si è mosso, richiede lo stato', () async {
@@ -310,12 +311,13 @@ void main() {
       await connectAndWait();
       presenter.answerStateMatches(matches: false);
 
-      presenter.answerCubeSolved(solved: true);
+      await presenter.answerCubeSolved(solved: true);
       await settle();
 
       expect(presenter.state.step, StateCheckStep.none);
       expect(presenter.state.knownNet, FlatNet.fromState(CubeState.solved));
       expect(connection.state.isSolved, isTrue);
+      expect(connection.calls.last, 'resetInternalState');
     });
 
     test('se non coincide e non è risolto, resta sconosciuto', () async {
@@ -330,6 +332,7 @@ void main() {
       expect(presenter.state.knownNet, isNull);
       expect(connection.state, const UnknownCubeState());
       expect(connection.calls, contains('setStateUnknown'));
+      expect(connection.calls, isNot(contains('resetInternalState')));
     });
 
     test('se il cubo non risponde, si può riprovare', () async {
@@ -390,11 +393,38 @@ void main() {
       connection.proposedState = _afterR();
       await connectAndWait();
 
-      presenter.confirmSolved();
+      await presenter.confirmSolved();
       await settle();
 
       expect(presenter.state.step, StateCheckStep.none);
       expect(presenter.state.proposedNet, isNull);
+      expect(presenter.state.knownNet, FlatNet.fromState(CubeState.solved));
+      expect(connection.state.isSolved, isTrue);
+      expect(connection.calls.last, 'resetInternalState');
+    });
+
+    test('"Cubo risolto" non fa aspettare il reset del cubo', () async {
+      await connectAndWait();
+      connection.resetGate = Completer<void>();
+
+      final confirming = presenter.confirmSolved();
+      await settle();
+
+      expect(presenter.state.step, StateCheckStep.none);
+      expect(presenter.state.knownNet, FlatNet.fromState(CubeState.solved));
+
+      connection.resetGate!.complete();
+      await confirming;
+    });
+
+    test('se il reset fallisce, la schermata mostra lo stato noto', () async {
+      await connectAndWait();
+      connection.resetFailure = _noReply;
+
+      await presenter.confirmSolved();
+      await settle();
+
+      expect(presenter.state.step, StateCheckStep.none);
       expect(presenter.state.knownNet, FlatNet.fromState(CubeState.solved));
       expect(connection.state.isSolved, isTrue);
     });
@@ -402,7 +432,7 @@ void main() {
     test('"Cubo risolto" senza connessione non fa niente', () async {
       final states = collect(presenter.changes);
 
-      presenter.confirmSolved();
+      await presenter.confirmSolved();
       await settle();
 
       expect(connection.calls, isEmpty);

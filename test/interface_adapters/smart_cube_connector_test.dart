@@ -629,6 +629,53 @@ void main() {
     });
   });
 
+  group('reset dello stato interno', () {
+    // Dopo il reset il cubo potrebbe numerare le mosse da capo (non è stato
+    // verificato). I test mandano un numero di serie che, contato dopo la R
+    // (numero 10), sarebbe quello di due mosse perse.
+    Future<void> playRThenConfirmSolved() async {
+      connector.setKnownState(CubeState.solved);
+      now = 1000;
+      driver.emit(_moveEvent(_r, serial: 10));
+      await settle();
+      connector.setKnownState(CubeState.solved);
+    }
+
+    test('dopo il reset il numero di serie si impara di nuovo', () async {
+      final moves = collect(connector.moves);
+      await playRThenConfirmSolved();
+      final changes = collect(connector.stateChanges);
+
+      await connector.resetInternalState();
+      now = 2000;
+      driver.emit(const StateReceived(serial: 12, state: CubeState.solved));
+      await settle();
+      driver.emit(_moveEvent(_u, serial: 13));
+      await settle();
+
+      final afterU = KnownCubeState(CubeState.solved.apply(_u));
+      expect(driver.calls, ['resetState']);
+      expect(moves, [const TimedMove(_r, 1000), const TimedMove(_u, 2000)]);
+      expect(connector.state, afterU);
+      expect(changes, [afterU]);
+    });
+
+    test('la risposta del cubo al reset non avvia un recupero', () async {
+      final moves = collect(connector.moves);
+      await playRThenConfirmSolved();
+      now = 2000;
+      const reply = StateReceived(serial: 12, state: CubeState.solved);
+      driver.resetReply = reply;
+
+      await connector.resetInternalState();
+      await settle();
+
+      expect(driver.calls, ['resetState']);
+      expect(moves, [const TimedMove(_r, 1000)]);
+      expect(connector.state, _solved);
+    });
+  });
+
   group('disconnessione', () {
     test('se il cubo si disconnette lo stato torna sconosciuto', () async {
       await connector.connect(_cube);

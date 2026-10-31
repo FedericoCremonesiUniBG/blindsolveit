@@ -131,14 +131,28 @@ class ConnectionManager {
   }
 
   /// L'utente ha detto che il cubo è risolto, o ha toccato "Cubo risolto": lo
-  /// stato del cubo diventa noto e risolto. Non fa niente se il cubo non è
-  /// connesso, perché dopo una disconnessione lo stato resta sconosciuto.
-  void confirmSolved() {
+  /// stato del cubo diventa noto e risolto, subito, prima di qualsiasi
+  /// attesa. Poi il cubo riceve il comando di portare a risolto anche il suo
+  /// stato interno (Should), così alle connessioni successive lo stato
+  /// proposto coincide con quello reale.
+  ///
+  /// Il reset è un di più: se non riesce (il cubo non risponde o si
+  /// disconnette) lo stato noto resta risolto, nessun errore arriva a chi
+  /// chiama e alla prossima connessione il cubo proporrà il vecchio stato,
+  /// che l'utente dovrà correggere. Non fa niente se il cubo non è connesso,
+  /// perché dopo una disconnessione lo stato resta sconosciuto.
+  Future<void> confirmSolved() async {
     if (_status is! Connected) {
       return;
     }
     _discardProposal();
     _connection.setKnownState(CubeState.solved);
+    try {
+      await _connection.resetInternalState();
+    } on CubeConnectionException {
+      // Niente da fare: il cubo proporrà il vecchio stato alla prossima
+      // connessione e l'utente lo correggerà.
+    }
   }
 
   /// L'utente ha detto che lo stato proposto non coincide e che il cubo non è

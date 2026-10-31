@@ -6,7 +6,7 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// Driver finto per i test: simula un cubo senza Bluetooth.
 ///
 /// Il test lo pilota con [findCube], [emit] e [dropConnection], decide come
-/// risponde con [stateReply], [historyReply], [connectFailure] e
+/// risponde con [stateReply], [historyReply], [resetReply], [connectFailure] e
 /// [historyFailure], e controlla cosa gli è stato chiesto con [calls].
 class FakeCubeDriver implements ICubeDriver {
   /// Se non è null, ogni `requestState` fa arrivare questo evento.
@@ -14,6 +14,10 @@ class FakeCubeDriver implements ICubeDriver {
 
   /// Se non è null, ogni `requestMoveHistory` fa arrivare queste mosse.
   List<HistoryMove>? historyReply;
+
+  /// Se non è null, ogni `resetState` fa arrivare questo evento, come il cubo
+  /// che dopo il reset manda il suo nuovo stato.
+  StateReceived? resetReply;
 
   /// Se non è null, `connect` lancia questa eccezione.
   CubeConnectionException? connectFailure;
@@ -117,5 +121,9 @@ class FakeCubeDriver implements ICubeDriver {
   @override
   Future<void> resetState() async {
     calls.add('resetState');
+    final reply = resetReply;
+    if (reply != null) {
+      emit(reply);
+    }
   }
 }

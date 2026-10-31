@@ -191,8 +191,18 @@ class SmartCubeConnector implements ICubeConnection {
   @override
   void setStateUnknown() => _setState(const UnknownCubeState());
 
+  /// Dopo il reset il cubo potrebbe numerare le mosse da capo (non è stato
+  /// verificato): il connector dimentica i numeri di serie e li impara di
+  /// nuovo dalla prossima mossa o dal prossimo stato, così la nuova
+  /// numerazione non sembra un insieme di mosse perse. Lo fa prima di mandare
+  /// il comando, perché la risposta del cubo può arrivare prima che l'invio
+  /// sia finito. Lo stato noto non cambia: lo imposta [setKnownState].
   @override
-  Future<void> resetInternalState() => _driver.resetState();
+  Future<void> resetInternalState() async {
+    _lastSerial = null;
+    _lastMoveTimestamp = null;
+    await _driver.resetState();
+  }
 
   @override
   Stream<TimedMove> get moves => _moves.stream;

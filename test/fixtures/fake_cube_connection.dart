@@ -12,8 +12,9 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// disconnessione lo riporta a sconosciuto. Il test la pilota con [findCube],
 /// [failSearch], [emitMove], [emitBattery] e [dropConnection], decide come
 /// risponde con [connectGate], [connectFailure], [proposedState],
-/// [proposedStateGate] e [proposedStateFailure], e controlla cosa le è stato
-/// chiesto con [calls].
+/// [proposedStateGate] e [proposedStateFailure], decide come finisce il reset
+/// dello stato interno con [resetGate] e [resetFailure], e controlla cosa le è
+/// stato chiesto con [calls].
 class FakeCubeConnection implements ICubeConnection {
   /// Se non è null, `connect` resta in attesa finché il test lo completa: serve
   /// a osservare la connessione "in corso".
@@ -33,6 +34,14 @@ class FakeCubeConnection implements ICubeConnection {
   /// Se non è null, `requestProposedState` lancia questo errore, dopo l'attesa
   /// di [proposedStateGate].
   CubeConnectionException? proposedStateFailure;
+
+  /// Se non è null, `resetInternalState` resta in attesa finché il test lo
+  /// completa: serve a osservare il reset "in corso".
+  Completer<void>? resetGate;
+
+  /// Se non è null, `resetInternalState` lancia questo errore, dopo l'attesa
+  /// di [resetGate].
+  CubeConnectionException? resetFailure;
 
   /// Le chiamate ricevute, nell'ordine: `findCubes`, `connect <nome>`,
   /// `disconnect`, `requestProposedState`, `setKnownState`, `setStateUnknown`,
@@ -142,6 +151,14 @@ class FakeCubeConnection implements ICubeConnection {
   @override
   Future<void> resetInternalState() async {
     calls.add('resetInternalState');
+    final gate = resetGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final failure = resetFailure;
+    if (failure != null) {
+      throw failure;
+    }
   }
 
   @override
