@@ -62,14 +62,16 @@ CubeState _after(String notation) {
 
 /// Un cubo con gli angoli a posto e gli spigoli fuori posto come dice
 /// [pieces]: nella posizione `p` sta il pezzo `pieces[p]`, e nelle altre il
-/// loro pezzo. Nessuno spigolo è capovolto. Serve per stati che le mosse non
-/// danno con una sequenza corta, come lo scambio di due soli spigoli.
-CubeState _edgesAt(Map<int, int> pieces) {
+/// loro pezzo. I pezzi nelle posizioni di [flipped] sono capovolti, gli altri
+/// no; i capovolti vanno a coppie, perché `CubeState` rifiuta un numero
+/// dispari. Serve per stati che le mosse non danno con una sequenza corta,
+/// come lo scambio di due soli spigoli.
+CubeState _edgesAt(Map<int, int> pieces, {Set<int> flipped = const {}}) {
   return stateFromPieces(
     [for (var i = 0; i < 8; i++) i],
     List.filled(8, 0),
     [for (var i = 0; i < 12; i++) pieces[i] ?? i],
-    List.filled(12, 0),
+    [for (var i = 0; i < 12; i++) flipped.contains(i) ? 1 : 0],
   );
 }
 
@@ -119,8 +121,9 @@ void _swap(Map<String, String> stickerAt, String a, String b) {
 /// Quante lettere servono con il metodo Old Pochmann per gli spigoli di
 /// [state], contando solo i cicli dei pezzi e non il pianificatore: un ciclo
 /// che passa dal buffer vuole una lettera in meno dei suoi pezzi, ogni altro
-/// ciclo una in più (la lettera di apertura si ripete in chiusura). Vale
-/// quando nessuno spigolo è capovolto.
+/// ciclo una in più (la lettera di apertura si ripete in chiusura). Un pezzo
+/// capovolto al suo posto è un ciclo di un solo pezzo. La torsione dei cicli
+/// più lunghi non cambia il conto.
 int _expectedLetterCount(CubeState state, int bufferPosition) {
   final seen = <int>{};
   var total = 0;
@@ -131,7 +134,11 @@ int _expectedLetterCount(CubeState state, int bufferPosition) {
       cycle.add(position);
       position = state.edgePermutation[position];
     }
-    if (cycle.length <= 1) {
+    if (cycle.isEmpty) {
+      continue;
+    }
+    final inPlace = cycle.length == 1;
+    if (inPlace && state.edgeOrientation[cycle.first] == 0) {
       continue;
     }
     total += cycle.contains(bufferPosition)
@@ -141,13 +148,68 @@ int _expectedLetterCount(CubeState state, int bufferPosition) {
   return total;
 }
 
-/// Uno stato a caso raggiunto con da 0 a 30 mosse che non capovolgono spigoli.
-CubeState _randomFlatState(Random random) {
-  final moves = readMoves(_flatMoves);
+/// Le diciotto mosse di faccia: ogni faccia con ogni tipo di giro.
+final _allMoves = [
+  for (final face in Face.values)
+    for (final turn in Turn.values) Move(face, turn),
+];
+
+/// Uno stato a caso raggiunto con da 0 a 30 mosse scelte tra [moves].
+CubeState _randomState(Random random, List<Move> moves) {
   final count = random.nextInt(31);
   return CubeState.solved.applyAll([
     for (var i = 0; i < count; i++) moves[random.nextInt(moves.length)],
   ]);
+}
+
+/// Le tre proprietà che valgono per ogni stato, provate su 240 stati raggiunti
+/// con mosse scelte tra [moves], dieci per ognuna delle 24 orientazioni,
+/// sempre gli stessi (Random con [seed]).
+void _checkRandomStates(String description, List<Move> moves, int seed) {
+  group('SolutionPlanner.edgeMemo: $description', () {
+    final random = Random(seed);
+    final cases = [
+      for (var i = 0; i < 240; i++)
+        (_randomState(random, moves), Orientation.all[i % 24]),
+    ];
+
+    test('il numero di lettere segue i cicli dei pezzi', () {
+      for (final (state, orientation) in cases) {
+        final bufferPosition = LetterScheme.speffz
+            .edgeWithLetter('B', orientation)
+            .edgeIndex;
+        expect(
+          _planner(orientation).edgeMemo(state),
+          hasLength(_expectedLetterCount(state, bufferPosition)),
+          reason: '$state con $orientation',
+        );
+      }
+    });
+
+    test('eseguire le lettere come scambi mette a posto gli spigoli', () {
+      for (final (state, orientation) in cases) {
+        expect(
+          _lettersSolveEdges(
+            state,
+            _planner(orientation).edgeMemo(state),
+            orientation,
+          ),
+          isTrue,
+          reason: '$state con $orientation',
+        );
+      }
+    });
+
+    test('nessuna lettera cade nel pezzo del buffer (B e M)', () {
+      for (final (state, orientation) in cases) {
+        expect(
+          _planner(orientation).edgeMemo(state),
+          isNot(anyOf(contains('B'), contains('M'))),
+          reason: '$state con $orientation',
+        );
+      }
+    });
+  });
 }
 
 void main() {
@@ -214,6 +276,57 @@ void main() {
     });
   });
 
+  group('SolutionPlanner.edgeMemo: spigoli capovolti', () {
+    test('due spigoli capovolti al loro posto: due lettere ciascuno', () {
+      // UF e UL sono al loro posto ma capovolti. Si apre con C (lo sticker U
+      // di UF), poi I (l'altro sticker di UF): UF è a posto e il buffer resta
+      // capovolto. D ed E fanno lo stesso con UL e rimettono a posto il buffer.
+      final state = _edgesAt({}, flipped: {_uf, _ul});
+      expect(_memo(state), 'CIDE');
+    });
+
+    test('buffer e un altro spigolo capovolti: bastano due lettere', () {
+      // Il buffer capovolto non ha lettere. C e I mettono a posto UF e, di
+      // passaggio, anche il buffer.
+      expect(_memo(_edgesAt({}, flipped: {_ur, _uf})), 'CI');
+    });
+
+    test('tutti i dodici spigoli capovolti: una coppia per ogni spigolo', () {
+      // Undici coppie, una per ogni spigolo tranne il buffer: AQ (UB), CI
+      // (UF), DE (UL), FL (FL), GX (DL), HR (BL), JP (FR), KU (DF), NT (BR),
+      // OV (DR), SW (DB).
+      final state = _edgesAt({}, flipped: {for (var i = 0; i < 12; i++) i});
+      expect(_memo(state), 'AQCIDEFLGXHRJPKUNTOVSW');
+    });
+
+    test('un 3-ciclo del buffer con un pezzo capovolto: D I, poi K U', () {
+      // In UR sta il pezzo UL (D). Poi arriva il pezzo UF, capovolto: nel
+      // buffer c'è il suo sticker F, quindi la lettera è I e non C. DF è
+      // capovolto al suo posto: K e U.
+      final state = _edgesAt(
+        {_ur: _ul, _ul: _uf, _uf: _ur},
+        flipped: {_ul, _df},
+      );
+      expect(_memo(state), 'DIKU');
+    });
+
+    test("un ciclo fuori dal buffer con un capovolto chiude con l'altro", () {
+      // UF e UL scambiati, con il pezzo in UF capovolto: si apre con C e si
+      // chiude con I, l'altro sticker di UF, invece che con C. DB è capovolto
+      // al suo posto: S e W.
+      final state = _edgesAt({_uf: _ul, _ul: _uf}, flipped: {_uf, _db});
+      expect(_memo(state), 'CEISW');
+    });
+
+    test('la mossa F capovolge quattro spigoli e li cicla: cinque lettere', () {
+      expect(_memo(_after('F')), 'CFUPC');
+    });
+
+    test('uno scramble di 12 mosse con F e B di un quarto di giro', () {
+      expect(_memo(_after(scrambleNotation)), 'FSTXOAUCPREQ');
+    });
+  });
+
   group('SolutionPlanner: il buffer', () {
     test('il buffer degli spigoli di Old Pochmann è B', () {
       expect(_planner().edgeBuffer, 'B');
@@ -250,52 +363,23 @@ void main() {
       expect(_memo(_after(tPermNotation), other), 'FPF');
       expect(_memo(_after(_flatScrambleA), other), 'IDVTLXJHWUH');
     });
-  });
 
-  group('SolutionPlanner.edgeMemo: stati a caso', () {
-    // 240 stati senza spigoli capovolti, dieci per ognuna delle 24
-    // orientazioni, sempre gli stessi (Random con seme).
-    final random = Random(39);
-    final cases = [
-      for (var i = 0; i < 240; i++)
-        (_randomFlatState(random), Orientation.all[i % 24]),
-    ];
-
-    test('il numero di lettere segue i cicli dei pezzi', () {
-      for (final (state, orientation) in cases) {
-        final bufferPosition = LetterScheme.speffz
-            .edgeWithLetter('B', orientation)
-            .edgeIndex;
-        expect(
-          _planner(orientation).edgeMemo(state),
-          hasLength(_expectedLetterCount(state, bufferPosition)),
-          reason: '$state con $orientation',
-        );
-      }
-    });
-
-    test('eseguire le lettere come scambi mette a posto gli spigoli', () {
-      for (final (state, orientation) in cases) {
-        expect(
-          _lettersSolveEdges(
-            state,
-            _planner(orientation).edgeMemo(state),
-            orientation,
-          ),
-          isTrue,
-          reason: '$state con $orientation',
-        );
-      }
-    });
-
-    test('nessuna lettera cade nel pezzo del buffer (B e M)', () {
-      for (final (state, orientation) in cases) {
-        expect(
-          _planner(orientation).edgeMemo(state),
-          isNot(anyOf(contains('B'), contains('M'))),
-          reason: '$state con $orientation',
-        );
-      }
+    test('con spigoli capovolti: z2 e y', () {
+      final z2 = _held(Face.down, Face.front);
+      final y = _held(Face.up, Face.right);
+      expect(_memo(_after(scrambleNotation), z2), 'EGJAHCUFTOSI');
+      expect(_memo(_after(scrambleNotation), y), 'XDLNQCROPWKI');
     });
   });
+
+  _checkRandomStates(
+    'stati a caso senza spigoli capovolti',
+    readMoves(_flatMoves),
+    39,
+  );
+  _checkRandomStates(
+    'stati a caso, anche con spigoli capovolti',
+    _allMoves,
+    40,
+  );
 }

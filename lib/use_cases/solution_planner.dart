@@ -74,9 +74,22 @@ final class SolutionPlanner {
   ///    apertura.
   /// 3. Senza spigoli fuori posto la memo è finita.
   ///
-  /// Un cubo con gli spigoli a posto dà la memo vuota. Gli spigoli capovolti
-  /// seguono la stessa regola, perché si lavora sugli sticker; le loro prove
-  /// e le scelte che li riguardano sono della card #40.
+  /// Un cubo con gli spigoli a posto dà la memo vuota.
+  ///
+  /// Gli spigoli capovolti seguono la stessa regola, perché si lavora sugli
+  /// sticker:
+  /// - uno spigolo capovolto al suo posto vuole due lettere, i suoi due
+  ///   sticker, la più bassa per prima; la coppia capovolge anche il buffer
+  ///   (o lo rimette a posto, se era capovolto), e poiché i capovolti sono in
+  ///   numero pari alla fine il buffer è a posto;
+  /// - il buffer capovolto al suo posto non ha lettere, ma conta come ciclo
+  ///   chiuso e il ciclo successivo si apre come sopra;
+  /// - in un ciclo con capovolti l'ultima lettera può essere l'altro sticker
+  ///   del pezzo di apertura, invece di ripeterne la lettera.
+  ///
+  /// In tutto, ogni ciclo di pezzi fuori dal buffer vuole una lettera in più
+  /// dei suoi pezzi (anche un pezzo solo, se è capovolto) e il ciclo del
+  /// buffer una in meno, qualunque sia la torsione del ciclo.
   List<String> edgeMemo(CubeState state) {
     // Per ogni posto, il posto in cui lo sticker che ci si trova deve stare.
     final stickerAt = [
