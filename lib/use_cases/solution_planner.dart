@@ -52,19 +52,19 @@ final class SolutionPlanner {
     this.edgeBuffer = 'B',
     this.cornerBuffer = 'E',
   }) : _edgeBufferPlace = _edgeNumber(
-    scheme.edgeWithLetter(edgeBuffer, orientation),
-  ),
-        _edgePlacesByLetter = [
-          for (final letter in scheme.letters)
-            _edgeNumber(scheme.edgeWithLetter(letter, orientation)),
-        ],
-        _cornerBufferPlace = _cornerNumber(
-          scheme.cornerWithLetter(cornerBuffer, orientation),
-        ),
-        _cornerPlacesByLetter = [
-          for (final letter in scheme.letters)
-            _cornerNumber(scheme.cornerWithLetter(letter, orientation)),
-        ];
+         scheme.edgeWithLetter(edgeBuffer, orientation),
+       ),
+       _edgePlacesByLetter = [
+         for (final letter in scheme.letters)
+           _edgeNumber(scheme.edgeWithLetter(letter, orientation)),
+       ],
+       _cornerBufferPlace = _cornerNumber(
+         scheme.cornerWithLetter(cornerBuffer, orientation),
+       ),
+       _cornerPlacesByLetter = [
+         for (final letter in scheme.letters)
+           _cornerNumber(scheme.cornerWithLetter(letter, orientation)),
+       ];
 
   /// Lo schema delle lettere.
   final LetterScheme scheme;
@@ -168,7 +168,7 @@ final class SolutionPlanner {
       _stickersPerEdge,
     );
     return targets.map(
-          (places) => [
+      (places) => [
         for (final place in places)
           scheme.letterOfEdge(_edgePlace(place), orientation),
       ],
@@ -218,8 +218,7 @@ final class SolutionPlanner {
   /// una in meno.
   ///
   /// È la prima delle memo di [plausibleCornerMemos].
-  List<String> cornerMemo(CubeState state) =>
-      plausibleCornerMemos(state).first;
+  List<String> cornerMemo(CubeState state) => plausibleCornerMemos(state).first;
 
   /// Tutte le memo degli angoli plausibili per [state], una dopo l'altra,
   /// cominciando da [cornerMemo]. Valgono le stesse regole di
@@ -233,7 +232,7 @@ final class SolutionPlanner {
       _stickersPerCorner,
     );
     return targets.map(
-          (places) => [
+      (places) => [
         for (final place in places)
           scheme.letterOfCorner(_cornerPlace(place), orientation),
       ],
@@ -306,11 +305,11 @@ final class SolutionPlanner {
   /// [placesByLetter] i posti nell'ordine delle lettere e [perPiece] gli
   /// sticker di un pezzo (2 o 3).
   static Iterable<List<int>> _plausibleTargets(
-      List<int> stickerAt,
-      int buffer,
-      List<int> placesByLetter,
-      int perPiece,
-      ) {
+    List<int> stickerAt,
+    int buffer,
+    List<int> placesByLetter,
+    int perPiece,
+  ) {
     return _continueTrace(
       List<int>.of(stickerAt),
       const <int>[],
@@ -325,12 +324,12 @@ final class SolutionPlanner {
   /// restano pezzi fuori posto, si divide in una sequenza per ogni apertura
   /// possibile, nell'ordine delle lettere.
   static Iterable<List<int>> _continueTrace(
-      List<int> stickerAt,
-      List<int> done,
-      int buffer,
-      List<int> placesByLetter,
-      int perPiece,
-      ) sync* {
+    List<int> stickerAt,
+    List<int> done,
+    int buffer,
+    List<int> placesByLetter,
+    int perPiece,
+  ) sync* {
     final targets = List<int>.of(done);
     while (true) {
       final target = stickerAt[buffer];
@@ -363,12 +362,12 @@ final class SolutionPlanner {
   /// generarle: le lettere obbligate devono essere quelle giuste e le aperture
   /// devono essere posti fuori posto.
   static bool _isPlausible(
-      List<int> stickerAt,
-      int buffer,
-      List<int> placesByLetter,
-      int perPiece,
-      List<int> targets,
-      ) {
+    List<int> stickerAt,
+    int buffer,
+    List<int> placesByLetter,
+    int perPiece,
+    List<int> targets,
+  ) {
     final state = List<int>.of(stickerAt);
     for (final wanted in targets) {
       final target = state[buffer];
@@ -389,11 +388,11 @@ final class SolutionPlanner {
   /// I posti con uno sticker fuori posto che non sono del pezzo del buffer,
   /// nell'ordine delle lettere.
   static List<int> _misplaced(
-      List<int> stickerAt,
-      int buffer,
-      List<int> placesByLetter,
-      int perPiece,
-      ) => [
+    List<int> stickerAt,
+    int buffer,
+    List<int> placesByLetter,
+    int perPiece,
+  ) => [
     for (final place in placesByLetter)
       if (!_samePiece(place, buffer, perPiece) && stickerAt[place] != place)
         place,
@@ -403,11 +402,11 @@ final class SolutionPlanner {
   /// e, sticker per sticker, il resto del pezzo del buffer con il resto di
   /// quello del bersaglio.
   static void _swapPieces(
-      List<int> stickerAt,
-      int buffer,
-      int target,
-      int perPiece,
-      ) {
+    List<int> stickerAt,
+    int buffer,
+    int target,
+    int perPiece,
+  ) {
     for (var step = 0; step < perPiece; step++) {
       final from = _shifted(buffer, step, perPiece);
       final to = _shifted(target, step, perPiece);
