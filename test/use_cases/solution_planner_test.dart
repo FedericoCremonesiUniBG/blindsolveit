@@ -230,6 +230,70 @@ List<Move> _randomMoves(Random random, List<Move> moves) {
   return [for (var i = 0; i < count; i++) moves[random.nextInt(moves.length)]];
 }
 
+/// Le memo scritte di seguito: `[['C', 'D'], ['D', 'C']]` diventa
+/// `['CD', 'DC']`.
+List<String> _joined(Iterable<List<String>> memos) {
+  return [for (final memo in memos) memo.join()];
+}
+
+/// Tutte le sequenze di [length] lettere che mettono a posto gli spigoli (o
+/// gli angoli, con [corners]) di [state], provando ogni lettera che non sia
+/// del pezzo del buffer. Cerca per tentativi, senza usare il pianificatore:
+/// serve a controllare le memo plausibili con un metodo diverso dal loro.
+Set<String> _solvingSequences(
+    CubeState state,
+    int length, {
+      required bool corners,
+    }) {
+  final scheme = LetterScheme.speffz;
+  const standard = Orientation.standard;
+  final stickerAt = {
+    for (final place in corners ? cornerStickerNames : edgeStickerNames)
+      place: corners
+          ? '${state.cornerStickerAt(cornerSticker(place))}'
+          : '${state.edgeStickerAt(edgeSticker(place))}',
+  };
+  final bufferName = corners
+      ? '${scheme.cornerWithLetter('E', standard)}'
+      : '${scheme.edgeWithLetter('B', standard)}';
+  final targets = <String, String>{
+    for (final letter in scheme.letters)
+      letter: corners
+          ? '${scheme.cornerWithLetter(letter, standard)}'
+          : '${scheme.edgeWithLetter(letter, standard)}',
+  }..removeWhere((letter, name) => _sameStickers(name, bufferName));
+  final stickersPerPiece = corners ? 3 : 2;
+  final found = <String>{};
+
+  void search(String letters) {
+    if (letters.length == length) {
+      if (stickerAt.entries.every((entry) => entry.key == entry.value)) {
+        found.add(letters);
+      }
+      return;
+    }
+    for (final MapEntry(key: letter, value: name) in targets.entries) {
+      for (var step = 0; step < stickersPerPiece; step++) {
+        _swap(stickerAt, _rotated(bufferName, step), _rotated(name, step));
+      }
+      search(letters + letter);
+      for (var step = 0; step < stickersPerPiece; step++) {
+        _swap(stickerAt, _rotated(bufferName, step), _rotated(name, step));
+      }
+    }
+  }
+
+  search('');
+  return found;
+}
+
+/// Vero se i due sticker sono dello stesso pezzo, cioè hanno le stesse facce
+/// (in un altro ordine, per un altro sticker dello stesso pezzo).
+bool _sameStickers(String a, String b) {
+  String sorted(String name) => (name.split('')..sort()).join();
+  return sorted(a) == sorted(b);
+}
+
 /// Le proprietà che valgono per ogni stato, provate su 240 stati raggiunti con
 /// mosse scelte tra [moves], dieci per ognuna delle 24 orientazioni, sempre
 /// gli stessi (Random con [seed]). Ogni caso è la sequenza di mosse, lo stato
@@ -343,6 +407,59 @@ void _checkRandomStates(String description, List<Move> moves, int seed) {
         expect(planner.needsParity(state), odd, reason: '$state');
         expect(planner.edgeMemo(state).length.isOdd, odd, reason: '$state');
         expect(planner.cornerMemo(state).length.isOdd, odd, reason: '$state');
+      }
+    });
+
+    test('plausibili: la prima è la memo e le altre sono diverse', () {
+      for (final (_, state, orientation) in cases) {
+        final planner = _planner(orientation);
+        final edges = planner.plausibleEdgeMemos(state).take(15).toList();
+        final corners = planner.plausibleCornerMemos(state).take(15).toList();
+        expect(edges.first, planner.edgeMemo(state), reason: '$state');
+        expect(corners.first, planner.cornerMemo(state), reason: '$state');
+        expect(_joined(edges).toSet(), hasLength(edges.length));
+        expect(_joined(corners).toSet(), hasLength(corners.length));
+        expect({for (final memo in edges) memo.length}, hasLength(1));
+        expect({for (final memo in corners) memo.length}, hasLength(1));
+      }
+    });
+
+    test('plausibili: sono riconosciute e mettono a posto i pezzi', () {
+      for (final (_, state, orientation) in cases) {
+        final planner = _planner(orientation);
+        for (final memo in planner.plausibleEdgeMemos(state).take(15)) {
+          expect(planner.isPlausibleEdgeMemo(state, memo), isTrue);
+          expect(_lettersSolveEdges(state, memo, orientation), isTrue);
+        }
+        for (final memo in planner.plausibleCornerMemos(state).take(15)) {
+          expect(planner.isPlausibleCornerMemo(state, memo), isTrue);
+          expect(_lettersSolveCorners(state, memo, orientation), isTrue);
+        }
+      }
+    });
+
+    test('plausibili: con una lettera in più o in meno non lo sono', () {
+      for (final (_, state, orientation) in cases) {
+        final planner = _planner(orientation);
+        final edges = planner.edgeMemo(state);
+        final corners = planner.cornerMemo(state);
+        expect(planner.isPlausibleEdgeMemo(state, [...edges, 'C']), isFalse);
+        expect(
+          planner.isPlausibleCornerMemo(state, [...corners, 'C']),
+          isFalse,
+        );
+        if (edges.isNotEmpty) {
+          expect(
+            planner.isPlausibleEdgeMemo(state, edges.sublist(1)),
+            isFalse,
+          );
+        }
+        if (corners.isNotEmpty) {
+          expect(
+            planner.isPlausibleCornerMemo(state, corners.sublist(1)),
+            isFalse,
+          );
+        }
       }
     });
   });
@@ -570,6 +687,193 @@ void main() {
       final y = _held(Face.up, Face.right);
       expect(_cornerMemo(_after(tPermNotation), y), 'CDC');
       expect(_cornerMemo(_after(scrambleNotation), y), 'VOISGMBQ');
+    });
+  });
+
+  group('SolutionPlanner.plausibleEdgeMemos', () {
+    // Le liste sono nell'ordine in cui escono: prima la memo canonica, poi
+    // quelle che aprono il ciclo con un'altra lettera, in ordine di lettera.
+    // Le sequenze vengono da un modello fisico del cubo.
+    test('il cubo risolto ha una sola memo, vuota', () {
+      final memos = _planner().plausibleEdgeMemos(CubeState.solved);
+      expect(_joined(memos), ['']);
+    });
+
+    test('la T-perm ha una sola memo: D', () {
+      final memos = _planner().plausibleEdgeMemos(_after(tPermNotation));
+      expect(_joined(memos), ['D']);
+    });
+
+    test('un 3-ciclo che passa dal buffer ha una sola memo: D C', () {
+      // La prima lettera è obbligata (il pezzo che sta nel buffer) e il ciclo
+      // si chiude da solo: non c'è nessuna scelta.
+      final state = _edgesAt({_ur: _ul, _ul: _uf, _uf: _ur});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), ['DC']);
+    });
+
+    test('due spigoli scambiati fuori dal buffer: quattro memo', () {
+      // Si può aprire con uno qualsiasi dei quattro sticker fuori posto:
+      // C e I (UF), D ed E (UL). Il ciclo si chiude ripetendo la lettera.
+      final state = _edgesAt({_uf: _ul, _ul: _uf});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), [
+        'CDC',
+        'DCD',
+        'EIE',
+        'IEI',
+      ]);
+    });
+
+    test('un 3-ciclo fuori dal buffer: sei memo', () {
+      // Sei sticker fuori posto da cui aprire (A e Q, C e I, D ed E), ma a
+      // ogni apertura il ciclo gira in un solo verso.
+      final state = _edgesAt({_uf: _ub, _ul: _uf, _ub: _ul});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), [
+        'ADCA',
+        'CADC',
+        'DCAD',
+        'EIQE',
+        'IQEI',
+        'QEIQ',
+      ]);
+    });
+
+    test('due spigoli capovolti: otto memo, con tutti gli ordini', () {
+      // Si apre con uno dei quattro sticker di UF e UL; l'altro sticker dello
+      // stesso pezzo segue subito, e poi si passa all'altro spigolo.
+      final state = _edgesAt({}, flipped: {_uf, _ul});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), [
+        'CIDE',
+        'CIED',
+        'DECI',
+        'DEIC',
+        'EDCI',
+        'EDIC',
+        'ICDE',
+        'ICED',
+      ]);
+    });
+
+    test('il buffer e un altro spigolo capovolti: due memo', () {
+      final state = _edgesAt({}, flipped: {_ur, _uf});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), ['CI', 'IC']);
+    });
+
+    test('tutti gli spigoli capovolti: miliardi di memo, ne bastano tre', () {
+      // Sono più di 80 miliardi: l'elenco si genera man mano, e `take` ne
+      // calcola solo tre, la prima delle quali è la memo canonica.
+      final state = _edgesAt({}, flipped: {for (var i = 0; i < 12; i++) i});
+      final memos = _planner().plausibleEdgeMemos(state).take(3).toList();
+      expect(memos, hasLength(3));
+      expect(memos.first, _planner().edgeMemo(state));
+    });
+  });
+
+  group('SolutionPlanner.plausibleCornerMemos', () {
+    test('il cubo risolto ha una sola memo, vuota', () {
+      final memos = _planner().plausibleCornerMemos(CubeState.solved);
+      expect(_joined(memos), ['']);
+    });
+
+    test('un 3-ciclo che passa dal buffer ha una sola memo: I M', () {
+      final state = _cornersAt({_ulb: _ufl, _ufl: _urf, _urf: _ulb});
+      expect(_joined(_planner().plausibleCornerMemos(state)), ['IM']);
+    });
+
+    test('due angoli scambiati fuori dal buffer: sei memo', () {
+      // Sei sticker fuori posto da cui aprire: B, N e Q per UBR, D, F e I per
+      // UFL.
+      final state = _cornersAt({_ufl: _ubr, _ubr: _ufl});
+      expect(_joined(_planner().plausibleCornerMemos(state)), [
+        'BDB',
+        'DBD',
+        'FNF',
+        'IQI',
+        'NFN',
+        'QIQ',
+      ]);
+    });
+
+    test('la T-perm: sei memo, una per ogni sticker di URF e UBR', () {
+      final memos = _planner().plausibleCornerMemos(_after(tPermNotation));
+      expect(_joined(memos), ['BCB', 'CBC', 'JNJ', 'MQM', 'NJN', 'QMQ']);
+    });
+
+    test('due angoli girati al loro posto: diciotto memo', () {
+      final state = _cornersAt({}, twists: {_urf: 1, _ufl: 2});
+      final memos = _joined(_planner().plausibleCornerMemos(state));
+      expect(memos, hasLength(18));
+      expect(memos.first, 'CJDI');
+      expect(memos.last, 'MCIF');
+    });
+  });
+
+  group('SolutionPlanner: le memo plausibili sono le sequenze minime', () {
+    // Controllo con un metodo diverso: la ricerca per tentativi di tutte le
+    // sequenze di quella lunghezza che mettono a posto i pezzi. Quando il
+    // buffer è a posto e c'è un solo ciclo, coincidono con le memo plausibili;
+    // con più cicli o con pezzi girati le plausibili sono una parte delle
+    // sequenze minime (la ricerca trova anche quelle che mescolano i cicli).
+    test('spigoli: due scambiati, tutte e sole le sequenze di 3 lettere', () {
+      final state = _edgesAt({_uf: _ul, _ul: _uf});
+      final plausible = _joined(_planner().plausibleEdgeMemos(state)).toSet();
+      expect(_solvingSequences(state, 3, corners: false), plausible);
+      for (var length = 0; length < 3; length++) {
+        expect(_solvingSequences(state, length, corners: false), isEmpty);
+      }
+    });
+
+    test('spigoli: un 3-ciclo fuori dal buffer, sequenze di 4 lettere', () {
+      final state = _edgesAt({_uf: _ub, _ul: _uf, _ub: _ul});
+      final plausible = _joined(_planner().plausibleEdgeMemos(state)).toSet();
+      expect(_solvingSequences(state, 4, corners: false), plausible);
+      expect(_solvingSequences(state, 3, corners: false), isEmpty);
+    });
+
+    test('angoli: due scambiati, tutte e sole le sequenze di 3 lettere', () {
+      final state = _cornersAt({_ufl: _ubr, _ubr: _ufl});
+      final plausible = _joined(_planner().plausibleCornerMemos(state)).toSet();
+      expect(_solvingSequences(state, 3, corners: true), plausible);
+      expect(_solvingSequences(state, 2, corners: true), isEmpty);
+    });
+
+    test('spigoli capovolti: le plausibili sono minime e tra le trovate', () {
+      final state = _edgesAt({}, flipped: {_uf, _ul});
+      final plausible = _joined(_planner().plausibleEdgeMemos(state)).toSet();
+      final found = _solvingSequences(state, 4, corners: false);
+      expect(found.containsAll(plausible), isTrue);
+      expect(_solvingSequences(state, 3, corners: false), isEmpty);
+    });
+  });
+
+  group('SolutionPlanner: riconoscere le memo plausibili', () {
+    test('spigoli: due scambiati, riconosce le quattro e rifiuta le altre', () {
+      final state = _edgesAt({_uf: _ul, _ul: _uf});
+      final planner = _planner();
+      for (final memo in ['CDC', 'DCD', 'EIE', 'IEI']) {
+        expect(planner.isPlausibleEdgeMemo(state, memo.split('')), isTrue);
+      }
+      // Troppo corta, troppo lunga, sbagliata dopo l'apertura, con una lettera
+      // del buffer, vuota.
+      for (final memo in ['CD', 'CDCA', 'CDD', 'CBC', 'BDB', '']) {
+        expect(planner.isPlausibleEdgeMemo(state, memo.split('')), isFalse);
+      }
+    });
+
+    test('angoli: due scambiati, riconosce le sei e rifiuta le altre', () {
+      final state = _cornersAt({_ufl: _ubr, _ubr: _ufl});
+      final planner = _planner();
+      for (final memo in ['BDB', 'DBD', 'FNF', 'IQI', 'NFN', 'QIQ']) {
+        expect(planner.isPlausibleCornerMemo(state, memo.split('')), isTrue);
+      }
+      for (final memo in ['BD', 'BDBC', 'BDD', 'BEB', '']) {
+        expect(planner.isPlausibleCornerMemo(state, memo.split('')), isFalse);
+      }
+    });
+
+    test('una lettera che non è nello schema rende la memo non plausibile', () {
+      final state = _edgesAt({_uf: _ul, _ul: _uf});
+      expect(_planner().isPlausibleEdgeMemo(state, ['C', 'Y', 'C']), isFalse);
+      expect(_planner().isPlausibleCornerMemo(state, ['c']), isFalse);
     });
   });
 

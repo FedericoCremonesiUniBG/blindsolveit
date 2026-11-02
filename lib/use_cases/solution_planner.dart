@@ -8,8 +8,12 @@ import 'package:blindsolveit/entities/sticker_placement.dart';
 /// ricava le lettere da memorizzare.
 ///
 /// Calcola la memo degli spigoli ([edgeMemo]) e quella degli angoli
-/// ([cornerMemo]) e dice se serve la parità ([needsParity]). Le sequenze
-/// alternative arrivano con le card seguenti.
+/// ([cornerMemo]) e dice se serve la parità ([needsParity]). Dà anche tutte
+/// le memo plausibili ([plausibleEdgeMemos] e [plausibleCornerMemos]), cioè
+/// quelle che un utente può aver ricavato aprendo i cicli in modo diverso, e
+/// controlla se una memo è plausibile ([isPlausibleEdgeMemo] e
+/// [isPlausibleCornerMemo]): servono a SolveAnalyzer per non scambiare per un
+/// errore una memo corretta ma diversa da quella canonica.
 ///
 /// Le lettere sono quelle che vede l'utente, che tiene il cubo come dice
 /// [orientation]; lo stato invece è dato con i nomi delle facce del cubo.
@@ -135,22 +139,64 @@ final class SolutionPlanner {
   /// In tutto, ogni ciclo di pezzi fuori dal buffer vuole una lettera in più
   /// dei suoi pezzi (anche un pezzo solo, se è capovolto) e il ciclo del
   /// buffer una in meno, qualunque sia la torsione del ciclo.
-  List<String> edgeMemo(CubeState state) {
-    // Per ogni posto, il posto in cui lo sticker che ci si trova deve stare.
-    final stickerAt = [
-      for (var place = 0; place < _stickerCount; place++)
-        _edgeNumber(state.edgeStickerAt(_edgePlace(place))),
-    ];
-    final targets = _trace(
-      stickerAt,
+  ///
+  /// È la prima delle memo di [plausibleEdgeMemos].
+  List<String> edgeMemo(CubeState state) => plausibleEdgeMemos(state).first;
+
+  /// Tutte le memo degli spigoli plausibili per [state], una dopo l'altra,
+  /// cominciando da [edgeMemo].
+  ///
+  /// Sono le memo che si ottengono aprendo i cicli in modo diverso (punto 2
+  /// di [edgeMemo]): ogni volta che il pezzo del buffer è nel buffer e restano
+  /// spigoli fuori posto, il ciclo successivo si può aprire con uno
+  /// qualsiasi dei loro sticker, non solo con quello di lettera più bassa. Le
+  /// altre lettere sono obbligate. Così si coprono i diversi ordini dei
+  /// cicli, il pezzo e lo sticker con cui si apre ciascuno e il modo di
+  /// chiuderlo. Tutte hanno lo stesso numero di lettere e mettono a posto gli
+  /// spigoli.
+  ///
+  /// L'elenco si genera man mano che lo si legge: con molti cicli o molti
+  /// pezzi capovolti le sequenze possono essere migliaia (con tutti gli
+  /// spigoli capovolti sono più di 80 miliardi), quindi di solito conviene
+  /// prenderne solo quante ne servono (`take`) o usare [isPlausibleEdgeMemo].
+  /// Escono in ordine di lettera di apertura.
+  Iterable<List<String>> plausibleEdgeMemos(CubeState state) {
+    final targets = _plausibleTargets(
+      _edgeStickers(state),
       _edgeBufferPlace,
       _edgePlacesByLetter,
       _stickersPerEdge,
     );
-    return [
-      for (final target in targets)
-        scheme.letterOfEdge(_edgePlace(target), orientation),
-    ];
+    return targets.map(
+          (places) => [
+        for (final place in places)
+          scheme.letterOfEdge(_edgePlace(place), orientation),
+      ],
+    );
+  }
+
+  /// Vero se [letters] è una delle memo di [plausibleEdgeMemos] per [state].
+  ///
+  /// Non genera l'elenco: segue le lettere. Se nel buffer c'è il pezzo di uno
+  /// spigolo da mettere a posto, la lettera deve essere quella del posto in
+  /// cui deve stare; se il pezzo del buffer è nel buffer, può essere una
+  /// lettera qualsiasi di un posto fuori posto. Alla fine non devono restare
+  /// spigoli fuori posto. Una lettera che non è nello schema rende la memo
+  /// non plausibile.
+  bool isPlausibleEdgeMemo(CubeState state, List<String> letters) {
+    if (letters.any((letter) => !scheme.letters.contains(letter))) {
+      return false;
+    }
+    return _isPlausible(
+      _edgeStickers(state),
+      _edgeBufferPlace,
+      _edgePlacesByLetter,
+      _stickersPerEdge,
+      [
+        for (final letter in letters)
+          _edgeNumber(scheme.edgeWithLetter(letter, orientation)),
+      ],
+    );
   }
 
   /// Le lettere da memorizzare per gli angoli di [state], nell'ordine in cui
@@ -170,22 +216,46 @@ final class SolutionPlanner {
   /// lettere segue la stessa regola degli spigoli: ogni ciclo di pezzi fuori
   /// dal buffer vuole una lettera in più dei suoi pezzi, il ciclo del buffer
   /// una in meno.
-  List<String> cornerMemo(CubeState state) {
-    // Per ogni posto, il posto in cui lo sticker che ci si trova deve stare.
-    final stickerAt = [
-      for (var place = 0; place < _stickerCount; place++)
-        _cornerNumber(state.cornerStickerAt(_cornerPlace(place))),
-    ];
-    final targets = _trace(
-      stickerAt,
+  ///
+  /// È la prima delle memo di [plausibleCornerMemos].
+  List<String> cornerMemo(CubeState state) =>
+      plausibleCornerMemos(state).first;
+
+  /// Tutte le memo degli angoli plausibili per [state], una dopo l'altra,
+  /// cominciando da [cornerMemo]. Valgono le stesse regole di
+  /// [plausibleEdgeMemos], con tre sticker per pezzo: ogni apertura può
+  /// usare uno qualsiasi degli sticker fuori posto.
+  Iterable<List<String>> plausibleCornerMemos(CubeState state) {
+    final targets = _plausibleTargets(
+      _cornerStickers(state),
       _cornerBufferPlace,
       _cornerPlacesByLetter,
       _stickersPerCorner,
     );
-    return [
-      for (final target in targets)
-        scheme.letterOfCorner(_cornerPlace(target), orientation),
-    ];
+    return targets.map(
+          (places) => [
+        for (final place in places)
+          scheme.letterOfCorner(_cornerPlace(place), orientation),
+      ],
+    );
+  }
+
+  /// Vero se [letters] è una delle memo di [plausibleCornerMemos] per
+  /// [state]. Funziona come [isPlausibleEdgeMemo].
+  bool isPlausibleCornerMemo(CubeState state, List<String> letters) {
+    if (letters.any((letter) => !scheme.letters.contains(letter))) {
+      return false;
+    }
+    return _isPlausible(
+      _cornerStickers(state),
+      _cornerBufferPlace,
+      _cornerPlacesByLetter,
+      _stickersPerCorner,
+      [
+        for (final letter in letters)
+          _cornerNumber(scheme.cornerWithLetter(letter, orientation)),
+      ],
+    );
   }
 
   /// Vero se il piano ha bisogno dell'algoritmo di parità, cioè se i pezzi
@@ -214,57 +284,135 @@ final class SolutionPlanner {
     return (permutation.length - cycles).isOdd;
   }
 
-  /// I posti bersaglio delle lettere, nell'ordine in cui vanno eseguite.
+  /// Per ogni posto di spigolo, il posto in cui deve stare lo sticker che ci
+  /// si trova in [state].
+  static List<int> _edgeStickers(CubeState state) => [
+    for (var place = 0; place < _stickerCount; place++)
+      _edgeNumber(state.edgeStickerAt(_edgePlace(place))),
+  ];
+
+  /// Per ogni posto di angolo, il posto in cui deve stare lo sticker che ci si
+  /// trova in [state].
+  static List<int> _cornerStickers(CubeState state) => [
+    for (var place = 0; place < _stickerCount; place++)
+      _cornerNumber(state.cornerStickerAt(_cornerPlace(place))),
+  ];
+
+  /// Le sequenze di posti bersaglio plausibili, una dopo l'altra: la prima è
+  /// quella che apre sempre con la lettera più bassa.
   ///
   /// [stickerAt] dice, per ogni posto, il posto in cui deve stare lo sticker
-  /// che ci si trova; viene modificato man mano che le lettere si eseguono.
-  /// [buffer] è il posto del buffer, [placesByLetter] i posti nell'ordine
-  /// delle lettere e [perPiece] gli sticker di un pezzo (2 o 3).
-  static List<int> _trace(
+  /// che ci si trova (non viene modificato). [buffer] è il posto del buffer,
+  /// [placesByLetter] i posti nell'ordine delle lettere e [perPiece] gli
+  /// sticker di un pezzo (2 o 3).
+  static Iterable<List<int>> _plausibleTargets(
       List<int> stickerAt,
       int buffer,
       List<int> placesByLetter,
       int perPiece,
       ) {
-    final targets = <int>[];
+    return _continueTrace(
+      List<int>.of(stickerAt),
+      const <int>[],
+      buffer,
+      placesByLetter,
+      perPiece,
+    );
+  }
+
+  /// Prosegue una sequenza già cominciata ([done]) sullo stato [stickerAt]:
+  /// segue le lettere obbligate e, quando il pezzo del buffer è nel buffer e
+  /// restano pezzi fuori posto, si divide in una sequenza per ogni apertura
+  /// possibile, nell'ordine delle lettere.
+  static Iterable<List<int>> _continueTrace(
+      List<int> stickerAt,
+      List<int> done,
+      int buffer,
+      List<int> placesByLetter,
+      int perPiece,
+      ) sync* {
+    final targets = List<int>.of(done);
     while (true) {
-      var target = stickerAt[buffer];
-      if (_samePiece(target, buffer, perPiece)) {
-        final opening = _firstMisplaced(
-          stickerAt,
+      final target = stickerAt[buffer];
+      if (!_samePiece(target, buffer, perPiece)) {
+        targets.add(target);
+        _swapPieces(stickerAt, buffer, target, perPiece);
+        continue;
+      }
+      final openings = _misplaced(stickerAt, buffer, placesByLetter, perPiece);
+      if (openings.isEmpty) {
+        yield targets;
+        return;
+      }
+      for (final opening in openings) {
+        final rest = List<int>.of(stickerAt);
+        _swapPieces(rest, buffer, opening, perPiece);
+        yield* _continueTrace(
+          rest,
+          [...targets, opening],
           buffer,
           placesByLetter,
           perPiece,
         );
-        if (opening == null) {
-          break;
-        }
-        target = opening;
       }
-      targets.add(target);
-      for (var step = 0; step < perPiece; step++) {
-        final from = _shifted(buffer, step, perPiece);
-        final to = _shifted(target, step, perPiece);
-        _swap(stickerAt, from, to);
-      }
+      return;
     }
-    return targets;
   }
 
-  /// Il primo posto, nell'ordine delle lettere, che ha uno sticker fuori
-  /// posto e non è del pezzo del buffer. Null se non ce ne sono.
-  static int? _firstMisplaced(
+  /// Vero se [targets] è una delle sequenze di [_plausibleTargets], senza
+  /// generarle: le lettere obbligate devono essere quelle giuste e le aperture
+  /// devono essere posti fuori posto.
+  static bool _isPlausible(
       List<int> stickerAt,
       int buffer,
       List<int> placesByLetter,
       int perPiece,
+      List<int> targets,
       ) {
-    for (final place in placesByLetter) {
-      if (!_samePiece(place, buffer, perPiece) && stickerAt[place] != place) {
-        return place;
+    final state = List<int>.of(stickerAt);
+    for (final wanted in targets) {
+      final target = state[buffer];
+      if (_samePiece(target, buffer, perPiece)) {
+        final openings = _misplaced(state, buffer, placesByLetter, perPiece);
+        if (!openings.contains(wanted)) {
+          return false;
+        }
+      } else if (wanted != target) {
+        return false;
       }
+      _swapPieces(state, buffer, wanted, perPiece);
     }
-    return null;
+    return _samePiece(state[buffer], buffer, perPiece) &&
+        _misplaced(state, buffer, placesByLetter, perPiece).isEmpty;
+  }
+
+  /// I posti con uno sticker fuori posto che non sono del pezzo del buffer,
+  /// nell'ordine delle lettere.
+  static List<int> _misplaced(
+      List<int> stickerAt,
+      int buffer,
+      List<int> placesByLetter,
+      int perPiece,
+      ) => [
+    for (final place in placesByLetter)
+      if (!_samePiece(place, buffer, perPiece) && stickerAt[place] != place)
+        place,
+  ];
+
+  /// Esegue una lettera su [stickerAt]: scambia il buffer con il bersaglio
+  /// e, sticker per sticker, il resto del pezzo del buffer con il resto di
+  /// quello del bersaglio.
+  static void _swapPieces(
+      List<int> stickerAt,
+      int buffer,
+      int target,
+      int perPiece,
+      ) {
+    for (var step = 0; step < perPiece; step++) {
+      final from = _shifted(buffer, step, perPiece);
+      final to = _shifted(target, step, perPiece);
+      _swap(stickerAt, from, to);
+    }
   }
 
   /// Il numero del posto di spigolo di [sticker], da 0 a 23: due per ogni
