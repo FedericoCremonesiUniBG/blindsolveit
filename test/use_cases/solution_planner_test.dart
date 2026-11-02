@@ -61,18 +61,18 @@ SolutionPlanner _planner([
 /// Le lettere della memo degli spigoli di [state], scritte di seguito: `DC`
 /// sono le lettere D e C, in quest'ordine.
 String _memo(
-    CubeState state, [
-      Orientation orientation = Orientation.standard,
-      String edgeBuffer = 'B',
-    ]) {
+  CubeState state, [
+  Orientation orientation = Orientation.standard,
+  String edgeBuffer = 'B',
+]) {
   return _planner(orientation, edgeBuffer).edgeMemo(state).join();
 }
 
 /// Le lettere della memo degli angoli di [state], scritte di seguito.
 String _cornerMemo(
-    CubeState state, [
-      Orientation orientation = Orientation.standard,
-    ]) {
+  CubeState state, [
+  Orientation orientation = Orientation.standard,
+]) {
   return _planner(orientation).cornerMemo(state).join();
 }
 
@@ -128,10 +128,10 @@ String _otherSticker(String sticker) {
 /// cui setup, T-perm e annullamento cambiano gli spigoli, e non usa il
 /// pianificatore. Gli sticker sono scritti con le due facce del cubo.
 bool _lettersSolveEdges(
-    CubeState state,
-    List<String> letters,
-    Orientation orientation,
-    ) {
+  CubeState state,
+  List<String> letters,
+  Orientation orientation,
+) {
   final scheme = LetterScheme.speffz;
   final stickerAt = {
     for (final place in edgeStickerNames)
@@ -151,10 +151,10 @@ bool _lettersSolveEdges(
 /// sticker del buffer con il secondo e il terzo del bersaglio, sempre in senso
 /// orario. Gli sticker sono scritti con le tre facce del cubo.
 bool _lettersSolveCorners(
-    CubeState state,
-    List<String> letters,
-    Orientation orientation,
-    ) {
+  CubeState state,
+  List<String> letters,
+  Orientation orientation,
+) {
   final scheme = LetterScheme.speffz;
   final stickerAt = {
     for (final place in cornerStickerNames)
@@ -191,10 +191,10 @@ void _swap(Map<String, String> stickerAt, String a, String b) {
 /// pezzo capovolto o girato al suo posto è un ciclo di un solo pezzo. La
 /// torsione dei cicli più lunghi non cambia il conto.
 int _expectedLetterCount(
-    List<int> permutation,
-    List<int> orientation,
-    int bufferPosition,
-    ) {
+  List<int> permutation,
+  List<int> orientation,
+  int bufferPosition,
+) {
   final seen = <int>{};
   var total = 0;
   for (var start = 0; start < permutation.length; start++) {
@@ -241,10 +241,10 @@ List<String> _joined(Iterable<List<String>> memos) {
 /// del pezzo del buffer. Cerca per tentativi, senza usare il pianificatore:
 /// serve a controllare le memo plausibili con un metodo diverso dal loro.
 Set<String> _solvingSequences(
-    CubeState state,
-    int length, {
-      required bool corners,
-    }) {
+  CubeState state,
+  int length, {
+  required bool corners,
+}) {
   final scheme = LetterScheme.speffz;
   const standard = Orientation.standard;
   final stickerAt = {
@@ -305,9 +305,9 @@ void _checkRandomStates(String description, List<Move> moves, int seed) {
     for (var i = 0; i < 240; i++) {
       final sequence = _randomMoves(random, moves);
       cases.add((
-      sequence,
-      CubeState.solved.applyAll(sequence),
-      Orientation.all[i % 24],
+        sequence,
+        CubeState.solved.applyAll(sequence),
+        Orientation.all[i % 24],
       ));
     }
 
@@ -449,10 +449,7 @@ void _checkRandomStates(String description, List<Move> moves, int seed) {
           isFalse,
         );
         if (edges.isNotEmpty) {
-          expect(
-            planner.isPlausibleEdgeMemo(state, edges.sublist(1)),
-            isFalse,
-          );
+          expect(planner.isPlausibleEdgeMemo(state, edges.sublist(1)), isFalse);
         }
         if (corners.isNotEmpty) {
           expect(
@@ -737,6 +734,50 @@ void main() {
       ]);
     });
 
+    test('due scambi separati fuori dal buffer: trentadue memo', () {
+      // Due cicli distinti, UF con UL e DR con DL. Il primo si apre con uno
+      // degli otto sticker fuori posto (C e I, D ed E, G e X, O e V) e si
+      // chiude ripetendo la lettera; il secondo si apre con uno dei quattro
+      // sticker dell'altra coppia: 8 per 4 sono 32 memo, in ordine di lettera.
+      // La ricerca esaustiva trova 96 sequenze minime di sei lettere, ma le
+      // altre 64 mescolano i cicli e non si ricavano seguendo la memo.
+      final state = _edgesAt({_uf: _ul, _ul: _uf, _dr: _dl, _dl: _dr});
+      expect(_joined(_planner().plausibleEdgeMemos(state)), [
+        'CDCGOG',
+        'CDCOGO',
+        'CDCVXV',
+        'CDCXVX',
+        'DCDGOG',
+        'DCDOGO',
+        'DCDVXV',
+        'DCDXVX',
+        'EIEGOG',
+        'EIEOGO',
+        'EIEVXV',
+        'EIEXVX',
+        'GOGCDC',
+        'GOGDCD',
+        'GOGEIE',
+        'GOGIEI',
+        'IEIGOG',
+        'IEIOGO',
+        'IEIVXV',
+        'IEIXVX',
+        'OGOCDC',
+        'OGODCD',
+        'OGOEIE',
+        'OGOIEI',
+        'VXVCDC',
+        'VXVDCD',
+        'VXVEIE',
+        'VXVIEI',
+        'XVXCDC',
+        'XVXDCD',
+        'XVXEIE',
+        'XVXIEI',
+      ]);
+    });
+
     test('due spigoli capovolti: otto memo, con tutti gli ordini', () {
       // Si apre con uno dei quattro sticker di UF e UL; l'altro sticker dello
       // stesso pezzo segue subito, e poi si passa all'altro spigolo.
@@ -911,7 +952,7 @@ void main() {
 
     test('un buffer degli angoli che non è nello schema è rifiutato', () {
       expect(
-            () => _planner(Orientation.standard, 'B', 'Y'),
+        () => _planner(Orientation.standard, 'B', 'Y'),
         throwsArgumentError,
       );
     });
