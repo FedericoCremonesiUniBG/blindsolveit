@@ -23,6 +23,17 @@ const _df = 5;
 const _dl = 6;
 const _db = 7;
 
+/// Posizioni degli angoli, numerate come in `CubeState` (ordine di Kociemba).
+const _urf = 0;
+const _ufl = 1;
+const _ulb = 2;
+const _ubr = 3;
+const _dfr = 4;
+
+/// La Y-perm senza la prima e l'ultima mossa, quella di Old Pochmann: scambia
+/// gli angoli LBU e DFR (i loro sticker L e D) e gli spigoli UB e UL.
+const _yPerm = "R U' R' U' R U R' F' R U R' U' R' F R";
+
 /// Uno scramble di 12 mosse che non capovolge spigoli (solo F2 e B2).
 const _flatScrambleA = "R U2 L' D R2 F2 U' B2 R' D2 L U";
 
@@ -37,11 +48,13 @@ const _flatMoves = "U U2 U' D D2 D' L L2 L' R R2 R' F2 B2";
 SolutionPlanner _planner([
   Orientation orientation = Orientation.standard,
   String edgeBuffer = 'B',
+  String cornerBuffer = 'E',
 ]) {
   return SolutionPlanner(
     scheme: LetterScheme.speffz,
     orientation: orientation,
     edgeBuffer: edgeBuffer,
+    cornerBuffer: cornerBuffer,
   );
 }
 
@@ -53,6 +66,14 @@ String _memo(
       String edgeBuffer = 'B',
     ]) {
   return _planner(orientation, edgeBuffer).edgeMemo(state).join();
+}
+
+/// Le lettere della memo degli angoli di [state], scritte di seguito.
+String _cornerMemo(
+    CubeState state, [
+      Orientation orientation = Orientation.standard,
+    ]) {
+  return _planner(orientation).cornerMemo(state).join();
 }
 
 /// Lo stato del cubo risolto dopo le mosse scritte in [notation].
@@ -72,6 +93,20 @@ CubeState _edgesAt(Map<int, int> pieces, {Set<int> flipped = const {}}) {
     List.filled(8, 0),
     [for (var i = 0; i < 12; i++) pieces[i] ?? i],
     [for (var i = 0; i < 12; i++) flipped.contains(i) ? 1 : 0],
+  );
+}
+
+/// Un cubo con gli spigoli a posto e gli angoli fuori posto come dice
+/// [pieces]: nella posizione `p` sta il pezzo `pieces[p]`, e nelle altre il
+/// loro pezzo. [twists] dice, per ogni posizione, di quanti terzi di giro è
+/// girato il pezzo che ci sta (1 o 2); la somma delle rotazioni deve essere un
+/// multiplo di tre, perché `CubeState` rifiuta le altre.
+CubeState _cornersAt(Map<int, int> pieces, {Map<int, int> twists = const {}}) {
+  return stateFromPieces(
+    [for (var i = 0; i < 8; i++) pieces[i] ?? i],
+    [for (var i = 0; i < 8; i++) twists[i] ?? 0],
+    [for (var i = 0; i < 12; i++) i],
+    List.filled(12, 0),
   );
 }
 
@@ -111,6 +146,36 @@ bool _lettersSolveEdges(
   return stickerAt.entries.every((entry) => entry.key == entry.value);
 }
 
+/// Come [_lettersSolveEdges], per gli angoli: ogni lettera scambia lo sticker
+/// del buffer con quello del bersaglio e, a parte, il secondo e il terzo
+/// sticker del buffer con il secondo e il terzo del bersaglio, sempre in senso
+/// orario. Gli sticker sono scritti con le tre facce del cubo.
+bool _lettersSolveCorners(
+    CubeState state,
+    List<String> letters,
+    Orientation orientation,
+    ) {
+  final scheme = LetterScheme.speffz;
+  final stickerAt = {
+    for (final place in cornerStickerNames)
+      place: '${state.cornerStickerAt(cornerSticker(place))}',
+  };
+  final buffer = '${scheme.cornerWithLetter('E', orientation)}';
+  for (final letter in letters) {
+    final target = '${scheme.cornerWithLetter(letter, orientation)}';
+    for (var steps = 0; steps < 3; steps++) {
+      _swap(stickerAt, _rotated(buffer, steps), _rotated(target, steps));
+    }
+  }
+  return stickerAt.entries.every((entry) => entry.key == entry.value);
+}
+
+/// Lo sticker dello stesso angolo [steps] posti più avanti, in senso orario:
+/// `ULB` con 1 passo diventa `LBU` e con 2 passi `BUL`.
+String _rotated(String sticker, int steps) {
+  return sticker.substring(steps) + sticker.substring(0, steps);
+}
+
 /// Scambia il contenuto di due posti.
 void _swap(Map<String, String> stickerAt, String a, String b) {
   final saved = stickerAt[a]!;
@@ -118,27 +183,32 @@ void _swap(Map<String, String> stickerAt, String a, String b) {
   stickerAt[b] = saved;
 }
 
-/// Quante lettere servono con il metodo Old Pochmann per gli spigoli di
-/// [state], contando solo i cicli dei pezzi e non il pianificatore: un ciclo
-/// che passa dal buffer vuole una lettera in meno dei suoi pezzi, ogni altro
-/// ciclo una in più (la lettera di apertura si ripete in chiusura). Un pezzo
-/// capovolto al suo posto è un ciclo di un solo pezzo. La torsione dei cicli
-/// più lunghi non cambia il conto.
-int _expectedLetterCount(CubeState state, int bufferPosition) {
+/// Quante lettere servono con il metodo Old Pochmann per i pezzi dati da
+/// [permutation] e [orientation] (quelli di `CubeState`, per gli spigoli o per
+/// gli angoli), contando solo i cicli dei pezzi e non il pianificatore: un
+/// ciclo che passa dal buffer vuole una lettera in meno dei suoi pezzi, ogni
+/// altro ciclo una in più (la lettera di apertura si ripete in chiusura). Un
+/// pezzo capovolto o girato al suo posto è un ciclo di un solo pezzo. La
+/// torsione dei cicli più lunghi non cambia il conto.
+int _expectedLetterCount(
+    List<int> permutation,
+    List<int> orientation,
+    int bufferPosition,
+    ) {
   final seen = <int>{};
   var total = 0;
-  for (var start = 0; start < 12; start++) {
+  for (var start = 0; start < permutation.length; start++) {
     final cycle = <int>[];
     var position = start;
     while (seen.add(position)) {
       cycle.add(position);
-      position = state.edgePermutation[position];
+      position = permutation[position];
     }
     if (cycle.isEmpty) {
       continue;
     }
     final inPlace = cycle.length == 1;
-    if (inPlace && state.edgeOrientation[cycle.first] == 0) {
+    if (inPlace && orientation[cycle.first] == 0) {
       continue;
     }
     total += cycle.contains(bufferPosition)
@@ -154,40 +224,50 @@ final _allMoves = [
     for (final turn in Turn.values) Move(face, turn),
 ];
 
-/// Uno stato a caso raggiunto con da 0 a 30 mosse scelte tra [moves].
-CubeState _randomState(Random random, List<Move> moves) {
+/// Da 0 a 30 mosse scelte a caso tra [moves].
+List<Move> _randomMoves(Random random, List<Move> moves) {
   final count = random.nextInt(31);
-  return CubeState.solved.applyAll([
-    for (var i = 0; i < count; i++) moves[random.nextInt(moves.length)],
-  ]);
+  return [for (var i = 0; i < count; i++) moves[random.nextInt(moves.length)]];
 }
 
-/// Le tre proprietà che valgono per ogni stato, provate su 240 stati raggiunti
-/// con mosse scelte tra [moves], dieci per ognuna delle 24 orientazioni,
-/// sempre gli stessi (Random con [seed]).
+/// Le proprietà che valgono per ogni stato, provate su 240 stati raggiunti con
+/// mosse scelte tra [moves], dieci per ognuna delle 24 orientazioni, sempre
+/// gli stessi (Random con [seed]). Ogni caso è la sequenza di mosse, lo stato
+/// che dà e l'orientazione dell'utente.
 void _checkRandomStates(String description, List<Move> moves, int seed) {
-  group('SolutionPlanner.edgeMemo: $description', () {
+  group('SolutionPlanner: $description', () {
     final random = Random(seed);
-    final cases = [
-      for (var i = 0; i < 240; i++)
-        (_randomState(random, moves), Orientation.all[i % 24]),
-    ];
+    final cases = <(List<Move>, CubeState, Orientation)>[];
+    for (var i = 0; i < 240; i++) {
+      final sequence = _randomMoves(random, moves);
+      cases.add((
+      sequence,
+      CubeState.solved.applyAll(sequence),
+      Orientation.all[i % 24],
+      ));
+    }
 
-    test('il numero di lettere segue i cicli dei pezzi', () {
-      for (final (state, orientation) in cases) {
+    test('spigoli: il numero di lettere segue i cicli dei pezzi', () {
+      for (final (_, state, orientation) in cases) {
         final bufferPosition = LetterScheme.speffz
             .edgeWithLetter('B', orientation)
             .edgeIndex;
         expect(
           _planner(orientation).edgeMemo(state),
-          hasLength(_expectedLetterCount(state, bufferPosition)),
+          hasLength(
+            _expectedLetterCount(
+              state.edgePermutation,
+              state.edgeOrientation,
+              bufferPosition,
+            ),
+          ),
           reason: '$state con $orientation',
         );
       }
     });
 
-    test('eseguire le lettere come scambi mette a posto gli spigoli', () {
-      for (final (state, orientation) in cases) {
+    test('spigoli: eseguire le lettere come scambi li mette a posto', () {
+      for (final (_, state, orientation) in cases) {
         expect(
           _lettersSolveEdges(
             state,
@@ -200,13 +280,69 @@ void _checkRandomStates(String description, List<Move> moves, int seed) {
       }
     });
 
-    test('nessuna lettera cade nel pezzo del buffer (B e M)', () {
-      for (final (state, orientation) in cases) {
+    test('spigoli: nessuna lettera cade nel pezzo del buffer (B e M)', () {
+      for (final (_, state, orientation) in cases) {
         expect(
           _planner(orientation).edgeMemo(state),
           isNot(anyOf(contains('B'), contains('M'))),
           reason: '$state con $orientation',
         );
+      }
+    });
+
+    test('angoli: il numero di lettere segue i cicli dei pezzi', () {
+      for (final (_, state, orientation) in cases) {
+        final bufferPosition = LetterScheme.speffz
+            .cornerWithLetter('E', orientation)
+            .cornerIndex;
+        expect(
+          _planner(orientation).cornerMemo(state),
+          hasLength(
+            _expectedLetterCount(
+              state.cornerPermutation,
+              state.cornerOrientation,
+              bufferPosition,
+            ),
+          ),
+          reason: '$state con $orientation',
+        );
+      }
+    });
+
+    test('angoli: eseguire le lettere come scambi li mette a posto', () {
+      for (final (_, state, orientation) in cases) {
+        expect(
+          _lettersSolveCorners(
+            state,
+            _planner(orientation).cornerMemo(state),
+            orientation,
+          ),
+          isTrue,
+          reason: '$state con $orientation',
+        );
+      }
+    });
+
+    test('angoli: nessuna lettera cade nel pezzo del buffer (A, E e R)', () {
+      for (final (_, state, orientation) in cases) {
+        expect(
+          _planner(orientation).cornerMemo(state),
+          isNot(anyOf(contains('A'), contains('E'), contains('R'))),
+          reason: '$state con $orientation',
+        );
+      }
+    });
+
+    test('parità: serve se i quarti di giro sono in numero dispari', () {
+      // Ogni quarto di giro scambia due pezzi in modo dispari, i mezzi giri
+      // no: la parità dipende solo da quanti quarti di giro ci sono.
+      for (final (sequence, state, orientation) in cases) {
+        final planner = _planner(orientation);
+        final quarterTurns = sequence.where((m) => m.turn != Turn.half);
+        final odd = quarterTurns.length.isOdd;
+        expect(planner.needsParity(state), odd, reason: '$state');
+        expect(planner.edgeMemo(state).length.isOdd, odd, reason: '$state');
+        expect(planner.cornerMemo(state).length.isOdd, odd, reason: '$state');
       }
     });
   });
@@ -327,9 +463,153 @@ void main() {
     });
   });
 
+  group('SolutionPlanner.cornerMemo: casi semplici', () {
+    // Il buffer è E (lo sticker L di LBU). I valori attesi vengono da un
+    // modello fisico del cubo, dove ogni lettera è eseguita davvero con
+    // setup, Y-perm ridotta e annullamento.
+    test('il cubo risolto non ha lettere', () {
+      expect(_cornerMemo(CubeState.solved), '');
+    });
+
+    test('la T-perm scambia URF e UBR: tre lettere, B C B', () {
+      // Il buffer è a posto: si apre con la lettera più bassa tra gli sticker
+      // fuori posto (B, C, J, M, N, Q), cioè B, e si chiude ripetendola.
+      expect(_cornerMemo(_after(tPermNotation)), 'BCB');
+    });
+
+    test('la Y-perm ridotta scambia LBU e DFR: una lettera, V', () {
+      // Nel buffer c'è lo sticker D di DFR, che è la lettera V: il bersaglio
+      // della Y-perm ridotta.
+      expect(_cornerMemo(_after(_yPerm)), 'V');
+    });
+
+    test('un 3-ciclo che passa dal buffer vuole due lettere: I e M', () {
+      // In ULB sta il pezzo UFL, e nel posto E c'è il suo sticker F (lettera
+      // I). Poi arriva il pezzo URF, con il suo sticker R nel posto E
+      // (lettera M). In URF sta il pezzo ULB, che chiude il ciclo.
+      expect(
+        _cornerMemo(_cornersAt({_ulb: _ufl, _ufl: _urf, _urf: _ulb})),
+        'IM',
+      );
+    });
+
+    test('lo stesso 3-ciclo girato al contrario: M e I', () {
+      expect(
+        _cornerMemo(_cornersAt({_ulb: _urf, _urf: _ufl, _ufl: _ulb})),
+        'MI',
+      );
+    });
+
+    test('due angoli scambiati fuori dal buffer: tre lettere, B D B', () {
+      expect(_cornerMemo(_cornersAt({_ufl: _ubr, _ubr: _ufl})), 'BDB');
+    });
+
+    test('un 3-ciclo fuori dal buffer: quattro lettere, B V D B', () {
+      final state = _cornersAt({_ufl: _ubr, _ubr: _dfr, _dfr: _ufl});
+      expect(_cornerMemo(state), 'BVDB');
+    });
+
+    test('due angoli girati al loro posto: due lettere ciascuno', () {
+      // URF girato di un terzo e UFL di due terzi. Per ognuno servono due dei
+      // suoi tre sticker: C e J per URF, D e I per UFL.
+      final state = _cornersAt({}, twists: {_urf: 1, _ufl: 2});
+      expect(_cornerMemo(state), 'CJDI');
+    });
+
+    test('buffer e un altro angolo girati: bastano due lettere', () {
+      // Il buffer girato non ha lettere: C e M mettono a posto URF e, di
+      // passaggio, anche il buffer.
+      final state = _cornersAt({}, twists: {_ulb: 1, _urf: 2});
+      expect(_cornerMemo(state), 'CM');
+    });
+
+    test('un 3-ciclo del buffer con angoli girati: D M', () {
+      final state = _cornersAt(
+        {_ulb: _ufl, _ufl: _urf, _urf: _ulb},
+        twists: {_ulb: 1, _ufl: 2},
+      );
+      expect(_cornerMemo(state), 'DM');
+    });
+
+    test('un 3-ciclo fuori dal buffer con angoli girati: B P D B', () {
+      final state = _cornersAt(
+        {_ufl: _ubr, _ubr: _dfr, _dfr: _ufl},
+        twists: {_ubr: 1, _dfr: 2},
+      );
+      expect(_cornerMemo(state), 'BPDB');
+    });
+
+    test('tutti gli angoli girati: sette coppie di lettere', () {
+      // Una coppia per ogni angolo tranne il buffer (le rotazioni sono 1 e 2
+      // a turno, e la somma è 12, multiplo di tre).
+      final state = _cornersAt(
+        {},
+        twists: {for (var i = 0; i < 8; i++) i: i.isEven ? 1 : 2},
+      );
+      expect(_cornerMemo(state), 'BQCJDIGLHSKVOT');
+    });
+
+    test('un quarto di giro di R: cinque lettere', () {
+      expect(_cornerMemo(_after('R')), 'BJVTB');
+    });
+
+    test('uno scramble di 12 mosse', () {
+      expect(_cornerMemo(_after(scrambleNotation)), 'BFOHJLPN');
+    });
+  });
+
+  group("SolutionPlanner.cornerMemo: orientazione dell'utente", () {
+    // Come per gli spigoli, i valori attesi vengono dal modello fisico.
+    test('alto D e davanti F (z2): le lettere cambiano', () {
+      final z2 = _held(Face.down, Face.front);
+      expect(_cornerMemo(_after(tPermNotation), z2), 'GSG');
+      expect(_cornerMemo(_after(scrambleNotation), z2), 'NLJFHKOT');
+    });
+
+    test('alto U e davanti R (y): le lettere cambiano', () {
+      final y = _held(Face.up, Face.right);
+      expect(_cornerMemo(_after(tPermNotation), y), 'CDC');
+      expect(_cornerMemo(_after(scrambleNotation), y), 'VOISGMBQ');
+    });
+  });
+
+  group('SolutionPlanner.needsParity', () {
+    test('serve con un numero dispari di quarti di giro', () {
+      // La T-perm e la Y-perm scambiano due pezzi dello stesso tipo, un
+      // quarto di giro ne cicla quattro: tutti permutazioni dispari.
+      expect(_planner().needsParity(_after(tPermNotation)), isTrue);
+      expect(_planner().needsParity(_after(_yPerm)), isTrue);
+      expect(_planner().needsParity(_after('R')), isTrue);
+    });
+
+    test('non serve con un numero pari di quarti di giro', () {
+      expect(_planner().needsParity(CubeState.solved), isFalse);
+      expect(_planner().needsParity(_after('R2')), isFalse);
+      expect(_planner().needsParity(_after(sexyMoveNotation)), isFalse);
+      expect(_planner().needsParity(_after(scrambleNotation)), isFalse);
+    });
+
+    test('conta solo la permutazione degli spigoli', () {
+      // Due soli spigoli scambiati (uno stato che le mosse non danno): è
+      // dispari, e la parità lo dice senza guardare gli angoli.
+      expect(_planner().needsParity(_edgesAt({_uf: _ul, _ul: _uf})), isTrue);
+    });
+  });
+
   group('SolutionPlanner: il buffer', () {
     test('il buffer degli spigoli di Old Pochmann è B', () {
       expect(_planner().edgeBuffer, 'B');
+    });
+
+    test('il buffer degli angoli di Old Pochmann è E', () {
+      expect(_planner().cornerBuffer, 'E');
+    });
+
+    test('un buffer degli angoli che non è nello schema è rifiutato', () {
+      expect(
+            () => _planner(Orientation.standard, 'B', 'Y'),
+        throwsArgumentError,
+      );
     });
 
     test('con il buffer A (spigolo UB) la T-perm dà tre lettere: B D B', () {

@@ -7,28 +7,59 @@ import 'package:blindsolveit/entities/sticker_placement.dart';
 /// Il piano di una solve con il metodo Old Pochmann: dallo stato del cubo
 /// ricava le lettere da memorizzare.
 ///
-/// Per ora calcola la memo degli spigoli ([edgeMemo]). Angoli, parità e
-/// sequenze alternative arrivano con le card seguenti.
+/// Calcola la memo degli spigoli ([edgeMemo]) e quella degli angoli
+/// ([cornerMemo]) e dice se serve la parità ([needsParity]). Le sequenze
+/// alternative arrivano con le card seguenti.
 ///
 /// Le lettere sono quelle che vede l'utente, che tiene il cubo come dice
 /// [orientation]; lo stato invece è dato con i nomi delle facce del cubo.
+///
+/// Le regole fondamentali di Old Pochmann su cui si basa, verificate con un
+/// modello fisico del cubo:
+/// - ogni lettera degli spigoli è una T-perm completa
+///   (`R U R' U' R' F R2 U' R' U' R U R' F'`), preceduta da un setup e seguita
+///   dal suo annullamento. Scambia il buffer B (lo sticker U di UR) con il
+///   bersaglio D (lo sticker U di UL), dove il setup porta lo sticker della
+///   lettera;
+/// - ogni lettera degli angoli è una Y-perm senza la prima e l'ultima mossa
+///   (`R U' R' U' R U R' F' R U R' U' R' F R`), con setup e annullamento.
+///   Scambia il buffer E (lo sticker L di LBU) con il bersaglio V (lo sticker
+///   D di DFR);
+/// - la T-perm scambia anche, ogni volta e senza volerlo, gli angoli UBR e
+///   URF; la Y-perm ridotta scambia anche gli spigoli UB e UL;
+/// - con un numero dispari di lettere quelle coppie restano scambiate: si
+///   esegue allora la Ra-perm (`R U' R' U' R U R D R' U' R D' R' U2 R' U'`),
+///   che scambia proprio quelle due coppie e le rimette a posto;
+/// - le memo si fanno sempre prima di eseguire qualsiasi lettera, sullo stato
+///   di partenza e in un ordine qualsiasi. Poi si eseguono spigoli e angoli,
+///   in un ordine qualsiasi, con l'eventuale parità in mezzo.
 final class SolutionPlanner {
   /// Crea un pianificatore per l'[scheme] e l'[orientation] dati.
   ///
-  /// [edgeBuffer] è la lettera dello sticker del buffer degli spigoli: quello
-  /// che l'algoritmo scambia con il bersaglio. Nel metodo Old Pochmann è B,
-  /// lo sticker U dello spigolo UR, perché la T-perm scambia UR con UL. Lancia
-  /// [ArgumentError] se la lettera non è nello schema.
+  /// [edgeBuffer] e [cornerBuffer] sono le lettere dello sticker del buffer
+  /// degli spigoli e di quello degli angoli: quelli che l'algoritmo scambia
+  /// con il bersaglio. Nel metodo Old Pochmann sono B, lo sticker U dello
+  /// spigolo UR (la T-perm scambia UR con UL), ed E, lo sticker L dell'angolo
+  /// LBU (la Y-perm ridotta scambia LBU con DFR). Lancia [ArgumentError] se
+  /// una lettera non è nello schema.
   SolutionPlanner({
     required this.scheme,
     required this.orientation,
     this.edgeBuffer = 'B',
-  }) : _edgeBufferPlace = _number(
+    this.cornerBuffer = 'E',
+  }) : _edgeBufferPlace = _edgeNumber(
     scheme.edgeWithLetter(edgeBuffer, orientation),
   ),
         _edgePlacesByLetter = [
           for (final letter in scheme.letters)
-            _number(scheme.edgeWithLetter(letter, orientation)),
+            _edgeNumber(scheme.edgeWithLetter(letter, orientation)),
+        ],
+        _cornerBufferPlace = _cornerNumber(
+          scheme.cornerWithLetter(cornerBuffer, orientation),
+        ),
+        _cornerPlacesByLetter = [
+          for (final letter in scheme.letters)
+            _cornerNumber(scheme.cornerWithLetter(letter, orientation)),
         ];
 
   /// Lo schema delle lettere.
@@ -40,14 +71,28 @@ final class SolutionPlanner {
   /// La lettera dello sticker del buffer degli spigoli.
   final String edgeBuffer;
 
-  /// Il numero del posto del buffer (vedi [_number]).
+  /// La lettera dello sticker del buffer degli angoli.
+  final String cornerBuffer;
+
+  /// Il numero del posto del buffer degli spigoli (vedi [_edgeNumber]).
   final int _edgeBufferPlace;
 
   /// I numeri dei 24 posti di spigolo nell'ordine delle lettere dello schema.
   final List<int> _edgePlacesByLetter;
 
-  /// Gli sticker di spigolo, due per ognuno dei dodici spigoli.
-  static const _edgeStickerCount = 24;
+  /// Il numero del posto del buffer degli angoli (vedi [_cornerNumber]).
+  final int _cornerBufferPlace;
+
+  /// I numeri dei 24 posti di angolo nell'ordine delle lettere dello schema.
+  final List<int> _cornerPlacesByLetter;
+
+  /// Gli sticker di un pezzo: due per uno spigolo, tre per un angolo.
+  static const _stickersPerEdge = 2;
+  static const _stickersPerCorner = 3;
+
+  /// Gli sticker di spigolo (dodici spigoli per due) e di angolo (otto angoli
+  /// per tre): sono 24 in entrambi i casi.
+  static const _stickerCount = 24;
 
   /// Le lettere da memorizzare per gli spigoli di [state], nell'ordine in cui
   /// vanno eseguite.
@@ -93,34 +138,129 @@ final class SolutionPlanner {
   List<String> edgeMemo(CubeState state) {
     // Per ogni posto, il posto in cui lo sticker che ci si trova deve stare.
     final stickerAt = [
-      for (var place = 0; place < _edgeStickerCount; place++)
-        _number(state.edgeStickerAt(_place(place))),
+      for (var place = 0; place < _stickerCount; place++)
+        _edgeNumber(state.edgeStickerAt(_edgePlace(place))),
     ];
+    final targets = _trace(
+      stickerAt,
+      _edgeBufferPlace,
+      _edgePlacesByLetter,
+      _stickersPerEdge,
+    );
+    return [
+      for (final target in targets)
+        scheme.letterOfEdge(_edgePlace(target), orientation),
+    ];
+  }
+
+  /// Le lettere da memorizzare per gli angoli di [state], nell'ordine in cui
+  /// vanno eseguite.
+  ///
+  /// Funziona come [edgeMemo], con tre sticker per pezzo invece di due. Lo
+  /// scambio porta lo sticker del buffer nel posto della lettera e, in senso
+  /// orario, il secondo e il terzo sticker del buffer nel secondo e nel terzo
+  /// sticker del pezzo bersaglio (sempre in senso orario, a partire dal posto
+  /// della lettera). Così un angolo si rimette al suo posto girato nel modo
+  /// giusto.
+  ///
+  /// Un angolo girato al suo posto vuole due lettere, come uno spigolo
+  /// capovolto, e il buffer girato al suo posto non ha lettere: lo rimettono
+  /// a posto le lettere degli altri angoli girati, perché la somma delle
+  /// rotazioni di tutti gli angoli è sempre un multiplo di tre. Il numero di
+  /// lettere segue la stessa regola degli spigoli: ogni ciclo di pezzi fuori
+  /// dal buffer vuole una lettera in più dei suoi pezzi, il ciclo del buffer
+  /// una in meno.
+  List<String> cornerMemo(CubeState state) {
+    // Per ogni posto, il posto in cui lo sticker che ci si trova deve stare.
+    final stickerAt = [
+      for (var place = 0; place < _stickerCount; place++)
+        _cornerNumber(state.cornerStickerAt(_cornerPlace(place))),
+    ];
+    final targets = _trace(
+      stickerAt,
+      _cornerBufferPlace,
+      _cornerPlacesByLetter,
+      _stickersPerCorner,
+    );
+    return [
+      for (final target in targets)
+        scheme.letterOfCorner(_cornerPlace(target), orientation),
+    ];
+  }
+
+  /// Vero se il piano ha bisogno dell'algoritmo di parità, cioè se i pezzi
+  /// degli spigoli sono in una permutazione dispari.
+  ///
+  /// Quando è dispari, anche le lettere degli spigoli e quelle degli angoli
+  /// sono in numero dispari: le T-perm lasciano scambiati UBR e URF, le
+  /// Y-perm ridotte lasciano scambiati UB e UL, e la Ra-perm va eseguita tra
+  /// l'esecuzione degli spigoli e quella degli angoli. In uno stato
+  /// raggiungibile con le mosse gli angoli hanno la stessa parità degli
+  /// spigoli, quindi basta guardare i secondi.
+  bool needsParity(CubeState state) {
+    final permutation = state.edgePermutation;
+    final seen = <int>{};
+    var cycles = 0;
+    for (var start = 0; start < permutation.length; start++) {
+      if (seen.contains(start)) {
+        continue;
+      }
+      cycles++;
+      var position = start;
+      while (seen.add(position)) {
+        position = permutation[position];
+      }
+    }
+    return (permutation.length - cycles).isOdd;
+  }
+
+  /// I posti bersaglio delle lettere, nell'ordine in cui vanno eseguite.
+  ///
+  /// [stickerAt] dice, per ogni posto, il posto in cui deve stare lo sticker
+  /// che ci si trova; viene modificato man mano che le lettere si eseguono.
+  /// [buffer] è il posto del buffer, [placesByLetter] i posti nell'ordine
+  /// delle lettere e [perPiece] gli sticker di un pezzo (2 o 3).
+  static List<int> _trace(
+      List<int> stickerAt,
+      int buffer,
+      List<int> placesByLetter,
+      int perPiece,
+      ) {
     final targets = <int>[];
     while (true) {
-      var target = stickerAt[_edgeBufferPlace];
-      if (_sameEdge(target, _edgeBufferPlace)) {
-        final opening = _firstMisplaced(stickerAt);
+      var target = stickerAt[buffer];
+      if (_samePiece(target, buffer, perPiece)) {
+        final opening = _firstMisplaced(
+          stickerAt,
+          buffer,
+          placesByLetter,
+          perPiece,
+        );
         if (opening == null) {
           break;
         }
         target = opening;
       }
       targets.add(target);
-      _swap(stickerAt, _edgeBufferPlace, target);
-      _swap(stickerAt, _otherSticker(_edgeBufferPlace), _otherSticker(target));
+      for (var step = 0; step < perPiece; step++) {
+        final from = _shifted(buffer, step, perPiece);
+        final to = _shifted(target, step, perPiece);
+        _swap(stickerAt, from, to);
+      }
     }
-    return [
-      for (final target in targets)
-        scheme.letterOfEdge(_place(target), orientation),
-    ];
+    return targets;
   }
 
   /// Il primo posto, nell'ordine delle lettere, che ha uno sticker fuori
   /// posto e non è del pezzo del buffer. Null se non ce ne sono.
-  int? _firstMisplaced(List<int> stickerAt) {
-    for (final place in _edgePlacesByLetter) {
-      if (!_sameEdge(place, _edgeBufferPlace) && stickerAt[place] != place) {
+  static int? _firstMisplaced(
+      List<int> stickerAt,
+      int buffer,
+      List<int> placesByLetter,
+      int perPiece,
+      ) {
+    for (final place in placesByLetter) {
+      if (!_samePiece(place, buffer, perPiece) && stickerAt[place] != place) {
         return place;
       }
     }
@@ -129,18 +269,33 @@ final class SolutionPlanner {
 
   /// Il numero del posto di spigolo di [sticker], da 0 a 23: due per ogni
   /// spigolo, nell'ordine di Kociemba, prima lo sticker 0 e poi l'1.
-  static int _number(EdgeSticker sticker) =>
-      sticker.edgeIndex * 2 + sticker.slot;
+  static int _edgeNumber(EdgeSticker sticker) =>
+      sticker.edgeIndex * _stickersPerEdge + sticker.slot;
 
-  /// Il posto di spigolo con il numero dato (l'inverso di [_number]).
-  static EdgeSticker _place(int number) =>
-      EdgeSticker.at(number ~/ 2, number % 2);
+  /// Il posto di spigolo con il numero dato (l'inverso di [_edgeNumber]).
+  static EdgeSticker _edgePlace(int number) =>
+      EdgeSticker.at(number ~/ _stickersPerEdge, number % _stickersPerEdge);
 
-  /// Il numero dell'altro sticker dello stesso spigolo.
-  static int _otherSticker(int number) => number ^ 1;
+  /// Il numero del posto di angolo di [sticker], da 0 a 23: tre per ogni
+  /// angolo, nell'ordine di Kociemba, poi lo sticker 0, l'1 e il 2.
+  static int _cornerNumber(CornerSticker sticker) =>
+      sticker.cornerIndex * _stickersPerCorner + sticker.slot;
 
-  /// Vero se i due posti sono dello stesso spigolo.
-  static bool _sameEdge(int a, int b) => a ~/ 2 == b ~/ 2;
+  /// Il posto di angolo con il numero dato (l'inverso di [_cornerNumber]).
+  static CornerSticker _cornerPlace(int number) => CornerSticker.at(
+    number ~/ _stickersPerCorner,
+    number % _stickersPerCorner,
+  );
+
+  /// Vero se i due posti sono dello stesso pezzo.
+  static bool _samePiece(int a, int b, int perPiece) =>
+      a ~/ perPiece == b ~/ perPiece;
+
+  /// Il posto dello stesso pezzo che segue [place] di [step] sticker, in
+  /// senso orario per un angolo. Con [step] 0 è [place] stesso; per uno
+  /// spigolo, con [step] 1, è l'altro sticker.
+  static int _shifted(int place, int step, int perPiece) =>
+      place - place % perPiece + (place % perPiece + step) % perPiece;
 
   /// Scambia i due elementi della lista.
   static void _swap(List<int> list, int a, int b) {
