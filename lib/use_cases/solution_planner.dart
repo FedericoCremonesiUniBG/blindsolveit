@@ -1,11 +1,15 @@
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
+import 'package:blindsolveit/entities/method.dart';
+import 'package:blindsolveit/entities/move_sequence.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/setup_algorithm.dart';
 import 'package:blindsolveit/entities/sticker.dart';
 import 'package:blindsolveit/entities/sticker_placement.dart';
+import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 
 /// Il piano di una solve con il metodo Old Pochmann: dallo stato del cubo
-/// ricava le lettere da memorizzare.
+/// ricava le lettere da memorizzare e le mosse di ogni lettera.
 ///
 /// Calcola la memo degli spigoli ([edgeMemo]) e quella degli angoli
 /// ([cornerMemo]) e dice se serve la parità ([needsParity]). Dà anche tutte
@@ -14,6 +18,12 @@ import 'package:blindsolveit/entities/sticker_placement.dart';
 /// controlla se una memo è plausibile ([isPlausibleEdgeMemo] e
 /// [isPlausibleCornerMemo]): servono a SolveAnalyzer per non scambiare per un
 /// errore una memo corretta ma diversa da quella canonica.
+///
+/// Per ogni lettera dà poi le mosse da eseguire nella forma del cubo
+/// ([edgeSequence] e [cornerSequence], con [edgeShortcutSequences] per le
+/// scorciatoie e [paritySequences] per la parità): setup, algoritmo e
+/// annullamento del setup si convertono in una volta sola, a partire da
+/// [orientation].
 ///
 /// Le lettere sono quelle che vede l'utente, che tiene il cubo come dice
 /// [orientation]; lo stato invece è dato con i nomi delle facce del cubo.
@@ -46,12 +56,17 @@ final class SolutionPlanner {
   /// spigolo UR (la T-perm scambia UR con UL), ed E, lo sticker L dell'angolo
   /// LBU (la Y-perm ridotta scambia LBU con DFR). Lancia [ArgumentError] se
   /// una lettera non è nello schema.
+  ///
+  /// [setupMoves] dà setup moves e algoritmi per le sequenze delle lettere;
+  /// senza, si usano quelli di default per lo stesso [scheme].
   SolutionPlanner({
     required this.scheme,
     required this.orientation,
     this.edgeBuffer = 'B',
     this.cornerBuffer = 'E',
-  }) : _edgeBufferPlace = _edgeNumber(
+    SetupMovesManager? setupMoves,
+  }) : setupMoves = setupMoves ?? SetupMovesManager(scheme: scheme),
+       _edgeBufferPlace = _edgeNumber(
          scheme.edgeWithLetter(edgeBuffer, orientation),
        ),
        _edgePlacesByLetter = [
@@ -77,6 +92,9 @@ final class SolutionPlanner {
 
   /// La lettera dello sticker del buffer degli angoli.
   final String cornerBuffer;
+
+  /// Le setup moves e gli algoritmi da cui nascono le sequenze delle lettere.
+  final SetupMovesManager setupMoves;
 
   /// Il numero del posto del buffer degli spigoli (vedi [_edgeNumber]).
   final int _edgeBufferPlace;
@@ -281,6 +299,113 @@ final class SolutionPlanner {
       }
     }
     return (permutation.length - cycles).isOdd;
+  }
+
+  /// Le mosse della [letter] degli spigoli nella forma del cubo: il setup, la
+  /// T-perm e l'annullamento del setup, convertiti tutti insieme a partire da
+  /// [orientation].
+  ///
+  /// Si converte la sequenza intera e non un pezzo alla volta perché le wide e
+  /// le rotazioni del setup cambiano i nomi delle mosse che seguono: con il
+  /// setup `Lw2 D' L2` la T-perm arriva dal cubo con altre facce rispetto a
+  /// quelle scritte. Alla fine il cubo è tornato come all'inizio, perché
+  /// l'annullamento del setup rifà al contrario anche le sue rotazioni:
+  /// [MoveSequence.end] è [orientation].
+  ///
+  /// La sequenza è letterale, senza semplificazioni: `F R'` seguita da
+  /// `R U' ...` dà `R'` e `R` uno dopo l'altro, come li comunica il cubo.
+  ///
+  /// Lancia [ArgumentError] se la lettera non è nello schema o se è uno
+  /// sticker del buffer, che non si scambia con se stesso. Lancia
+  /// [StateError] se il buffer degli spigoli non è quello di Old Pochmann: i
+  /// setup e gli algoritmi di [setupMoves] sono scritti per quello.
+  MoveSequence edgeSequence(String letter) {
+    _checkEdgeBuffer();
+    final setup = setupMoves.edgeSetup(letter);
+    if (setup == null) {
+      throw ArgumentError('La lettera $letter è uno sticker del buffer');
+    }
+    return _sequence(setup, setupMoves.edgeAlgorithm);
+  }
+
+  /// Le mosse della [letter] degli angoli nella forma del cubo: il setup, la
+  /// Y-perm senza la prima e l'ultima mossa e l'annullamento del setup,
+  /// convertiti tutti insieme (vedi [edgeSequence]).
+  ///
+  /// Lancia [ArgumentError] se la lettera non è nello schema o se è uno
+  /// sticker del buffer. Lancia [StateError] se il buffer degli angoli non è
+  /// quello di Old Pochmann.
+  MoveSequence cornerSequence(String letter) {
+    _checkCornerBuffer();
+    final setup = setupMoves.cornerSetup(letter);
+    if (setup == null) {
+      throw ArgumentError('La lettera $letter è uno sticker del buffer');
+    }
+    return _sequence(setup, setupMoves.cornerAlgorithm);
+  }
+
+  /// Le mosse delle scorciatoie della [letter] degli spigoli nella forma del
+  /// cubo: gli algoritmi che scambiano il buffer direttamente con la lettera,
+  /// senza setup (in Speffz le J-perm per A e per C). La prima è quella
+  /// predefinita. La lista è vuota se per la lettera non ce ne sono.
+  ///
+  /// Lancia [ArgumentError] se la lettera non è nello schema. Lancia
+  /// [StateError] se il buffer degli spigoli non è quello di Old Pochmann.
+  List<MoveSequence> edgeShortcutSequences(String letter) {
+    _checkEdgeBuffer();
+    return List<MoveSequence>.unmodifiable([
+      for (final shortcut in setupMoves.edgeShortcuts(letter))
+        shortcut.toMoveSequence(start: orientation),
+    ]);
+  }
+
+  /// Le mosse degli algoritmi di parità nella forma del cubo, il primo è
+  /// quello predefinito. Si eseguono quando le lettere sono in numero
+  /// dispari ([needsParity]).
+  ///
+  /// Lancia [StateError] se i buffer non sono quelli di Old Pochmann.
+  List<MoveSequence> paritySequences() {
+    _checkEdgeBuffer();
+    _checkCornerBuffer();
+    return List<MoveSequence>.unmodifiable([
+      for (final algorithm in setupMoves.parityAlgorithms)
+        algorithm.toMoveSequence(start: orientation),
+    ]);
+  }
+
+  /// Setup, [algorithm] e annullamento del setup, convertiti in una volta.
+  MoveSequence _sequence(SetupAlgorithm setup, SetupAlgorithm algorithm) {
+    return SetupAlgorithm([
+      ...setup.moves,
+      ...algorithm.moves,
+      ...setup.inverse.moves,
+    ]).toMoveSequence(start: orientation);
+  }
+
+  /// Lancia [StateError] se [edgeBuffer] non è lo sticker del buffer degli
+  /// spigoli di Old Pochmann, per cui sono scritti setup e algoritmi.
+  void _checkEdgeBuffer() {
+    final buffer = scheme.edgeWithLetter(edgeBuffer, Orientation.standard);
+    if (buffer != Method.oldPochmann.edgeBuffer) {
+      throw StateError(
+        'Il buffer degli spigoli è $edgeBuffer ($buffer), ma setup e '
+        'algoritmi sono scritti per quello di Old Pochmann '
+        '(${Method.oldPochmann.edgeBuffer})',
+      );
+    }
+  }
+
+  /// Lancia [StateError] se [cornerBuffer] non è lo sticker del buffer degli
+  /// angoli di Old Pochmann, per cui sono scritti setup e algoritmi.
+  void _checkCornerBuffer() {
+    final buffer = scheme.cornerWithLetter(cornerBuffer, Orientation.standard);
+    if (buffer != Method.oldPochmann.cornerBuffer) {
+      throw StateError(
+        'Il buffer degli angoli è $cornerBuffer ($buffer), ma setup e '
+        'algoritmi sono scritti per quello di Old Pochmann '
+        '(${Method.oldPochmann.cornerBuffer})',
+      );
+    }
   }
 
   /// Per ogni posto di spigolo, il posto in cui deve stare lo sticker che ci
