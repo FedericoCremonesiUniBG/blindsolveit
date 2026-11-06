@@ -21,11 +21,11 @@ import '../fixtures/move_text.dart';
 
 /// Uno stato scelto dal test, con quello che ci si aspetta da lui.
 typedef _Case = ({
-String name,
-CubeState state,
-String facelets,
-String solution,
-String scramble,
+  String name,
+  CubeState state,
+  String facelets,
+  String solution,
+  String scramble,
 });
 
 /// Il tempo massimo di un test con cuber: in `flutter test` cuber può essere
@@ -44,18 +44,18 @@ const _solvedFacelets =
 /// mosse, la prima è di 20 e ha tutti e tre i tipi di giro.
 final _cases = <_Case>[
   (
-  name: 'soluzione di 20 mosse',
-  state: CubeState.solved.applyAll(readMoves(scrambleNotation)),
-  facelets: 'LDLUULBRDLFFBRLRRLDFFDFLRFBDUURDUURBBBRULBFDFUFUDBLDBR',
-  solution: "B' L' F D' L2 U' D B' U L U' R2 U' B2 R2 B2 L2 D2 R2 U",
-  scramble: "U' R2 D2 L2 B2 R2 B2 U R2 U L' U' B D' U L2 D F' L B",
+    name: 'soluzione di 20 mosse',
+    state: CubeState.solved.applyAll(readMoves(scrambleNotation)),
+    facelets: 'LDLUULBRDLFFBRLRRLDFFDFLRFBDUURDUURBBBRULBFDFUFUDBLDBR',
+    solution: "B' L' F D' L2 U' D B' U L U' R2 U' B2 R2 B2 L2 D2 R2 U",
+    scramble: "U' R2 D2 L2 B2 R2 B2 U R2 U L' U' B D' U L2 D F' L B",
   ),
   (
-  name: 'soluzione di 11 mosse',
-  state: CubeState.solved.applyAll(readMoves(_secondScramble)),
-  facelets: 'FLFBUUUURULDLRBURRFFBDFDDFBLLLFDDLBDUULULFBRFRBRRBRBDD',
-  solution: "R2 B L' U D2 R F2 U' B' L2 D",
-  scramble: _secondScramble,
+    name: 'soluzione di 11 mosse',
+    state: CubeState.solved.applyAll(readMoves(_secondScramble)),
+    facelets: 'FLFBUUUURULDLRBURRFFBDFDDFBLLLFDDLBDUULULFBRFRBRRBRBDD',
+    solution: "R2 B L' U D2 R F2 U' B' L2 D",
+    scramble: _secondScramble,
   ),
 ];
 
