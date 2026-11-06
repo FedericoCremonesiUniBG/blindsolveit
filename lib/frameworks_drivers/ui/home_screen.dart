@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/connection_screen.dart';
-import 'package:blindsolveit/frameworks_drivers/ui/cuber_test_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -23,14 +22,6 @@ class HomeScreen extends StatelessWidget {
                 MaterialPageRoute(builder: (_) => const ConnectionScreen()),
               ),
               child: const Text(AppStrings.connectionOpen),
-            ),
-            const SizedBox(height: 8),
-            // Provvisorio (card #16): accesso alla schermata di prova di cuber
-            FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const CuberTestScreen()),
-              ),
-              child: const Text(AppStrings.cuberTestTitle),
             ),
           ],
         ),

@@ -41,16 +41,4 @@ abstract final class AppStrings {
   static const connectionKnownState = 'Stato del cubo';
   static const connectionUnknownState = 'Stato del cubo sconosciuto';
   static const connectionSolved = 'Cubo risolto';
-
-  // Schermata di prova di cuber (provvisoria, card #16)
-  static const cuberTestTitle = 'Prova cuber';
-  static const cuberTestStart = 'Risolvere cubi mescolati';
-  static String cuberTestMode(String mode) => 'Modo: $mode';
-  static String cuberTestRow({
-    required int index,
-    required int? moves,
-    required int milliseconds,
-  }) => '$index: ${moves ?? '-'} mosse, $milliseconds ms';
-  static String cuberTestTotal(int milliseconds) => 'Totale: $milliseconds ms';
-  static String cuberTestError(String error) => 'Errore: $error';
 }
