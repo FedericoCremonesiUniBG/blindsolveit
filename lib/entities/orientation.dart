@@ -1,4 +1,7 @@
+import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/sticker.dart';
+import 'package:blindsolveit/entities/sticker_placement.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
 /// Come l'utente tiene il cubo in mano, rispetto al riferimento del cubo.
@@ -128,6 +131,57 @@ final class Orientation {
   /// di faccia [written], con il cubo tenuto in questa orientazione.
   Move cubeMoveFor(FaceMove written) =>
       Move(cubeFaceAt(written.face), written.turn);
+
+  /// Lo stato del cubo nel riferimento dell'utente: lo stesso cubo, descritto
+  /// con i nomi di chi lo tiene in questa orientazione.
+  ///
+  /// [cubeState] ha posizioni e pezzi nominati dai centri del cubo. Nel
+  /// risultato U è la faccia in alto, R quella a destra, F quella davanti, e
+  /// ogni pezzo ha il numero che avrebbe nel cubo risolto tenuto così: ogni
+  /// colore si chiama come la posizione in cui sta il suo centro. Il cubo
+  /// risolto resta quindi lo stato risolto in tutte le 24 orientazioni, e
+  /// [CubeState.isSolved] non cambia.
+  ///
+  /// Sono i nomi della forma scritta, perciò le mosse scritte si applicano
+  /// senza tradurle: per ogni [FaceMove] `written`,
+  /// `userStateFor(state.apply(cubeMoveFor(written)))` è uguale a
+  /// `userStateFor(state).apply(Move(written.face, written.turn))`.
+  ///
+  /// Per disegnare il cubo come lo vede l'utente, ciò che nel risultato si
+  /// chiama `p` va dipinto con il colore del centro [cubeFaceAt] di `p`: con
+  /// `z2` la faccia in alto si chiama U ma ha il centro giallo. Dopo una
+  /// rotazione del cubo intero basta usare l'orientazione data da [rotated].
+  CubeState userStateFor(CubeState cubeState) {
+    final cornerPermutation = <int>[];
+    final cornerOrientation = <int>[];
+    for (var position = 0; position < 8; position++) {
+      // Il posto 0 dell'angolo (lo sticker su U o D) nel riferimento
+      // dell'utente corrisponde, nel cubo, al posto con le facce date da
+      // [cubeFaceAt]. Lo sticker che ci si trova, con i nomi dell'utente, dà
+      // il pezzo e la rotazione: se è lo sticker `s` del pezzo, il pezzo è
+      // girato di `-s` modulo 3.
+      final place = CornerSticker.at(position, 0).mapFaces(cubeFaceAt);
+      final sticker = cubeState.cornerStickerAt(place).mapFaces(positionOf);
+      cornerPermutation.add(sticker.cornerIndex);
+      cornerOrientation.add((3 - sticker.slot) % 3);
+    }
+    final edgePermutation = <int>[];
+    final edgeOrientation = <int>[];
+    for (var position = 0; position < 12; position++) {
+      // Come per gli angoli. Con due soli sticker per pezzo, `-s` e `s`
+      // coincidono modulo 2: la rotazione è il posto dello sticker.
+      final place = EdgeSticker.at(position, 0).mapFaces(cubeFaceAt);
+      final sticker = cubeState.edgeStickerAt(place).mapFaces(positionOf);
+      edgePermutation.add(sticker.edgeIndex);
+      edgeOrientation.add(sticker.slot);
+    }
+    return CubeState(
+      cornerPermutation: cornerPermutation,
+      cornerOrientation: cornerOrientation,
+      edgePermutation: edgePermutation,
+      edgeOrientation: edgeOrientation,
+    );
+  }
 
   /// L'orientazione dopo che l'utente gira il cubo intero attorno a [axis] di
   /// [turn]: per una `y` si scrive `rotated(RotationAxis.y, Turn.clockwise)`.
