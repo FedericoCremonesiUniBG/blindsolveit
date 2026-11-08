@@ -31,6 +31,17 @@ import 'package:blindsolveit/interface_adapters/interfaces/i_scene_3d.dart';
 /// il presenter non ha un orologio, e chi mostra le mosse una dopo l'altra
 /// (la riproduzione, il tutorial) chiama [realign] a movimento finito.
 ///
+/// **Rotazione della vista.** L'utente può girare la sola vista con
+/// [rotateView] (x, y, z e le loro inverse, come le rotazioni del cubo intero)
+/// e riportarla com'era con [resetView]. È come girare il cubo intero davanti
+/// a una telecamera ferma: non cambia lo stato del cubo, non cambia come
+/// l'utente lo tiene in mano e non tocca il cubo vero. Dopo una rotazione
+/// della vista le mosse arrivano alla scena sulla faccia dove la vista mostra
+/// quella faccia, in tutte e due le forme, e la rotazione resta per le mosse e
+/// gli stati seguenti, finché non si chiama [resetView]. Il risultato è quello
+/// di una rotazione del cubo intero dopo le mosse fatte: girare la vista prima
+/// o dopo le mosse dà la stessa vista.
+///
 /// È Dart puro, senza flussi: ogni chiamata arriva alla scena subito.
 final class Cube3DPresenter {
   /// Crea il presenter sopra [_scene]. Parte come la scena: cubo risolto,
@@ -50,6 +61,11 @@ final class Cube3DPresenter {
   /// [IScene3D.showState].
   Orientation _view = Orientation.standard;
 
+  /// La rotazione della sola vista, partendo dallo standard: le rotazioni
+  /// ricevute da [rotateView], una dopo l'altra. Lo standard se la vista non è
+  /// girata.
+  Orientation _viewTurn = Orientation.standard;
+
   /// Lo stato del cubo nella forma del cubo: dopo ogni mossa mostrata, in
   /// qualunque forma, ha la mossa applicata.
   CubeState get cubeState => _cubeState;
@@ -59,13 +75,22 @@ final class Cube3DPresenter {
   /// [showState]; le mosse del cubo non lo cambiano.
   Orientation get hand => _hand;
 
-  /// L'orientazione con cui la scena mostra il cubo. Coincide con [hand] dopo
-  /// [showState], dopo [realign] e all'inizio di ogni mossa scritta; si
-  /// allontana quando una mossa scritta gira il cubo intero.
+  /// L'orientazione con cui la scena mostra il cubo. Dopo [showState], dopo
+  /// [realign] e all'inizio di ogni mossa scritta è [hand] girata della
+  /// rotazione della vista ([viewTurn]); si allontana quando una mossa scritta
+  /// gira il cubo intero.
   Orientation get view => _view;
 
-  /// Vero se la scena mostra il cubo come l'utente lo tiene in mano.
-  bool get isAligned => _view == _hand;
+  /// La rotazione della sola vista, partendo dallo standard: lo standard se
+  /// la vista non è girata.
+  Orientation get viewTurn => _viewTurn;
+
+  /// Vero se la vista è girata rispetto a come l'utente tiene il cubo.
+  bool get isViewTurned => _viewTurn != Orientation.standard;
+
+  /// Vero se la scena mostra il cubo come l'utente lo tiene in mano, con la
+  /// rotazione della vista.
+  bool get isAligned => _view == _viewOf(_hand);
 
   /// Mostra il cubo nello stato [cubeState] (forma del cubo), tenuto in
   /// [orientation], senza animazione: la scena riceve lo stato già tradotto
@@ -109,8 +134,42 @@ final class Cube3DPresenter {
     }
   }
 
+  /// Gira la sola vista di [turn] attorno all'asse [axis], come farebbe
+  /// l'utente girando il cubo intero in mano (`x` gira come R, `y` come U, `z`
+  /// come F): la scena mostra subito il cubo girato, senza animazione. Porta
+  /// anche la vista a come l'utente tiene il cubo, come [realign], e annulla la
+  /// mossa in corso.
+  ///
+  /// Gli assi sono quelli dell'utente (x verso destra, y verso l'alto, z verso
+  /// di lui), quindi l'ordine conta: `x` seguita da `y` dà una vista diversa da
+  /// `y` seguita da `x`. Non cambia lo stato del cubo né [hand].
+  void rotateView(RotationAxis axis, Turn turn) {
+    _viewTurn = _viewTurn.rotated(axis, turn);
+    _show();
+  }
+
+  /// Riporta la vista com'era prima di ogni [rotateView]. Non fa nulla se la
+  /// vista non è girata.
+  void resetView() {
+    if (!isViewTurned) {
+      return;
+    }
+    _viewTurn = Orientation.standard;
+    _show();
+  }
+
+  /// L'orientazione con cui la scena mostra il cubo tenuto in [hand]: la mano
+  /// seguita dalle rotazioni della vista.
+  Orientation _viewOf(Orientation hand) {
+    var view = hand;
+    for (final rotation in _viewTurn.startRotations) {
+      view = view.rotated(rotation.axis, rotation.turn);
+    }
+    return view;
+  }
+
   void _show() {
-    _view = _hand;
+    _view = _viewOf(_hand);
     _scene.showState(_view.userStateFor(_cubeState), _view);
   }
 }

@@ -15,6 +15,32 @@ import '../../fixtures/fake_cube_connection.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
+// I colori attesi per la rotazione della vista vengono dal modello in Python
+// della card #57: un cubo fisico con gli sticker nello spazio, visto da chi lo
+// tiene con il bianco in alto e il verde davanti, che poi ruota tutto il cubo
+// attorno agli assi fissi dell'utente. Sono i 54 colori nell'ordine di
+// Kociemba (facce U, R, F, D, L, B dell'utente, nove caselle ciascuna), ognuno
+// scritto con la lettera della faccia del cubo a cui appartiene il centro.
+
+/// Il cubo risolto, con la vista non girata e dopo una rotazione `x`.
+const _solvedScreen = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
+const _solvedAfterX = 'FFFFFFFFFRRRRRRRRRDDDDDDDDDBBBBBBBBBLLLLLLLLLUUUUUUUUU';
+
+/// Il cubo risolto dopo una mossa `R` del cubo, con la vista girata da una `y`.
+const _rightAfterY = 'UUUUUUFFFUBBUBBUBBRRRRRRRRRBBBDDDDDDFFDFFDFFDLLLLLLLLL';
+
+/// I 54 colori che [renderer] mostra, come lettere delle facce del cubo.
+String _screenOf(Cube3DRenderer renderer) {
+  final letters = {
+    for (final face in Face.values) cubeFaceColors[face]!: face.letter,
+  };
+  return [
+    for (final position in Face.values)
+      for (var index = 0; index < 9; index++)
+        letters[renderer.stickerColor(position, index)]!,
+  ].join();
+}
+
 void main() {
   late FakeCubeConnection connection;
 
@@ -63,11 +89,27 @@ void main() {
 
   /// Quanto è visibile il cubo: 1 in piena luce, meno se non è il cubo reale.
   double cubeOpacity(WidgetTester tester) {
-    final opacity = find.descendant(
-      of: find.byType(LiveCubeView),
+    final opacity = find.ancestor(
+      of: find.byType(Cube3DRendererView),
       matching: find.byType(Opacity),
     );
     return tester.widget<Opacity>(opacity).opacity;
+  }
+
+  /// Porta in vista [button], che sta sotto il cubo, lo preme e ridisegna.
+  Future<void> press(WidgetTester tester, Finder button) async {
+    await tester.ensureVisible(button);
+    await tester.pump();
+    await tester.tap(button);
+    await tester.pump();
+  }
+
+  /// Il pulsante di ripristino della vista.
+  Finder resetButton() => find.widgetWithText(TextButton, AppStrings.viewReset);
+
+  /// Se il ripristino della vista si può premere.
+  bool canReset(WidgetTester tester) {
+    return tester.widget<TextButton>(resetButton()).onPressed != null;
   }
 
   group('che cosa dice la vista', () {
@@ -160,6 +202,54 @@ void main() {
       // R porta la colonna destra della faccia davanti in alto.
       expect(renderer.stickerColor(Face.up, 2), cubeFaceColors[Face.front]);
       expect(renderer.stickerColor(Face.up, 0), cubeFaceColors[Face.up]);
+    });
+  });
+
+  group('la rotazione della vista', () {
+    testWidgets('sotto il cubo ci sono i comandi, con il ripristino spento', (
+      tester,
+    ) async {
+      await showView(tester);
+
+      expect(find.text(AppStrings.viewRotationTitle), findsOneWidget);
+      expect(find.byType(OutlinedButton), findsNWidgets(6));
+      expect(canReset(tester), isFalse);
+    });
+
+    testWidgets('una rotazione gira il cubo e il ripristino la annulla', (
+      tester,
+    ) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      expect(_screenOf(renderer), _solvedScreen);
+
+      await press(tester, find.widgetWithText(OutlinedButton, 'x'));
+
+      expect(_screenOf(renderer), _solvedAfterX);
+      expect(canReset(tester), isTrue);
+
+      await press(tester, resetButton());
+
+      expect(_screenOf(renderer), _solvedScreen);
+      expect(canReset(tester), isFalse);
+    });
+
+    testWidgets('una mossa del cubo gira dove la vista mostra la faccia', (
+      tester,
+    ) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      await connectAndKnow(tester, CubeState.solved);
+      await press(tester, find.widgetWithText(OutlinedButton, 'y'));
+
+      connection.setKnownState(
+        CubeState.solved.apply(const Move(Face.right, Turn.clockwise)),
+      );
+      await refresh(tester);
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(renderer.isAnimating, isFalse);
+      expect(_screenOf(renderer), _rightAfterY);
     });
   });
 }

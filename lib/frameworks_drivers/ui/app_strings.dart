@@ -27,6 +27,11 @@ abstract final class AppStrings {
       'Stato del cubo sconosciuto: la vista non mostra il cubo reale. '
       'Confermare lo stato nella schermata di connessione.';
 
+  // Rotazione della vista (card #57)
+  static const viewRotationTitle = 'Rotazione della vista';
+  static String viewRotate(String move) => 'Ruotare la vista con $move';
+  static const viewReset = 'Ripristinare la vista';
+
   // Schermata di connessione (card #33)
   static const connectionOpen = 'Connettere il cubo';
   static const connectionTitle = 'Connessione al cubo';

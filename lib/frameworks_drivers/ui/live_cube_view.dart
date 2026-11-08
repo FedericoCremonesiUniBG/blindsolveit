@@ -5,6 +5,7 @@ import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
 
 /// Il cubo connesso in 3D, che segue il cubo vero mossa per mossa.
@@ -14,6 +15,11 @@ import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.d
 /// è il cubo reale: con il cubo non connesso, oppure connesso ma di stato
 /// sconosciuto. Il messaggio lo sceglie [LiveCubeStatus], che il
 /// [LiveCubePresenter] aggiorna da solo.
+///
+/// Sotto il cubo ci sono i comandi per girare la sola vista con x, y, z e le
+/// loro inverse e per ripristinarla ([ViewRotationControls]). Valgono sempre,
+/// anche a cubo non connesso: girare la vista non tocca né lo stato né il cubo
+/// vero, e la rotazione resta quando il cubo si muove.
 ///
 /// Non porta da nessuna parte. Il pulsante per connettere il cubo lo offre la
 /// schermata che contiene la vista (la schermata del cubo lo mette nella barra
@@ -55,6 +61,20 @@ class LiveCubeView extends ConsumerWidget {
               const SizedBox(height: AppSpacing.medium),
               Text(message, textAlign: TextAlign.center),
             ],
+            const SizedBox(height: AppSpacing.medium),
+            // Il presenter non ha un flusso per la rotazione della vista, ma
+            // a ogni rotazione la scena cambia e avvisa: basta ascoltarla per
+            // sapere se il ripristino serve.
+            ListenableBuilder(
+              listenable: renderer,
+              builder: (context, child) {
+                return ViewRotationControls(
+                  isTurned: presenter.isViewTurned,
+                  onRotate: presenter.rotateView,
+                  onReset: presenter.resetView,
+                );
+              },
+            ),
           ],
         );
       },

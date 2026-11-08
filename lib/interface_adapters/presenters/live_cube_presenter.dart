@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
+import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/interface_adapters/presenters/cube_3d_presenter.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
@@ -60,6 +61,13 @@ enum LiveCubeStatus {
 /// dopo una wide o una rotazione del cubo in mano la vista può risultare
 /// girata rispetto a quello che l'utente tiene in mano: i pezzi restano nella
 /// posizione giusta.
+///
+/// **Rotazione della vista.** [rotateView] e [resetView] girano la sola vista
+/// (come le rotazioni x, y, z del cubo intero) e la riportano com'era: non
+/// cambiano lo stato noto né il cubo vero, e la rotazione resta mentre il cubo
+/// si muove, cambia stato, si connette o si disconnette. Le mosse del cubo si
+/// vedono girare sulla faccia dove la vista mostra quella faccia. Il lavoro è
+/// del [Cube3DPresenter], che il presenter comanda.
 class LiveCubePresenter {
   /// Crea il presenter, si mette in ascolto di [_manager] e mostra subito lo
   /// stato del cubo, se è noto.
@@ -89,6 +97,22 @@ class LiveCubePresenter {
 
   /// Ogni nuovo [status], solo quando cambia. Flusso broadcast.
   Stream<LiveCubeStatus> get changes => _changes.stream;
+
+  /// Vero se la vista 3D è girata rispetto a come l'utente tiene il cubo.
+  bool get isViewTurned => _cube3D.isViewTurned;
+
+  /// Gira la sola vista 3D di [turn] attorno all'asse [axis], come una
+  /// rotazione del cubo intero (`x` gira come R, `y` come U, `z` come F). Vale
+  /// anche a cubo non connesso o di stato sconosciuto.
+  void rotateView(RotationAxis axis, Turn turn) {
+    _cube3D.rotateView(axis, turn);
+  }
+
+  /// Riporta la vista 3D com'era prima di ogni [rotateView]. Non fa nulla se
+  /// la vista non è girata.
+  void resetView() {
+    _cube3D.resetView();
+  }
 
   /// Smette di ascoltare il [ConnectionManager] e chiude il flusso di
   /// [changes]. Non chiude la connessione con il cubo e non cambia la scena.
