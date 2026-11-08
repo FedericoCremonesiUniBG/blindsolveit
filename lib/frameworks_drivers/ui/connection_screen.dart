@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/flat_net_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/interface_adapters/presenters/connection_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/connection_view_state.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
@@ -19,6 +21,15 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 /// connessione resta, perché serve al resto dell'app.
 class ConnectionScreen extends ConsumerStatefulWidget {
   const ConnectionScreen({super.key});
+
+  /// Apre la schermata di connessione sopra quella corrente. Torna quando
+  /// l'utente la chiude.
+  static Future<void> open(BuildContext context) {
+    final route = MaterialPageRoute<void>(
+      builder: (_) => const ConnectionScreen(),
+    );
+    return Navigator.of(context).push(route);
+  }
 
   @override
   ConsumerState<ConnectionScreen> createState() => _ConnectionScreenState();
@@ -43,15 +54,17 @@ class _ConnectionScreenState extends ConsumerState<ConnectionScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.connectionTitle)),
-      body: StreamBuilder<ConnectionViewState>(
-        stream: _presenter.changes,
-        initialData: _presenter.state,
-        builder: (context, snapshot) {
-          return _ConnectionBody(
-            presenter: _presenter,
-            state: snapshot.requireData,
-          );
-        },
+      body: ScreenBody(
+        child: StreamBuilder<ConnectionViewState>(
+          stream: _presenter.changes,
+          initialData: _presenter.state,
+          builder: (context, snapshot) {
+            return _ConnectionBody(
+              presenter: _presenter,
+              state: snapshot.requireData,
+            );
+          },
+        ),
       ),
     );
   }
@@ -66,26 +79,26 @@ class _ConnectionBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.medium),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: switch (state.status) {
           Disconnected() => [
             const Text(AppStrings.connectionDisconnected),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.medium),
             ..._searchSection(AppStrings.connectionStart),
           ],
           Connecting(:final cube) => [
             Text(AppStrings.connectionConnecting(cube.name)),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.medium),
             const Center(child: CircularProgressIndicator()),
           ],
           Connected(:final cube) => _connected(cube),
           ConnectionFailed(:final cube) => [
             Text(AppStrings.connectionFailed(cube.name)),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.small),
             const Text(AppStrings.connectionFailedAdvice),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.medium),
             ..._searchSection(AppStrings.connectionSearchAgain),
           ],
         },
@@ -99,13 +112,13 @@ class _ConnectionBody extends StatelessWidget {
     return [
       if (state.searchFailed) ...[
         const Text(AppStrings.connectionSearchFailed),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
       ],
       if (!state.isSearching)
         FilledButton(onPressed: presenter.startSearch, child: Text(startLabel))
       else ...[
         const Text(AppStrings.connectionInstructions),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         const Row(
           children: [
             SizedBox(
@@ -119,7 +132,7 @@ class _ConnectionBody extends StatelessWidget {
         ),
         if (state.foundCubes.isEmpty)
           const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.small),
             child: Text(AppStrings.connectionNoCubes),
           ),
         for (final cube in state.foundCubes)
@@ -127,7 +140,7 @@ class _ConnectionBody extends StatelessWidget {
             title: Text(cube.name),
             onTap: () => unawaited(presenter.connect(cube)),
           ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.small),
         OutlinedButton(
           onPressed: () => unawaited(presenter.stopSearch()),
           child: const Text(AppStrings.connectionStopSearch),
@@ -141,9 +154,9 @@ class _ConnectionBody extends StatelessWidget {
     return [
       Text(AppStrings.connectionConnected(cube.name)),
       if (battery != null) Text(AppStrings.connectionBattery(battery)),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.medium),
       ..._stateCheck(),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppSpacing.medium),
       OutlinedButton(
         onPressed: () => unawaited(presenter.disconnect()),
         child: const Text(AppStrings.connectionDisconnect),
@@ -159,14 +172,14 @@ class _ConnectionBody extends StatelessWidget {
     return switch (state.step) {
       StateCheckStep.requesting => [
         const Text(AppStrings.connectionRequestingState),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         const Center(child: CircularProgressIndicator()),
       ],
       StateCheckStep.askingMatch => [
         const Text(AppStrings.connectionAskMatch),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpacing.small),
         if (proposed != null) Center(child: FlatNetView(net: proposed)),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         _Answers(
           yesLabel: AppStrings.connectionMatchYes,
           onYes: () => presenter.answerStateMatches(matches: true),
@@ -176,7 +189,7 @@ class _ConnectionBody extends StatelessWidget {
       ],
       StateCheckStep.askingSolved => [
         const Text(AppStrings.connectionAskSolved),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         _Answers(
           yesLabel: AppStrings.connectionSolvedYes,
           onYes: () => presenter.answerCubeSolved(solved: true),
@@ -186,7 +199,7 @@ class _ConnectionBody extends StatelessWidget {
       ],
       StateCheckStep.failed => [
         const Text(AppStrings.connectionStateFailed),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         FilledButton(
           onPressed: presenter.retryStateRequest,
           child: const Text(AppStrings.connectionRetry),
@@ -199,10 +212,10 @@ class _ConnectionBody extends StatelessWidget {
               : AppStrings.connectionKnownState,
         ),
         if (known != null) ...[
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.small),
           Center(child: FlatNetView(net: known)),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.medium),
         FilledButton(
           onPressed: presenter.confirmSolved,
           child: const Text(AppStrings.connectionSolved),
@@ -233,7 +246,7 @@ class _Answers extends StatelessWidget {
         Expanded(
           child: FilledButton(onPressed: onYes, child: Text(yesLabel)),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.small),
         Expanded(
           child: OutlinedButton(onPressed: onNo, child: Text(noLabel)),
         ),

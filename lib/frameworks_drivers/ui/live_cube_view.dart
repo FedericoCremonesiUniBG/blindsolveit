@@ -1,0 +1,63 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
+
+/// Il cubo connesso in 3D, che segue il cubo vero mossa per mossa.
+///
+/// Non decide niente: mostra la scena condivisa dell'app
+/// ([liveCubeRendererProvider]) e, sotto, un messaggio quando quella scena non
+/// è il cubo reale: con il cubo non connesso, oppure connesso ma di stato
+/// sconosciuto. Il messaggio lo sceglie [LiveCubeStatus], che il
+/// [LiveCubePresenter] aggiorna da solo.
+///
+/// Non porta da nessuna parte. Il pulsante per connettere il cubo lo offre la
+/// schermata che contiene la vista (la schermata del cubo lo mette nella barra
+/// del titolo), perché in un tentativo uscire dalla schermata lo interrompe.
+/// Così ogni schermata che mostra il cubo vero in 3D usa la vista com'è.
+///
+/// Senza lo stato noto il cubo è attenuato: la scena mostra l'ultimo stato che
+/// ha avuto, e non va scambiata per il cubo che si ha in mano.
+class LiveCubeView extends ConsumerWidget {
+  const LiveCubeView({super.key});
+
+  /// Quanto resta visibile il cubo quando non è il cubo reale.
+  static const inactiveOpacity = 0.35;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final renderer = ref.watch(liveCubeRendererProvider);
+    final presenter = ref.watch(liveCubePresenterProvider);
+    return StreamBuilder<LiveCubeStatus>(
+      stream: presenter.changes,
+      initialData: presenter.status,
+      builder: (context, snapshot) {
+        final message = switch (snapshot.requireData) {
+          LiveCubeStatus.following => null,
+          LiveCubeStatus.unknownState => AppStrings.liveCubeUnknownState,
+          LiveCubeStatus.disconnected => AppStrings.liveCubeDisconnected,
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // L'Opacity c'è sempre, anche a piena luce, così la vista del
+            // cubo resta lo stesso widget quando il messaggio compare e
+            // sparisce, e non perde il suo ticker.
+            Opacity(
+              opacity: message == null ? 1.0 : inactiveOpacity,
+              child: Cube3DRendererView(renderer: renderer),
+            ),
+            if (message != null) ...[
+              const SizedBox(height: AppSpacing.medium),
+              Text(message, textAlign: TextAlign.center),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

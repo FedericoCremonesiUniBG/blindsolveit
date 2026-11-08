@@ -1,6 +1,31 @@
 abstract final class AppStrings {
   static const appTitle = 'BlindSolveIT';
-  static const underConstruction = 'In costruzione';
+
+  // Sezioni della schermata iniziale (card #56)
+  static const sectionCube = 'Vista del cubo';
+  static const sectionCubeHint = 'Il cubo connesso in 3D, mossa per mossa';
+  static const sectionAttempt = 'Tentativo cronometrato';
+  static const sectionAttemptHint = 'Memo ed esecuzione, con la valutazione';
+  static const sectionReview = 'Storico e revisione';
+  static const sectionReviewHint = 'Le solve fatte e le cause degli errori';
+  static const sectionTranscription = 'Trascrizione delle mosse';
+  static const sectionTranscriptionHint = 'Scrivere le mosse fatte con il cubo';
+  static const sectionAlgorithms = 'Setup moves e algoritmi';
+  static const sectionAlgorithmsHint = 'Elenco, inserimento ed esercizio';
+  static const sectionAssociations = 'Associazioni';
+  static const sectionAssociationsHint = 'Lettere e parole, con esercizio';
+  static const sectionData = 'Dati';
+  static const sectionDataHint = 'Esportare e importare per categoria';
+  static const sectionGuide = 'Guida';
+  static const sectionGuideHint = 'Panoramica e tutorial del metodo';
+  static const homeSoon = 'In arrivo';
+
+  // Vista del cubo connesso (card #56)
+  static const liveCubeDisconnected =
+      'Cubo non connesso: la vista non segue nessun cubo.';
+  static const liveCubeUnknownState =
+      'Stato del cubo sconosciuto: la vista non mostra il cubo reale. '
+      'Confermare lo stato nella schermata di connessione.';
 
   // Schermata di connessione (card #33)
   static const connectionOpen = 'Connettere il cubo';
