@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/universal_ble_gan_transport.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/interface_adapters/interfaces/i_cube_driver.dart';
 import 'package:blindsolveit/interface_adapters/presenters/connection_presenter.dart';
+import 'package:blindsolveit/interface_adapters/presenters/cube_3d_presenter.dart';
+import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
 import 'package:blindsolveit/interface_adapters/smart_cube_connector.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
@@ -54,6 +57,25 @@ final connectionManagerProvider = Provider<ConnectionManager>((ref) {
 /// Il presenter della connessione, che la schermata di connessione legge.
 final connectionPresenterProvider = Provider<ConnectionPresenter>((ref) {
   final presenter = ConnectionPresenter(ref.watch(connectionManagerProvider));
+  ref.onDispose(presenter.dispose);
+  return presenter;
+});
+
+/// La scena 3D del cubo connesso, che `Cube3DRendererView` mostra. Una sola per
+/// tutta l'app: ogni schermata che mostra il cubo connesso vede lo stesso cubo.
+final liveCubeRendererProvider = Provider<Cube3DRenderer>((ref) {
+  final renderer = Cube3DRenderer();
+  ref.onDispose(renderer.dispose);
+  return renderer;
+});
+
+/// Il presenter che tiene la scena del cubo connesso uguale al cubo vero: segue
+/// lo stato noto del manager e comanda la scena nella forma del cubo.
+final liveCubePresenterProvider = Provider<LiveCubePresenter>((ref) {
+  final presenter = LiveCubePresenter(
+    ref.watch(connectionManagerProvider),
+    Cube3DPresenter(ref.watch(liveCubeRendererProvider)),
+  );
   ref.onDispose(presenter.dispose);
   return presenter;
 });

@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/cube_state.dart';
+import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/universal_ble_gan_transport.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_colors.dart';
+import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
 import 'package:blindsolveit/interface_adapters/smart_cube_connector.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
@@ -106,6 +111,45 @@ void main() {
         same(container.read(connectionPresenterProvider)),
       );
     });
+
+    test('scena e presenter della vista dal vivo restano gli stessi', () {
+      final container = ProviderContainer.test();
+
+      expect(container.read(liveCubeRendererProvider), isA<Cube3DRenderer>());
+      expect(
+        container.read(liveCubeRendererProvider),
+        same(container.read(liveCubeRendererProvider)),
+      );
+      expect(
+        container.read(liveCubePresenterProvider),
+        same(container.read(liveCubePresenterProvider)),
+      );
+    });
+
+    test('la vista dal vivo segue lo stato del cubo fino alla scena', () async {
+      final connection = FakeCubeConnection();
+      final container = ProviderContainer.test(
+        overrides: [cubeConnectionProvider.overrideWithValue(connection)],
+      );
+      final renderer = container.read(liveCubeRendererProvider);
+      final presenter = container.read(liveCubePresenterProvider);
+      await container.read(connectionManagerProvider).connect(_cube);
+
+      connection.setKnownState(CubeState.solved);
+      await settle();
+      connection.setKnownState(
+        CubeState.solved.apply(const Move(Face.right, Turn.clockwise)),
+      );
+      await settle();
+
+      expect(presenter.status, LiveCubeStatus.following);
+      expect(renderer.isAnimating, isTrue);
+      renderer.advance(const Duration(seconds: 1));
+      expect(renderer.isAnimating, isFalse);
+      // R porta la colonna destra della faccia davanti in alto.
+      expect(renderer.stickerColor(Face.up, 2), cubeFaceColors[Face.front]);
+      expect(renderer.stickerColor(Face.up, 0), cubeFaceColors[Face.up]);
+    });
   });
 
   group('chiusura', () {
@@ -130,6 +174,16 @@ void main() {
     test('chiudere il container chiude il flusso del presenter', () async {
       final container = ProviderContainer.test();
       final presenter = container.read(connectionPresenterProvider);
+      final closed = expectLater(presenter.changes, emitsDone);
+
+      container.dispose();
+
+      await closed;
+    });
+
+    test('chiudere il container chiude il flusso della vista', () async {
+      final container = ProviderContainer.test();
+      final presenter = container.read(liveCubePresenterProvider);
       final closed = expectLater(presenter.changes, emitsDone);
 
       container.dispose();
