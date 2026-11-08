@@ -1,18 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_colors.dart';
 import 'package:blindsolveit/interface_adapters/presenters/flat_net.dart';
-
-/// Il colore con cui lo sviluppo piatto disegna le caselle di ogni faccia: i
-/// colori dei sei centri di un cubo con lo schema standard.
-const _faceColors = <Face, Color>{
-  Face.up: Colors.white,
-  Face.right: Colors.red,
-  Face.front: Colors.green,
-  Face.down: Colors.yellow,
-  Face.left: Colors.orange,
-  Face.back: Colors.blue,
-};
 
 /// Lo sviluppo piatto del cubo, con le sei facce disposte a croce:
 ///
@@ -92,7 +82,7 @@ class FlatNetView extends StatelessWidget {
       height: _stickerSize,
       margin: const EdgeInsets.all(_stickerMargin),
       decoration: BoxDecoration(
-        color: _faceColors[colors[index]],
+        color: cubeFaceColors[colors[index]],
         border: Border.all(color: Colors.black54),
         borderRadius: BorderRadius.circular(3),
       ),
