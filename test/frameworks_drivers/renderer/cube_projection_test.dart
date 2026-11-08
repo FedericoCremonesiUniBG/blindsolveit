@@ -35,6 +35,27 @@ const _projected = <(Vec3, double, double)>[
   (Vec3(1.0, 1.5, -1.0), 1.4134864658642776, -1.566758214337135),
 ];
 
+/// Azimut, elevazione e dove sta la camera nello spazio del cubo (distanza 9).
+const _cameraAt = <(double, double, Vec3)>[
+  (30.0, 25.0, Vec3(4.0783850417, 3.8035643557, 7.063970105)),
+  (0.0, 0.0, Vec3(0.0, 0.0, 9.0)),
+  (180.0, 0.0, Vec3(0.0, 0.0, -9.0)),
+  (-90.0, 30.0, Vec3(-7.7942286341, 4.5, 0.0)),
+  (45.0, 60.0, Vec3(3.1819805153, 7.7942286341, 3.1819805153)),
+];
+
+/// Azimut, elevazione e la distanza massima dal centro dello schermo a cui
+/// arriva un vertice di uno strato che gira, in un giro intero, con distanza 9.
+const _turnExtents = <(double, double, double)>[
+  (30.0, 25.0, 2.713601794854713),
+  (0.0, 0.0, 2.5455844122715714),
+  (180.0, 0.0, 2.5455844122715714),
+  (-90.0, 0.0, 2.5455844122715714),
+  (45.0, 60.0, 2.713589226345263),
+  (0.0, 80.0, 2.679720967265855),
+  (-30.0, -25.0, 2.713601794854713),
+];
+
 Set<Face> _facing(CubeProjection projection) => {
   for (final face in CubeModel3D.faces)
     if (projection.isFacing(face)) face.position,
@@ -65,6 +86,81 @@ void main() {
       final projection = CubeProjection(azimuthDegrees: 0, elevationDegrees: 0);
 
       expect(_facing(projection), {Face.front});
+    });
+
+    test('un piano si vede se la camera sta dalla parte della sua normale', () {
+      // La camera predefinita sta a x, y e z positivi: oltre il piano x = 0,5
+      // e sopra il piano y = -0,5.
+      const planes = <(Vec3, Vec3, bool)>[
+        (Vec3(0.5, 0, 0), Vec3(1, 0, 0), true),
+        (Vec3(0.5, 0, 0), Vec3(-1, 0, 0), false),
+        (Vec3(0, -0.5, 0), Vec3(0, 1, 0), true),
+        (Vec3(0, -0.5, 0), Vec3(0, -1, 0), false),
+        (Vec3(0, 0, -1.5), Vec3(0, 0, -1), false),
+      ];
+      final projection = CubeProjection();
+
+      for (final (center, normal, visible) in planes) {
+        expect(
+          projection.isFacingCamera(center, normal),
+          visible,
+          reason: '$center, $normal',
+        );
+      }
+    });
+
+    test('per le facce del cubo isFacing coincide con isFacingCamera', () {
+      for (final (azimuth, elevation, _) in _visibleFaces) {
+        final projection = CubeProjection(
+          azimuthDegrees: azimuth,
+          elevationDegrees: elevation,
+        );
+
+        for (final face in CubeModel3D.faces) {
+          expect(
+            projection.isFacing(face),
+            projection.isFacingCamera(face.center, face.normal),
+            reason: '${face.position}, azimut $azimuth, elevazione $elevation',
+          );
+        }
+      }
+    });
+  });
+
+  group('CubeProjection: camera', () {
+    test('sta dove dice il modello', () {
+      for (final (azimuth, elevation, expected) in _cameraAt) {
+        final projection = CubeProjection(
+          azimuthDegrees: azimuth,
+          elevationDegrees: elevation,
+        );
+
+        final camera = projection.cameraPosition;
+
+        final reason = 'azimut $azimuth, elevazione $elevation';
+        expect(camera.x, closeTo(expected.x, 1e-9), reason: reason);
+        expect(camera.y, closeTo(expected.y, 1e-9), reason: reason);
+        expect(camera.z, closeTo(expected.z, 1e-9), reason: reason);
+      }
+    });
+
+    test('sta alla distanza data dal centro', () {
+      final camera = CubeProjection(distance: 12).cameraPosition;
+
+      expect(math.sqrt(camera.dot(camera)), closeTo(12, 1e-9));
+    });
+
+    test('proiettata cade al centro dello schermo', () {
+      final projection = CubeProjection(
+        azimuthDegrees: 70,
+        elevationDegrees: 40,
+      );
+
+      final toView = projection.toView(projection.cameraPosition);
+
+      expect(toView.x, closeTo(0, 1e-9));
+      expect(toView.y, closeTo(0, 1e-9));
+      expect(toView.z, closeTo(projection.distance, 1e-9));
     });
   });
 
@@ -153,6 +249,44 @@ void main() {
         CubeProjection(distance: 20).extent,
         closeTo(2.370387414061464, 1e-9),
       );
+    });
+  });
+
+  group('CubeProjection: estensione con uno strato che gira', () {
+    test('è il massimo che un vertice dello strato raggiunge nel giro', () {
+      for (final (azimuth, elevation, expected) in _turnExtents) {
+        final projection = CubeProjection(
+          azimuthDegrees: azimuth,
+          elevationDegrees: elevation,
+        );
+
+        // Il codice cerca il massimo a passi di un grado: meno di un
+        // decimillesimo sotto il massimo vero del modello.
+        expect(
+          projection.turnExtent,
+          closeTo(expected, 5e-4),
+          reason: 'azimut $azimuth, elevazione $elevation',
+        );
+      }
+      expect(
+        CubeProjection(distance: 20).turnExtent,
+        closeTo(2.619436593906754, 5e-4),
+      );
+    });
+
+    test('non è mai minore dell\'estensione del cubo fermo', () {
+      for (final (azimuth, elevation, _) in _visibleFaces) {
+        final projection = CubeProjection(
+          azimuthDegrees: azimuth,
+          elevationDegrees: elevation,
+        );
+
+        expect(
+          projection.turnExtent,
+          greaterThanOrEqualTo(projection.extent - 1e-12),
+          reason: 'azimut $azimuth, elevazione $elevation',
+        );
+      }
     });
   });
 

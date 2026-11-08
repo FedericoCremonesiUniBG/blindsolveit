@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_model_3d.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_turn_3d.dart';
 
 /// Come si guarda il cubo: dove sta la camera e la prospettiva.
 ///
@@ -54,12 +55,26 @@ class CubeProjection {
     return Offset(view.x * scale, -view.y * scale);
   }
 
-  /// Se la camera vede [face] da fuori. Una faccia che guarda altrove è
-  /// nascosta dal resto del cubo e non si disegna.
-  bool isFacing(CubeFace3D face) {
-    final toCamera = Vec3(0, 0, distance) - toView(face.center);
-    return toView(face.normal).dot(toCamera) > 0;
+  /// Dove sta la camera nello spazio del cubo, a [distance] dal centro.
+  ///
+  /// La vista è una rotazione, quindi la sua inversa è la trasposta: la camera,
+  /// che nella vista sta in (0, 0, [distance]), è la terza riga della matrice
+  /// per [distance].
+  Vec3 get cameraPosition {
+    final m = _view.storage;
+    return Vec3(m[2], m[6], m[10]).scaled(distance);
   }
+
+  /// Se la camera vede da fuori il piano che passa per [center] e ha la normale
+  /// [normal], che esce dal cubo. Un piano che guarda altrove è nascosto dal
+  /// resto del cubo e non si disegna.
+  bool isFacingCamera(Vec3 center, Vec3 normal) {
+    final toCamera = Vec3(0, 0, distance) - toView(center);
+    return toView(normal).dot(toCamera) > 0;
+  }
+
+  /// Se la camera vede [face] da fuori.
+  bool isFacing(CubeFace3D face) => isFacingCamera(face.center, face.normal);
 
   /// La distanza massima dal centro dello schermo, in orizzontale o in
   /// verticale, a cui arriva un vertice del cubo. Serve a ingrandire il disegno
@@ -71,6 +86,44 @@ class CubeProjection {
         for (final z in const [-1.5, 1.5]) {
           final p = project(Vec3(x, y, z));
           largest = math.max(largest, math.max(p.dx.abs(), p.dy.abs()));
+        }
+      }
+    }
+    return largest;
+  }
+
+  /// Come [extent], ma per il cubo mentre uno strato gira: la distanza massima
+  /// dal centro dello schermo, in orizzontale o in verticale, a cui arriva un
+  /// vertice dello strato in qualunque punto del giro (a metà i vertici dello
+  /// strato escono dal cubo). È maggiore o uguale a [extent]. Il disegno si
+  /// ingrandisce su questa distanza, così il cubo ha sempre la stessa
+  /// grandezza, fermo o in movimento, e non esce dallo spazio.
+  ///
+  /// Si cerca il massimo su un giro intero a passi di un grado, per ognuno dei
+  /// tre assi: il massimo vero è più grande di meno di un decimillesimo.
+  late final double turnExtent = _turnExtent();
+
+  double _turnExtent() {
+    var largest = 0.0;
+    for (var axis = 0; axis < 3; axis++) {
+      for (final along in const [-1.5, -0.5, 0.5, 1.5]) {
+        for (final first in const [-1.5, 1.5]) {
+          for (final second in const [-1.5, 1.5]) {
+            final vertex = switch (axis) {
+              0 => Vec3(along, first, second),
+              1 => Vec3(first, along, second),
+              _ => Vec3(first, second, along),
+            };
+            for (var degrees = 0; degrees < 360; degrees++) {
+              final turned = LayerTurn.rotateAbout(
+                axis,
+                degrees * math.pi / 180,
+                vertex,
+              );
+              final p = project(turned);
+              largest = math.max(largest, math.max(p.dx.abs(), p.dy.abs()));
+            }
+          }
         }
       }
     }

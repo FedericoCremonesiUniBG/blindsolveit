@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_view.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_projection.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_turn_3d.dart';
+
+import '../../fixtures/recording_canvas.dart';
 
 /// Un colore per ogni faccia, diverso dal colore del corpo del cubo.
 const _faceColors = <Face, Color>{
@@ -24,36 +27,13 @@ Color _colorByFace(Face position, int index) => _faceColors[position]!;
 Color _colorByCell(Face position, int index) =>
     Color(0xFF000000 | (position.index << 8) | index);
 
-/// Una tela finta che si limita a ricordare i percorsi disegnati.
-///
-/// Il colore si ricorda come intero ARGB: quello che restituisce [Paint] ha
-/// componenti arrotondate e non è sempre uguale (==) al [Color] con cui il
-/// pittore l'ha scritto.
-class _RecordingCanvas implements Canvas {
-  final painted = <(Path, int)>[];
-
-  @override
-  void drawPath(Path path, Paint paint) =>
-      painted.add((path, paint.color.toARGB32()));
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => null;
-}
-
 /// I percorsi che il pittore disegna su una tela di dimensione [size], ognuno
 /// con il colore ARGB.
 List<(Path, int)> _paint(
   CubeProjection projection,
   StickerColor stickerColor, [
   Size size = const Size(300, 300),
-]) {
-  final canvas = _RecordingCanvas();
-  Cube3DPainter(
-    projection: projection,
-    stickerColor: stickerColor,
-  ).paint(canvas, size);
-  return canvas.painted;
-}
+]) => paintCube(projection, stickerColor, size: size);
 
 /// Solo i colori ARGB dei percorsi disegnati con la vista predefinita.
 List<int> _colorsPainted(StickerColor stickerColor) => [
@@ -166,7 +146,7 @@ void main() {
       expect(up.dy, lessThan(right.dy));
     });
 
-    test('il disegno resta nella tela e arriva a riempirla', () {
+    test('il disegno resta nella tela e occupa lo spazio previsto', () {
       const views = [
         (30.0, 25.0),
         (0.0, 0.0),
@@ -196,7 +176,9 @@ void main() {
           expect(canvas.contains(bounds.topLeft), isTrue, reason: reason);
           expect(canvas.contains(bounds.bottomRight), isTrue, reason: reason);
 
-          // Il vertice più lontano dal centro sta a 0,48 del lato più corto.
+          // La scala è fissata da turnExtent: il punto più lontano che uno
+          // strato raggiunge girando sta a 0,48 del lato più corto, e un cubo
+          // fermo arriva a extent / turnExtent di questa distanza.
           final center = size.center(Offset.zero);
           final reach = [
             center.dx - bounds.left,
@@ -204,35 +186,52 @@ void main() {
             center.dy - bounds.top,
             bounds.bottom - center.dy,
           ].reduce((a, b) => a > b ? a : b);
+          final share = projection.extent / projection.turnExtent;
           expect(
             reach,
-            closeTo(0.48 * size.shortestSide, 1e-2),
+            closeTo(0.48 * size.shortestSide * share, 1e-2),
             reason: reason,
           );
         }
       }
     });
 
-    test('shouldRepaint è vero solo se cambiano vista o colori', () {
+    test('shouldRepaint è vero solo se cambiano vista, colori o strato', () {
+      const turn = LayerTurn(Move(Face.right, Turn.clockwise), 0.5);
       final painter = Cube3DPainter(
         projection: CubeProjection(),
         stickerColor: _colorByFace,
+        turn: turn,
       );
 
-      bool repaintFor(CubeProjection projection, StickerColor colors) {
+      bool repaintFor(
+        CubeProjection projection,
+        StickerColor colors,
+        LayerTurn? layerTurn,
+      ) {
         final newer = Cube3DPainter(
           projection: projection,
           stickerColor: colors,
+          turn: layerTurn,
         );
         return painter.shouldRepaint(newer);
       }
 
-      expect(repaintFor(CubeProjection(), _colorByFace), isFalse);
+      expect(repaintFor(CubeProjection(), _colorByFace, turn), isFalse);
       expect(
-        repaintFor(CubeProjection(azimuthDegrees: 40), _colorByFace),
+        repaintFor(CubeProjection(azimuthDegrees: 40), _colorByFace, turn),
         isTrue,
       );
-      expect(repaintFor(CubeProjection(), _colorByCell), isTrue);
+      expect(repaintFor(CubeProjection(), _colorByCell, turn), isTrue);
+      expect(
+        repaintFor(
+          CubeProjection(),
+          _colorByFace,
+          const LayerTurn(Move(Face.right, Turn.clockwise), 0.6),
+        ),
+        isTrue,
+      );
+      expect(repaintFor(CubeProjection(), _colorByFace, null), isTrue);
     });
   });
 
@@ -281,6 +280,36 @@ void main() {
       final painter = paint.painter! as Cube3DPainter;
       expect(painter.projection, CubeProjection());
       expect(painter.stickerColor, _colorByFace);
+      expect(painter.turn, isNull);
+    });
+
+    testWidgets('passa al pittore lo strato che gira', (tester) async {
+      const turn = LayerTurn(Move(Face.up, Turn.half), 0.25);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 240,
+                child: Cube3DView(
+                  projection: CubeProjection(),
+                  stickerColor: _colorByFace,
+                  turn: turn,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(Cube3DView),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+
+      expect((paint.painter! as Cube3DPainter).turn, turn);
     });
   });
 }
