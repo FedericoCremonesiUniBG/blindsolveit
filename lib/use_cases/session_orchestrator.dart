@@ -3,12 +3,14 @@ import 'dart:math';
 
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
+import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
+import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
@@ -19,9 +21,8 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// Realizza il componente SessionOrchestrator del Sequence diagram "Tentativo
 /// cronometrato": [startAttempt] è `avviaTentativo()`, [confirmSolved] è
 /// `confermaRisolto()`, il controllo dello stato del cubo a ogni cambiamento
-/// è `cuboRisolto()` e [finishAttempt] è `terminaTentativo()`. La valutazione
-/// dell'esito, l'interruzione con il suo avviso e il salvataggio si aggiungono
-/// con le card seguenti.
+/// è `cuboRisolto()` e [finishAttempt] è `terminaTentativo()`. L'interruzione
+/// con il suo avviso e il salvataggio si aggiungono con le card seguenti.
 ///
 /// **Avvio.** Un tentativo parte sempre da cubo risolto. [startAttempt] guarda
 /// lo stato noto del cubo:
@@ -69,7 +70,8 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// mossa conta se il suo istante non supera quello del tocco di più di
 /// `lateMoveTolerance`; le mosse dopo il tocco non fanno parte del tentativo
 /// (lo stato del cubo le segue lo stesso, perché lo tiene il connettore).
-/// Finita l'attesa la fase è [SessionPhase.finished] e [attempt] è pronto.
+/// Finita l'attesa la fase è [SessionPhase.finished], [attempt] è pronto e
+/// [result] dà l'esito e i tempi, valutati da `AttemptEvaluator`.
 ///
 /// L'istante di una mossa contiene il ritardo medio del Bluetooth (qualche
 /// decina di millisecondi), mentre il tocco no: per questo la tolleranza, e
@@ -119,6 +121,7 @@ class SessionOrchestrator {
   /// [lateMovesWait] è l'attesa, dopo il tocco, delle mosse in ritardo: senza,
   /// un secondo. [lateMoveTolerance] è di quanto l'istante di una mossa può
   /// superare quello del tocco e contare ancora: senza, 50 millisecondi.
+  /// [evaluator] valuta il tentativo finito.
   SessionOrchestrator(
     this._manager,
     this._methodConfig, {
@@ -126,6 +129,7 @@ class SessionOrchestrator {
     required this._now,
     this._lateMovesWait = const Duration(seconds: 1),
     this._lateMoveTolerance = const Duration(milliseconds: 50),
+    this._evaluator = const AttemptEvaluator(),
     Orientation Function()? readOrientation,
   }) : _readOrientation = readOrientation ?? _standardOrientation {
     // Il connettore aggiorna lo stato noto prima di comunicare una mossa, e
@@ -146,6 +150,7 @@ class SessionOrchestrator {
   final int Function() _now;
   final Duration _lateMovesWait;
   final Duration _lateMoveTolerance;
+  final AttemptEvaluator _evaluator;
   final Orientation Function() _readOrientation;
 
   late final StreamSubscription<TrackedCubeState> _stateSubscription;
@@ -177,6 +182,7 @@ class SessionOrchestrator {
   Timer? _endTimer;
 
   Attempt? _attempt;
+  AttemptResult? _result;
 
   /// Vero dopo una mossa sbagliata, finché non si torna allo scramble o al
   /// tentativo annullato: serve a distinguere [SessionPhase.scrambleMistake]
@@ -225,6 +231,10 @@ class SessionOrchestrator {
   /// Il tentativo finito, in [SessionPhase.finished]; `null` negli altri
   /// casi.
   Attempt? get attempt => _attempt;
+
+  /// L'esito e i tempi del tentativo finito, in [SessionPhase.finished];
+  /// `null` negli altri casi.
+  AttemptResult? get result => _result;
 
   /// Perché non si è trovato lo scramble, se è stato così. Si azzera a ogni
   /// nuovo tentativo.
@@ -403,7 +413,7 @@ class SessionOrchestrator {
     if (_executionMoves.isNotEmpty) {
       end = max(end, _executionMoves.last.timestamp);
     }
-    _attempt = Attempt(
+    final attempt = Attempt(
       scramble: _scramble!,
       preferences: _preferences!,
       moves: _executionMoves,
@@ -411,6 +421,8 @@ class SessionOrchestrator {
       executionStartedAt: _executionStartedAt,
       endedAt: end,
     );
+    _attempt = attempt;
+    _result = _evaluator.evaluate(attempt);
     _setPhase(SessionPhase.finished);
   }
 
@@ -476,6 +488,7 @@ class SessionOrchestrator {
     _executionMoves.clear();
     _tapAt = null;
     _attempt = null;
+    _result = null;
   }
 
   /// Chiede uno scramble e lo mette nella guida. [token] dice di quale

@@ -4,14 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/attempt_preferences.dart';
 import 'package:blindsolveit/entities/attempt.dart';
+import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
+import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
@@ -40,6 +43,20 @@ Orientation _yellowTop() =>
 const _lateWait = Duration(milliseconds: 150);
 Future<void> _afterWait() =>
     Future<void>.delayed(const Duration(milliseconds: 250));
+
+/// Un valutatore che dà sempre lo stesso risultato, per provare che
+/// l'orchestratore usa quello ricevuto.
+class _FixedEvaluator extends AttemptEvaluator {
+  const _FixedEvaluator();
+
+  @override
+  AttemptResult evaluate(Attempt attempt) => const AttemptResult(
+    outcome: Outcome.dnf,
+    memoTime: Duration(seconds: 1),
+    executionTime: Duration.zero,
+    totalTime: Duration(seconds: 1),
+  );
+}
 
 void main() {
   late FakeCubeConnection connection;
@@ -1130,6 +1147,113 @@ void main() {
 
       expect(orchestrator.phase, SessionPhase.ending);
       expect(orchestrator.attempt, isNull);
+    });
+  });
+
+  group('esito del tentativo', () {
+    /// Scramble `R U' F2`, poi le mosse di [moves] dal 2000 a 100 ms l'una
+    /// dall'altra e il tocco a 5000.
+    Future<void> finishWith(String moves) async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F F");
+      await userMoves(moves, from: 2000);
+      nowMs = 5000;
+      expect(orchestrator.finishAttempt(), isTrue);
+      await _afterWait();
+      expect(orchestrator.phase, SessionPhase.finished);
+    }
+
+    test("prima della fine non c'è un esito", () async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F F");
+      expect(orchestrator.result, isNull);
+
+      await userMoves('U', from: 2000);
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      expect(orchestrator.phase, SessionPhase.ending);
+      expect(orchestrator.result, isNull);
+    });
+
+    test('con il cubo risolto è un successo', () async {
+      await finishWith("F F U R'");
+
+      final result = orchestrator.result!;
+      expect(result.outcome, Outcome.success);
+      expect(result.totalTime, const Duration(milliseconds: 3700));
+      expect(result.officialTime, const Duration(milliseconds: 3700));
+    });
+
+    test('con il cubo a una mossa dal risolto è un +2', () async {
+      await finishWith('F F U');
+
+      final result = orchestrator.result!;
+      expect(result.outcome, Outcome.plusTwo);
+      expect(result.totalTime, const Duration(milliseconds: 3700));
+      expect(result.officialTime, const Duration(milliseconds: 5700));
+    });
+
+    test('con un altro stato è un DNF', () async {
+      await finishWith('U R');
+
+      final result = orchestrator.result!;
+      expect(result.outcome, Outcome.dnf);
+      expect(result.officialTime, isNull);
+    });
+
+    test('un tocco in memo, senza mosse, è un DNF', () async {
+      await finishWith('');
+
+      expect(orchestrator.result!.outcome, Outcome.dnf);
+      expect(orchestrator.result!.executionTime, Duration.zero);
+    });
+
+    test("le mosse dopo il tocco non contano per l'esito", () async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F F");
+      await userMoves('F F U', from: 2000);
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      // Dopo il tocco l'utente risolve il cubo: lo stato lo segue, il
+      // tentativo no.
+      await userMoves("R'", from: 5200);
+      await _afterWait();
+
+      expect(connection.state, const KnownCubeState(CubeState.solved));
+      expect(orchestrator.result!.outcome, Outcome.plusTwo);
+    });
+
+    test("annullando a tentativo finito l'esito si toglie", () async {
+      await finishWith("F F U R'");
+
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.result, isNull);
+    });
+
+    test('si usa il valutatore ricevuto', () async {
+      final custom = SessionOrchestrator(
+        manager,
+        MethodConfigService(),
+        generateScramble: generateScramble,
+        now: () => nowMs,
+        lateMovesWait: _lateWait,
+        evaluator: const _FixedEvaluator(),
+      );
+      addTearDown(custom.dispose);
+      await connectCube(CubeState.solved);
+      expect(custom.startAttempt(), isTrue);
+      await settle();
+      await userMoves("R U' F F");
+      nowMs = 3000;
+      custom.finishAttempt();
+      await _afterWait();
+
+      expect(custom.phase, SessionPhase.finished);
+      expect(custom.result!.outcome, Outcome.dnf);
+      expect(custom.result!.totalTime, const Duration(seconds: 1));
     });
   });
 
