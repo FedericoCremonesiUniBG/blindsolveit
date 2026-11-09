@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/attempt_preferences.dart';
+import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
@@ -34,6 +35,12 @@ CubeState _afterRU() => CubeState.solved.apply(_r).apply(_u);
 Orientation _yellowTop() =>
     Orientation.fromTopAndFront(top: Face.down, front: Face.front);
 
+/// L'attesa delle mosse in ritardo, nei test, e il tempo da aspettare perché
+/// sia finita.
+const _lateWait = Duration(milliseconds: 150);
+Future<void> _afterWait() =>
+    Future<void>.delayed(const Duration(milliseconds: 250));
+
 void main() {
   late FakeCubeConnection connection;
   late ConnectionManager manager;
@@ -47,6 +54,7 @@ void main() {
   // Il servizio che dà lo scramble: il test sceglie quale, quante volte lo si
   // chiede e come risponde.
   late List<Move> scramble;
+  late int nowMs;
   late int scrambleCalls;
   Completer<void>? scrambleGate;
   Object? scrambleFailure;
@@ -70,6 +78,7 @@ void main() {
     chosenOrientation = Orientation.standard;
     orientationReads = 0;
     scramble = readMoves("R U' F2");
+    nowMs = 0;
     scrambleCalls = 0;
     scrambleGate = null;
     scrambleFailure = null;
@@ -77,6 +86,9 @@ void main() {
       manager,
       MethodConfigService(),
       generateScramble: generateScramble,
+      now: () => nowMs,
+      lateMovesWait: _lateWait,
+      lateMoveTolerance: const Duration(milliseconds: 50),
       readOrientation: () {
         orientationReads++;
         return chosenOrientation;
@@ -213,6 +225,7 @@ void main() {
         manager,
         MethodConfigService(method: otherMethod),
         generateScramble: generateScramble,
+        now: () => nowMs,
         readOrientation: () => yellowTop,
       );
       addTearDown(custom.dispose);
@@ -235,6 +248,7 @@ void main() {
         manager,
         MethodConfigService(),
         generateScramble: generateScramble,
+        now: () => nowMs,
       );
       addTearDown(plain.dispose);
       await connectCube(CubeState.solved);
@@ -512,7 +526,7 @@ void main() {
         expect(scrambleCalls, 1);
         expect(orchestrator.guide!.moves, scramble);
         expect(orchestrator.guide!.currentIndex, 0);
-        expect(orchestrator.scrambleCompletedAt, isNull);
+        expect(orchestrator.memoStartedAt, isNull);
       },
     );
 
@@ -601,14 +615,17 @@ void main() {
       expect(orchestrator.phase, SessionPhase.scramble);
     });
 
-    test('completato lo scramble la guida è completa', () async {
+    test('a scramble completo la guida è completa e parte la memo', () async {
       await startWith(CubeState.solved);
+      final guides = collect(orchestrator.guideChanges);
 
       await userMoves("R U' F F", from: 5000);
 
-      expect(orchestrator.guide!.isComplete, isTrue);
-      expect(orchestrator.scrambleCompletedAt, 5300);
-      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(guides.last.isComplete, isTrue);
+      expect(orchestrator.phase, SessionPhase.memo);
+      expect(orchestrator.memoStartedAt, 5300);
+      expect(orchestrator.executionStartedAt, isNull);
+      expect(orchestrator.guide, isNull);
       expect(orchestrator.preferences, isNotNull);
     });
 
@@ -620,22 +637,10 @@ void main() {
 
         await userMoves("L' R", from: 7000);
 
-        expect(orchestrator.guide!.isComplete, isTrue);
-        expect(orchestrator.scrambleCompletedAt, 7100);
+        expect(orchestrator.phase, SessionPhase.memo);
+        expect(orchestrator.memoStartedAt, 7100);
       },
     );
-
-    test('dopo lo scramble completo le mosse non sono errori', () async {
-      await startWith(CubeState.solved);
-      await userMoves("R U' F F", from: 5000);
-      final guides = collect(orchestrator.guideChanges);
-
-      await userMoves('U', from: 9000);
-
-      expect(orchestrator.phase, SessionPhase.scramble);
-      expect(orchestrator.scrambleCompletedAt, 5300);
-      expect(guides, isEmpty);
-    });
 
     test(
       'una mossa sbagliata scarta lo scramble e chiede di risolvere',
@@ -648,7 +653,7 @@ void main() {
         expect(orchestrator.phase, SessionPhase.scrambleMistake);
         expect(orchestrator.guide, isNull);
         expect(orchestrator.preferences, isNull);
-        expect(orchestrator.scrambleCompletedAt, isNull);
+        expect(orchestrator.memoStartedAt, isNull);
         expect(changes, [SessionPhase.scrambleMistake]);
       },
     );
@@ -796,6 +801,335 @@ void main() {
 
       expect(scrambleCalls, 2);
       expect(orchestrator.guide!.currentIndex, 0);
+    });
+  });
+
+  group('memo, esecuzione e fine', () {
+    /// Porta il tentativo in memo: scramble `R U' F2` eseguito a 100 ms una
+    /// mossa dall'altra, l'ultima all'istante `from + 300`.
+    Future<void> startMemo({int from = 1000}) async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F F", from: from);
+      expect(orchestrator.phase, SessionPhase.memo);
+    }
+
+    /// Porta il tentativo in esecuzione: dopo la memo di [startMemo], una
+    /// mossa `U` all'istante 2000.
+    Future<void> startExecution() async {
+      await startMemo();
+      await userMoves('U', from: 2000);
+      expect(orchestrator.phase, SessionPhase.execution);
+    }
+
+    /// Chiude il tentativo all'istante [tap] e aspetta la fine dell'attesa.
+    Future<void> finishAt(int tap) async {
+      nowMs = tap;
+      expect(orchestrator.finishAttempt(), isTrue);
+      await _afterWait();
+    }
+
+    test('se lo stato noto non è quello dello scramble: errore', () async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F");
+
+      // Lo stato noto cambia in modo imprevisto prima dell'ultima mossa.
+      connection.setKnownState(_afterR());
+      connection.emitMove(TimedMove(readMoves('F').single, 1300));
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.scrambleMistake);
+      expect(orchestrator.memoStartedAt, isNull);
+    });
+
+    test('se lo stato noto è sconosciuto serve la conferma', () async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F");
+
+      connection.setStateUnknown();
+      await settle();
+      connection.emitMove(TimedMove(readMoves('F').single, 1300));
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.needsSolvedConfirmation);
+      expect(orchestrator.memoStartedAt, isNull);
+    });
+
+    test("la prima mossa dopo lo scramble inizia l'esecuzione", () async {
+      await startMemo();
+
+      await userMoves('U', from: 2000);
+
+      expect(orchestrator.phase, SessionPhase.execution);
+      expect(orchestrator.memoStartedAt, 1300);
+      expect(orchestrator.executionStartedAt, 2000);
+    });
+
+    test("il tocco in esecuzione comincia l'attesa", () async {
+      await startExecution();
+      nowMs = 5000;
+
+      expect(orchestrator.finishAttempt(), isTrue);
+
+      expect(orchestrator.phase, SessionPhase.ending);
+      expect(orchestrator.attempt, isNull);
+    });
+
+    test("finita l'attesa il tentativo è pronto con i suoi tempi", () async {
+      await startMemo();
+      await userMoves('U R', from: 2000);
+
+      await finishAt(5000);
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      final attempt = orchestrator.attempt!;
+      expect(attempt, isA<Attempt>());
+      expect(attempt.scramble, readMoves("R U' F2"));
+      expect(attempt.preferences, orchestrator.preferences);
+      expect(attempt.moves, [
+        TimedMove(readMoves('U').single, 2000),
+        TimedMove(readMoves('R').single, 2100),
+      ]);
+      expect(attempt.memoStartedAt, 1300);
+      expect(attempt.executionStartedAt, 2000);
+      expect(attempt.endedAt, 5000);
+      expect(attempt.memoTime, const Duration(milliseconds: 700));
+      expect(attempt.executionTime, const Duration(milliseconds: 3000));
+      expect(attempt.totalTime, const Duration(milliseconds: 3700));
+      expect(
+        attempt.finalState,
+        CubeState.solved.applyAll(readMoves("R U' F2 U R")),
+      );
+    });
+
+    test('una mossa in ritardo eseguita prima del tocco conta', () async {
+      await startExecution();
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      await userMoves('R', from: 4990);
+      await _afterWait();
+
+      expect(orchestrator.attempt!.moves, hasLength(2));
+      expect(orchestrator.attempt!.moves.last.timestamp, 4990);
+      expect(orchestrator.attempt!.endedAt, 5000);
+    });
+
+    test('dopo il tocco conta solo entro la tolleranza di 50 ms', () async {
+      await startExecution();
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      await userMoves('R', from: 5040);
+      await userMoves("R'", from: 5060);
+      await _afterWait();
+
+      final attempt = orchestrator.attempt!;
+      expect(attempt.moves, hasLength(2));
+      // Il tocco non precede l'ultima mossa contata.
+      expect(attempt.endedAt, 5040);
+      // Lo stato del cubo segue anche la mossa esclusa.
+      expect(
+        connection.state,
+        KnownCubeState(CubeState.solved.applyAll(readMoves("R U' F2 U R R'"))),
+      );
+    });
+
+    test('il tocco in memo chiude un tentativo senza esecuzione', () async {
+      await startMemo();
+
+      await finishAt(3000);
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      final attempt = orchestrator.attempt!;
+      expect(attempt.executionStartedAt, isNull);
+      expect(attempt.moves, isEmpty);
+      expect(attempt.memoTime, const Duration(milliseconds: 1700));
+      expect(attempt.executionTime, Duration.zero);
+      expect(attempt.finalState, attempt.scrambledState);
+    });
+
+    test('una mossa in ritardo dopo un tocco in memo inizia', () async {
+      await startMemo();
+      nowMs = 3000;
+      orchestrator.finishAttempt();
+
+      await userMoves('U', from: 2990);
+      await _afterWait();
+
+      final attempt = orchestrator.attempt!;
+      expect(attempt.executionStartedAt, 2990);
+      expect(attempt.memoTime, const Duration(milliseconds: 1690));
+      expect(attempt.executionTime, const Duration(milliseconds: 10));
+    });
+
+    test("il tocco non precede l'inizio della memo", () async {
+      await startMemo();
+
+      await finishAt(1200);
+
+      final attempt = orchestrator.attempt!;
+      expect(attempt.endedAt, 1300);
+      expect(attempt.totalTime, Duration.zero);
+    });
+
+    test('senza memo o esecuzione il tocco non fa niente', () async {
+      expect(orchestrator.finishAttempt(), isFalse);
+
+      await startWith(_afterR());
+      expect(orchestrator.phase, SessionPhase.needsSolvedCube);
+      expect(orchestrator.finishAttempt(), isFalse);
+
+      orchestrator.cancelAttempt();
+      await connectCube(CubeState.solved);
+      expect(orchestrator.startAttempt(), isTrue);
+      await settle();
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(orchestrator.finishAttempt(), isFalse);
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test("un secondo tocco durante l'attesa o dopo non fa niente", () async {
+      await startExecution();
+      nowMs = 5000;
+      expect(orchestrator.finishAttempt(), isTrue);
+
+      nowMs = 5100;
+      expect(orchestrator.finishAttempt(), isFalse);
+      await _afterWait();
+      expect(orchestrator.finishAttempt(), isFalse);
+
+      expect(orchestrator.attempt!.endedAt, 5000);
+    });
+
+    for (final (name, steps) in <(String, int)>[
+      ('in memo', 0),
+      ('in esecuzione', 1),
+      ("durante l'attesa", 2),
+    ]) {
+      test('la disconnessione $name annulla il tentativo', () async {
+        await startMemo();
+        if (steps >= 1) {
+          await userMoves('U', from: 2000);
+        }
+        if (steps >= 2) {
+          nowMs = 5000;
+          orchestrator.finishAttempt();
+        }
+
+        connection.dropConnection();
+        await settle();
+        await _afterWait();
+
+        expect(orchestrator.phase, SessionPhase.idle);
+        expect(orchestrator.attempt, isNull);
+        expect(orchestrator.preferences, isNull);
+        expect(orchestrator.memoStartedAt, isNull);
+      });
+    }
+
+    test('a tentativo finito la disconnessione non lo toglie', () async {
+      await startExecution();
+      await finishAt(5000);
+
+      connection.dropConnection();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.attempt, isNotNull);
+    });
+
+    test("annullando durante l'attesa il tentativo non si completa", () async {
+      await startExecution();
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      orchestrator.cancelAttempt();
+      await _afterWait();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.attempt, isNull);
+    });
+
+    test('annullando a tentativo finito il tentativo si toglie', () async {
+      await startExecution();
+      await finishAt(5000);
+
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.attempt, isNull);
+      expect(orchestrator.preferences, isNull);
+    });
+
+    test('a tentativo finito se ne può avviare un altro', () async {
+      await startExecution();
+      await finishAt(5000);
+
+      expect(orchestrator.startAttempt(), isTrue);
+
+      // Il cubo non è risolto: la fase è quella di un tentativo che parte.
+      expect(orchestrator.phase, SessionPhase.needsSolvedCube);
+      expect(orchestrator.attempt, isNull);
+      expect(orchestrator.memoStartedAt, isNull);
+    });
+
+    for (final (name, steps) in <(String, int)>[
+      ('in memo', 0),
+      ('in esecuzione', 1),
+      ("durante l'attesa", 2),
+      ('a tentativo finito', 3),
+    ]) {
+      test('"Cubo risolto" è disabilitato $name', () async {
+        await startMemo();
+        if (steps >= 1) {
+          await userMoves('U', from: 2000);
+        }
+        if (steps >= 2) {
+          nowMs = 5000;
+          orchestrator.finishAttempt();
+        }
+        if (steps >= 3) {
+          await _afterWait();
+        }
+        final phase = orchestrator.phase;
+        connection.calls.clear();
+
+        await orchestrator.confirmSolved();
+        await settle();
+
+        expect(connection.calls, isEmpty);
+        expect(orchestrator.phase, phase);
+      });
+    }
+
+    test('le fasi si susseguono nel loro ordine', () async {
+      await startWith(CubeState.solved);
+      final changes = collect(orchestrator.phaseChanges);
+
+      await userMoves("R U' F F");
+      await userMoves('U R', from: 2000);
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+      await _afterWait();
+
+      expect(changes, [
+        SessionPhase.memo,
+        SessionPhase.execution,
+        SessionPhase.ending,
+        SessionPhase.finished,
+      ]);
+    });
+
+    test("dopo dispose l'attesa della fine non produce un tentativo", () async {
+      await startExecution();
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+
+      await orchestrator.dispose();
+      await _afterWait();
+
+      expect(orchestrator.phase, SessionPhase.ending);
+      expect(orchestrator.attempt, isNull);
     });
   });
 

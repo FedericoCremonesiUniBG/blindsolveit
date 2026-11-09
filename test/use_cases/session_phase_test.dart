@@ -10,9 +10,31 @@ void main() {
       expect(SessionPhase.scrambleMistake.isStarting, isTrue);
     });
 
-    test('senza tentativo e durante lo scramble isStarting è falso', () {
-      expect(SessionPhase.idle.isStarting, isFalse);
-      expect(SessionPhase.scramble.isStarting, isFalse);
+    test('nelle altre fasi isStarting è falso', () {
+      for (final phase in SessionPhase.values) {
+        if (!{
+          SessionPhase.needsSolvedConfirmation,
+          SessionPhase.needsSolvedCube,
+          SessionPhase.scrambleMistake,
+        }.contains(phase)) {
+          expect(phase.isStarting, isFalse, reason: '$phase');
+        }
+      }
+    });
+
+    test('dallo scramble al tentativo finito isAttempt è vero', () {
+      expect(SessionPhase.scramble.isAttempt, isTrue);
+      expect(SessionPhase.memo.isAttempt, isTrue);
+      expect(SessionPhase.execution.isAttempt, isTrue);
+      expect(SessionPhase.ending.isAttempt, isTrue);
+      expect(SessionPhase.finished.isAttempt, isTrue);
+    });
+
+    test("senza tentativo e nell'attesa dell'avvio isAttempt è falso", () {
+      expect(SessionPhase.idle.isAttempt, isFalse);
+      expect(SessionPhase.needsSolvedConfirmation.isAttempt, isFalse);
+      expect(SessionPhase.needsSolvedCube.isAttempt, isFalse);
+      expect(SessionPhase.scrambleMistake.isAttempt, isFalse);
     });
   });
 }
