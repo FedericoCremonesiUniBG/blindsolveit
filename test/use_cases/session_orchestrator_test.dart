@@ -8,6 +8,8 @@ import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/scramble_guide.dart';
+import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
@@ -17,6 +19,7 @@ import 'package:blindsolveit/use_cases/session_orchestrator.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
 
 import '../fixtures/fake_cube_connection.dart';
+import '../fixtures/move_text.dart';
 import '../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
@@ -41,14 +44,39 @@ void main() {
   late Orientation chosenOrientation;
   late int orientationReads;
 
+  // Il servizio che dà lo scramble: il test sceglie quale, quante volte lo si
+  // chiede e come risponde.
+  late List<Move> scramble;
+  late int scrambleCalls;
+  Completer<void>? scrambleGate;
+  Object? scrambleFailure;
+
+  Future<List<Move>> generateScramble() async {
+    scrambleCalls++;
+    final gate = scrambleGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final failure = scrambleFailure;
+    if (failure != null) {
+      throw failure;
+    }
+    return scramble;
+  }
+
   setUp(() {
     connection = FakeCubeConnection();
     manager = ConnectionManager(connection);
     chosenOrientation = Orientation.standard;
     orientationReads = 0;
+    scramble = readMoves("R U' F2");
+    scrambleCalls = 0;
+    scrambleGate = null;
+    scrambleFailure = null;
     orchestrator = SessionOrchestrator(
       manager,
       MethodConfigService(),
+      generateScramble: generateScramble,
       readOrientation: () {
         orientationReads++;
         return chosenOrientation;
@@ -72,6 +100,23 @@ void main() {
   Future<void> startWith(CubeState? known) async {
     await connectCube(known);
     expect(orchestrator.startAttempt(), isTrue);
+    await settle();
+  }
+
+  /// Le mosse di [notation] eseguite sul cubo una dopo l'altra, a 100 ms
+  /// l'una dall'altra a partire da [from]. Come fa il connettore, per ogni
+  /// mossa prima aggiorna lo stato noto e poi comunica la mossa.
+  Future<void> userMoves(String notation, {int from = 1000}) async {
+    var timestamp = from;
+    for (final move in readMoves(notation)) {
+      final current = connection.state;
+      if (current is KnownCubeState) {
+        connection.setKnownState(current.state.apply(move));
+      }
+      connection.emitMove(TimedMove(move, timestamp));
+      timestamp += 100;
+      await settle();
+    }
   }
 
   // I tre modi in cui un tentativo può partire e la fase che ne segue.
@@ -167,6 +212,7 @@ void main() {
       final custom = SessionOrchestrator(
         manager,
         MethodConfigService(method: otherMethod),
+        generateScramble: generateScramble,
         readOrientation: () => yellowTop,
       );
       addTearDown(custom.dispose);
@@ -185,7 +231,11 @@ void main() {
     });
 
     test("senza una fonte dell'orientazione vale lo standard", () async {
-      final plain = SessionOrchestrator(manager, MethodConfigService());
+      final plain = SessionOrchestrator(
+        manager,
+        MethodConfigService(),
+        generateScramble: generateScramble,
+      );
       addTearDown(plain.dispose);
       await connectCube(CubeState.solved);
 
@@ -453,11 +503,318 @@ void main() {
     });
   });
 
+  group('scramble guidato', () {
+    test(
+      'entrando nello scramble si chiede lo scramble e compare la guida',
+      () async {
+        await startWith(CubeState.solved);
+
+        expect(scrambleCalls, 1);
+        expect(orchestrator.guide!.moves, scramble);
+        expect(orchestrator.guide!.currentIndex, 0);
+        expect(orchestrator.scrambleCompletedAt, isNull);
+      },
+    );
+
+    test("finché lo scramble non è pronto la guida non c'è", () async {
+      scrambleGate = Completer<void>();
+      await connectCube(CubeState.solved);
+      final guides = collect(orchestrator.guideChanges);
+
+      orchestrator.startAttempt();
+      await settle();
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(orchestrator.guide, isNull);
+      expect(guides, isEmpty);
+
+      scrambleGate!.complete();
+      await settle();
+
+      expect(orchestrator.guide!.moves, scramble);
+      expect(guides, hasLength(1));
+    });
+
+    test(
+      'le mosse fatte mentre lo scramble si calcola non si perdono',
+      () async {
+        scrambleGate = Completer<void>();
+        await startWith(CubeState.solved);
+        await userMoves('R');
+        expect(orchestrator.guide, isNull);
+
+        scrambleGate!.complete();
+        await settle();
+
+        expect(orchestrator.guide!.statusOf(0), ScrambleMoveStatus.done);
+        expect(orchestrator.guide!.currentIndex, 1);
+      },
+    );
+
+    test(
+      'una mossa sbagliata fatta mentre si calcola ferma lo scramble',
+      () async {
+        scrambleGate = Completer<void>();
+        await startWith(CubeState.solved);
+        await userMoves('F');
+
+        scrambleGate!.complete();
+        await settle();
+
+        expect(orchestrator.phase, SessionPhase.scrambleMistake);
+        expect(orchestrator.guide, isNull);
+      },
+    );
+
+    test('le mosse giuste fanno avanzare la guida e si comunicano', () async {
+      await startWith(CubeState.solved);
+      final guides = collect(orchestrator.guideChanges);
+
+      await userMoves('R');
+      expect(orchestrator.guide!.currentIndex, 1);
+      await userMoves("U'", from: 2000);
+      expect(orchestrator.guide!.currentIndex, 2);
+      await userMoves('F', from: 3000);
+      expect(orchestrator.guide!.statusOf(2), ScrambleMoveStatus.partial);
+
+      expect(guides, hasLength(3));
+      expect(guides.last, same(orchestrator.guide));
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test("un mezzo giro si accetta come due quarti antiorari", () async {
+      scramble = readMoves('R2 U');
+      await startWith(CubeState.solved);
+
+      await userMoves("R' R'");
+
+      expect(orchestrator.guide!.statusOf(0), ScrambleMoveStatus.done);
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test('due facce opposte si accettano in qualunque ordine', () async {
+      scramble = readMoves("R L' U");
+      await startWith(CubeState.solved);
+
+      await userMoves("L' R");
+
+      expect(orchestrator.guide!.currentIndex, 2);
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test('completato lo scramble la guida è completa', () async {
+      await startWith(CubeState.solved);
+
+      await userMoves("R U' F F", from: 5000);
+
+      expect(orchestrator.guide!.isComplete, isTrue);
+      expect(orchestrator.scrambleCompletedAt, 5300);
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(orchestrator.preferences, isNotNull);
+    });
+
+    test(
+      "con facce opposte l'istante è quello della mossa che completa",
+      () async {
+        scramble = readMoves("R L'");
+        await startWith(CubeState.solved);
+
+        await userMoves("L' R", from: 7000);
+
+        expect(orchestrator.guide!.isComplete, isTrue);
+        expect(orchestrator.scrambleCompletedAt, 7100);
+      },
+    );
+
+    test('dopo lo scramble completo le mosse non sono errori', () async {
+      await startWith(CubeState.solved);
+      await userMoves("R U' F F", from: 5000);
+      final guides = collect(orchestrator.guideChanges);
+
+      await userMoves('U', from: 9000);
+
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(orchestrator.scrambleCompletedAt, 5300);
+      expect(guides, isEmpty);
+    });
+
+    test(
+      'una mossa sbagliata scarta lo scramble e chiede di risolvere',
+      () async {
+        await startWith(CubeState.solved);
+        final changes = collect(orchestrator.phaseChanges);
+
+        await userMoves('F');
+
+        expect(orchestrator.phase, SessionPhase.scrambleMistake);
+        expect(orchestrator.guide, isNull);
+        expect(orchestrator.preferences, isNull);
+        expect(orchestrator.scrambleCompletedAt, isNull);
+        expect(changes, [SessionPhase.scrambleMistake]);
+      },
+    );
+
+    test('dopo un errore le mosse non sono più dello scramble', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      await userMoves('U', from: 2000);
+
+      expect(orchestrator.phase, SessionPhase.scrambleMistake);
+      expect(scrambleCalls, 1);
+    });
+
+    test(
+      'risolto il cubo parte un nuovo scramble senza la mossa che lo risolve',
+      () async {
+        await startWith(CubeState.solved);
+        await userMoves('F');
+        final changes = collect(orchestrator.phaseChanges);
+
+        await userMoves("F'", from: 2000);
+
+        expect(orchestrator.phase, SessionPhase.scramble);
+        expect(changes, [SessionPhase.scramble]);
+        expect(scrambleCalls, 2);
+        expect(orientationReads, 2);
+        expect(orchestrator.guide!.doneCount, 0);
+      },
+    );
+
+    test(
+      'un errore che lascia il cubo risolto fa ricominciare subito',
+      () async {
+        scramble = readMoves("R2 L' U F2");
+        await startWith(CubeState.solved);
+        await userMoves('R');
+        final changes = collect(orchestrator.phaseChanges);
+
+        await userMoves("R'", from: 2000);
+
+        expect(changes, [SessionPhase.scrambleMistake, SessionPhase.scramble]);
+        expect(scrambleCalls, 2);
+        expect(orchestrator.guide!.doneCount, 0);
+        expect(orchestrator.guide!.statusOf(0), ScrambleMoveStatus.pending);
+      },
+    );
+
+    test('con lo stato sconosciuto dopo un errore serve la conferma', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      connection.setStateUnknown();
+      await settle();
+      expect(orchestrator.phase, SessionPhase.needsSolvedConfirmation);
+      await orchestrator.confirmSolved();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(scrambleCalls, 2);
+    });
+
+    test(
+      '"Cubo risolto" dopo un errore ricomincia con un nuovo scramble',
+      () async {
+        await startWith(CubeState.solved);
+        await userMoves('F');
+
+        await orchestrator.confirmSolved();
+        await settle();
+
+        expect(connection.state, const KnownCubeState(CubeState.solved));
+        expect(orchestrator.phase, SessionPhase.scramble);
+        expect(scrambleCalls, 2);
+      },
+    );
+
+    test(
+      'la mossa che risolve il cubo non è la prima dello scramble',
+      () async {
+        // Lo scramble comincia con R e il cubo è risolto dalla R: se la mossa
+        // che lo risolve contasse, la guida risulterebbe già avanzata.
+        await startWith(CubeState.solved.apply(readMoves("R'").single));
+        expect(orchestrator.phase, SessionPhase.needsSolvedCube);
+
+        await userMoves('R');
+
+        expect(orchestrator.phase, SessionPhase.scramble);
+        expect(orchestrator.guide!.doneCount, 0);
+        expect(orchestrator.guide!.currentIndex, 0);
+      },
+    );
+
+    test(
+      'annullando mentre lo scramble si calcola lo scramble si scarta',
+      () async {
+        scrambleGate = Completer<void>();
+        await startWith(CubeState.solved);
+        final guides = collect(orchestrator.guideChanges);
+
+        orchestrator.cancelAttempt();
+        scrambleGate!.complete();
+        await settle();
+
+        expect(orchestrator.phase, SessionPhase.idle);
+        expect(orchestrator.guide, isNull);
+        expect(guides, isEmpty);
+      },
+    );
+
+    test('se lo scramble non si trova il tentativo si annulla', () async {
+      scrambleFailure = StateError('nessuno scramble');
+      await connectCube(CubeState.solved);
+      final changes = collect(orchestrator.phaseChanges);
+
+      orchestrator.startAttempt();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.scrambleError, isA<StateError>());
+      expect(orchestrator.guide, isNull);
+      expect(changes, [SessionPhase.scramble, SessionPhase.idle]);
+
+      scrambleFailure = null;
+      expect(orchestrator.startAttempt(), isTrue);
+      expect(orchestrator.scrambleError, isNull);
+    });
+
+    test('la disconnessione durante lo scramble toglie la guida', () async {
+      await startWith(CubeState.solved);
+
+      connection.dropConnection();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.guide, isNull);
+    });
+
+    test('un nuovo tentativo chiede un nuovo scramble', () async {
+      await startWith(CubeState.solved);
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.startAttempt(), isTrue);
+      await settle();
+
+      expect(scrambleCalls, 2);
+      expect(orchestrator.guide!.currentIndex, 0);
+    });
+  });
+
   group('dispose', () {
     test('chiude il flusso delle fasi', () async {
       await orchestrator.dispose();
 
       await expectLater(orchestrator.phaseChanges, emitsDone);
+    });
+
+    test('durante il calcolo dello scramble non dà errori', () async {
+      scrambleGate = Completer<void>();
+      await startWith(CubeState.solved);
+
+      await orchestrator.dispose();
+      scrambleGate!.complete();
+      await settle();
+
+      expect(orchestrator.guide, isNull);
     });
 
     test('dopo dispose lo stato del cubo non muove più la fase', () async {

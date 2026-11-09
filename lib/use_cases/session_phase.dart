@@ -16,11 +16,18 @@ enum SessionPhase {
   /// anche dire con "Cubo risolto" che l'app si sbaglia.
   needsSolvedCube,
 
+  /// L'utente ha sbagliato una mossa dello scramble. Lo scramble è scartato e
+  /// l'app aspetta che l'utente risolva il cubo, come in [needsSolvedCube], per
+  /// ricominciare con un nuovo scramble.
+  scrambleMistake,
+
   /// Il cubo è risolto e le preferenze sono state lette: l'utente esegue lo
-  /// scramble.
+  /// scramble, che prima compare dopo un istante di calcolo.
   scramble;
 
   /// Vero nelle fasi in cui l'app aspetta che il cubo sia risolto.
   bool get isStarting =>
-      this == needsSolvedConfirmation || this == needsSolvedCube;
+      this == needsSolvedConfirmation ||
+      this == needsSolvedCube ||
+      this == scrambleMistake;
 }

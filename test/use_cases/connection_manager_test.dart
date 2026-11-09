@@ -395,6 +395,21 @@ void main() {
     });
   });
 
+  group('mosse', () {
+    test('moves passa le mosse del cubo con il loro istante', () async {
+      final moves = collect(manager.moves);
+      final first = TimedMove(_r, 1200);
+      final second = TimedMove(_r.inverse, 1300);
+
+      connection
+        ..emitMove(first)
+        ..emitMove(second);
+      await settle();
+
+      expect(moves, [first, second]);
+    });
+  });
+
   group('batteria', () {
     test('requestBattery chiede il livello alla connessione', () async {
       await manager.requestBattery();

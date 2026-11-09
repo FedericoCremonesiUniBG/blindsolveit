@@ -54,6 +54,12 @@ class ConnectionManager {
   /// disconnessione. Flusso broadcast.
   Stream<TrackedCubeState> get cubeStateChanges => _connection.stateChanges;
 
+  /// Le mosse che il cubo comunica, ciascuna con il suo istante. Flusso
+  /// broadcast. Il connettore aggiorna lo stato noto prima di comunicare una
+  /// mossa: il cambiamento di [cubeStateChanges] arriva prima della mossa, e
+  /// chi la riceve trova già in [cubeState] lo stato che la include.
+  Stream<TimedMove> get moves => _connection.moves;
+
   /// Lo stato proposto dal cubo e in attesa di conferma, se c'è. Sparisce
   /// quando l'utente risponde, quando il cubo manda una mossa (lo stato
   /// mostrato non è più quello del cubo) e quando la connessione finisce.
