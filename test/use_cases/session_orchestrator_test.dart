@@ -25,6 +25,7 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 
 import '../fixtures/fake_cube_connection.dart';
 import '../fixtures/fake_screen_wake_lock.dart';
+import '../fixtures/fake_user_data_repository.dart';
 import '../fixtures/move_text.dart';
 import '../fixtures/stream_helpers.dart';
 
@@ -75,6 +76,7 @@ class _FixedEvaluator extends AttemptEvaluator {
 void main() {
   late FakeCubeConnection connection;
   late FakeScreenWakeLock wakeLock;
+  late FakeUserDataRepository repository;
   late ConnectionManager manager;
   late SessionOrchestrator orchestrator;
 
@@ -107,6 +109,7 @@ void main() {
   setUp(() {
     connection = FakeCubeConnection();
     wakeLock = FakeScreenWakeLock();
+    repository = FakeUserDataRepository();
     manager = ConnectionManager(connection);
     chosenOrientation = Orientation.standard;
     orientationReads = 0;
@@ -121,6 +124,7 @@ void main() {
       generateScramble: generateScramble,
       now: () => nowMs,
       screenWakeLock: wakeLock,
+      repository: repository,
       lateMovesWait: _lateWait,
       lateMoveTolerance: const Duration(milliseconds: 50),
       readOrientation: () {
@@ -294,6 +298,7 @@ void main() {
         generateScramble: generateScramble,
         now: () => nowMs,
         screenWakeLock: wakeLock,
+        repository: repository,
         readOrientation: () => yellowTop,
       );
       addTearDown(custom.dispose);
@@ -318,6 +323,7 @@ void main() {
         generateScramble: generateScramble,
         now: () => nowMs,
         screenWakeLock: wakeLock,
+        repository: repository,
       );
       addTearDown(plain.dispose);
       await connectCube(CubeState.solved);
@@ -1295,6 +1301,7 @@ void main() {
         generateScramble: generateScramble,
         now: () => nowMs,
         screenWakeLock: wakeLock,
+        repository: repository,
         lateMovesWait: _lateWait,
         evaluator: const _FixedEvaluator(),
       );
@@ -1310,6 +1317,190 @@ void main() {
       expect(custom.phase, SessionPhase.finished);
       expect(custom.result!.outcome, Outcome.dnf);
       expect(custom.result!.totalTime, const Duration(seconds: 1));
+    });
+  });
+
+  group('salvataggio del tentativo', () {
+    test('a fine attesa salva il tentativo con il suo esito', () async {
+      await reachPhase(SessionPhase.finished);
+
+      expect(repository.saved, hasLength(1));
+      expect(repository.saved.single.attempt, same(orchestrator.attempt));
+      expect(repository.saved.single.outcome, orchestrator.result!.outcome);
+    });
+
+    test("salva l'esito del valutatore, non quello dello stato", () async {
+      final custom = SessionOrchestrator(
+        manager,
+        MethodConfigService(),
+        generateScramble: generateScramble,
+        now: () => nowMs,
+        screenWakeLock: wakeLock,
+        repository: repository,
+        lateMovesWait: _lateWait,
+        evaluator: const _FixedEvaluator(),
+      );
+      addTearDown(custom.dispose);
+      await connectCube(CubeState.solved);
+      expect(custom.startAttempt(), isTrue);
+      await settle();
+      // Lo scramble `R U' F2` e poi le sue mosse inverse: il cubo torna
+      // risolto, l'esito vero sarebbe Successo, ma il valutatore dà DNF.
+      await userMoves("R U' F F");
+      await userMoves("F2 U R'", from: 2000);
+      nowMs = 5000;
+      custom.finishAttempt();
+      await _afterWait();
+
+      expect(repository.saved.single.outcome, Outcome.dnf);
+    });
+
+    test('salva la copia delle preferenze del tentativo', () async {
+      chosenOrientation = _yellowTop();
+
+      await reachPhase(SessionPhase.finished);
+
+      expect(
+        repository.saved.single.attempt.preferences,
+        AttemptPreferences(
+          method: Method.oldPochmann,
+          scheme: LetterScheme.speffz,
+          orientation: _yellowTop(),
+        ),
+      );
+    });
+
+    test("dà l'id del salvataggio e lo toglie con il tentativo", () async {
+      await reachPhase(SessionPhase.finished);
+
+      expect(orchestrator.savedAttemptId, 1);
+      expect(orchestrator.saveError, isNull);
+
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.savedAttemptId, isNull);
+    });
+
+    test("non salva prima della fine dell'attesa", () async {
+      await reachPhase(SessionPhase.ending);
+
+      expect(repository.saveCalls, 0);
+      expect(orchestrator.savedAttemptId, isNull);
+    });
+
+    test('resta in attesa finché il salvataggio non è finito', () async {
+      repository.saveGate = Completer<void>();
+      await reachPhase(SessionPhase.ending);
+      await _afterWait();
+
+      expect(repository.saveCalls, 1);
+      expect(orchestrator.phase, SessionPhase.ending);
+      expect(orchestrator.attempt, isNull);
+      expect(orchestrator.result, isNull);
+      expect(orchestrator.savedAttemptId, isNull);
+
+      repository.saveGate!.complete();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.attempt, isNotNull);
+      expect(orchestrator.result, isNotNull);
+      expect(orchestrator.savedAttemptId, 1);
+    });
+
+    test('se il salvataggio fallisce il tentativo finisce lo stesso', () async {
+      final failure = StateError('disco pieno');
+      repository.saveFailure = failure;
+
+      await reachPhase(SessionPhase.finished);
+
+      expect(orchestrator.attempt, isNotNull);
+      expect(orchestrator.result, isNotNull);
+      expect(orchestrator.savedAttemptId, isNull);
+      expect(orchestrator.saveError, same(failure));
+    });
+
+    test("l'errore di salvataggio si toglie con il tentativo", () async {
+      repository.saveFailure = StateError('disco pieno');
+      await reachPhase(SessionPhase.finished);
+
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.saveError, isNull);
+    });
+
+    test('annullare mentre si salva scarta il risultato', () async {
+      repository.saveGate = Completer<void>();
+      await reachPhase(SessionPhase.ending);
+      await _afterWait();
+
+      orchestrator.cancelAttempt();
+      repository.saveGate!.complete();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.result, isNull);
+      expect(orchestrator.savedAttemptId, isNull);
+    });
+
+    test('interrompere mentre si salva scarta il risultato', () async {
+      repository.saveGate = Completer<void>();
+      await reachPhase(SessionPhase.ending);
+      await _afterWait();
+
+      expect(
+        orchestrator.interruptAttempt(InterruptionReason.leftScreen),
+        isTrue,
+      );
+      repository.saveGate!.complete();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.leftScreen);
+      expect(orchestrator.result, isNull);
+      expect(orchestrator.savedAttemptId, isNull);
+    });
+
+    test("un tentativo interrotto durante l'attesa non si salva", () async {
+      await reachPhase(SessionPhase.ending);
+
+      orchestrator.interruptAttempt(InterruptionReason.appInBackground);
+      await _afterWait();
+
+      expect(repository.saveCalls, 0);
+    });
+
+    test('dispose mentre si salva non dà nessun risultato', () async {
+      repository.saveGate = Completer<void>();
+      await reachPhase(SessionPhase.ending);
+      await _afterWait();
+
+      await orchestrator.dispose();
+      repository.saveGate!.complete();
+      await settle();
+
+      expect(orchestrator.result, isNull);
+      expect(orchestrator.savedAttemptId, isNull);
+    });
+
+    test('le mosse arrivate mentre si salva non si contano più', () async {
+      repository.saveGate = Completer<void>();
+      await reachPhase(SessionPhase.memo);
+      nowMs = 5000;
+      expect(orchestrator.finishAttempt(), isTrue);
+      await _afterWait();
+
+      // Una mossa dentro la tolleranza del tocco, ma arrivata a tentativo già
+      // completo e in salvataggio.
+      connection.emitMove(TimedMove(_u, 5020));
+      await settle();
+      repository.saveGate!.complete();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.executionStartedAt, isNull);
+      expect(orchestrator.attempt!.executionStartedAt, isNull);
+      expect(orchestrator.attempt!.moves, isEmpty);
     });
   });
 

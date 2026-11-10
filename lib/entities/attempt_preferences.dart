@@ -8,8 +8,10 @@ import 'package:blindsolveit/entities/orientation.dart';
 /// Si leggono una volta sola, quando il tentativo parte, e non cambiano fino
 /// alla fine: la revisione della solve usa sempre le preferenze del momento in
 /// cui è stata fatta, anche se l'utente le cambia dopo. Le setup moves e gli
-/// algoritmi attivi faranno parte della stessa copia quando se ne deciderà il
-/// formato di salvataggio (card #64).
+/// algoritmi attivi non fanno ancora parte della copia: finché l'utente non
+/// può cambiarli (F8) sono quelli di `SetupMovesManager`, uguali per ogni
+/// tentativo, e F8 li aggiunge alla copia. Il formato con cui la copia si
+/// salva nel database è in `AttemptCodec`.
 ///
 /// Il confronto con `==` guarda i tre valori. `Method` e `LetterScheme` non
 /// definiscono `==`: due preferenze sono uguali solo se hanno lo stesso

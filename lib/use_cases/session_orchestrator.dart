@@ -14,6 +14,7 @@ import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_screen_wake_lock.dart';
+import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
@@ -24,8 +25,8 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// cronometrato": [startAttempt] è `avviaTentativo()`, [confirmSolved] è
 /// `confermaRisolto()`, il controllo dello stato del cubo a ogni cambiamento
 /// è `cuboRisolto()`, [finishAttempt] è `terminaTentativo()` e
-/// [interruptAttempt] è `interrompiTentativo()`. Il salvataggio si aggiunge
-/// con le card seguenti.
+/// [interruptAttempt] è `interrompiTentativo()`; il salvataggio del tentativo
+/// finito è `salvaTentativo()`.
 ///
 /// **Avvio.** Un tentativo parte sempre da cubo risolto. [startAttempt] guarda
 /// lo stato noto del cubo:
@@ -74,8 +75,10 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// mossa conta se il suo istante non supera quello del tocco di più di
 /// `lateMoveTolerance`; le mosse dopo il tocco non fanno parte del tentativo
 /// (lo stato del cubo le segue lo stesso, perché lo tiene il connettore).
-/// Finita l'attesa la fase è [SessionPhase.finished], [attempt] è pronto e
-/// [result] dà l'esito e i tempi, valutati da `AttemptEvaluator`.
+/// Finita l'attesa il tentativo si valuta con `AttemptEvaluator` e si salva
+/// (vedi "Salvataggio"); poi la fase è [SessionPhase.finished], [attempt] è
+/// pronto, [result] dà l'esito e i tempi e [savedAttemptId] l'id del tentativo
+/// salvato.
 ///
 /// L'istante di una mossa contiene il ritardo medio del Bluetooth (qualche
 /// decina di millisecondi), mentre il tocco no: per questo la tolleranza, e
@@ -88,12 +91,26 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// `now` deve contare i millisecondi sulla stessa scala degli istanti delle
 /// mosse: lo stesso orologio che si dà al `SmartCubeConnector`.
 ///
+/// **Salvataggio.** Finita l'attesa delle mosse in ritardo l'orchestratore
+/// valuta il tentativo e lo salva con `repository.saveAttempt`, insieme
+/// all'esito. La fase resta [SessionPhase.ending] finché il salvataggio non è
+/// finito (qualche millisecondo), poi diventa [SessionPhase.finished] e
+/// [savedAttemptId] dà l'id con cui si ritrova il tentativo. Se il salvataggio
+/// fallisce il tentativo finisce lo stesso e il risultato si può mostrare:
+/// [savedAttemptId] è `null` e la causa è in [saveError], perché la schermata
+/// avvisi che il tentativo non è stato salvato. Se invece l'utente annulla o il
+/// tentativo si interrompe proprio mentre si salva, il risultato si scarta ma
+/// il tentativo già scritto resta nel database.
+///
 /// **Preferenze.** Quando il cubo è risolto il SessionOrchestrator legge il
 /// metodo e lo schema da [MethodConfigService] e l'orientazione dalla funzione
 /// `readOrientation`, e le tiene in [preferences] fino alla fine del
-/// tentativo. Senza `readOrientation` vale l'orientazione standard: la
-/// scelta dell'utente arriva con la card #68. Le setup moves e gli algoritmi
-/// si aggiungono alla copia con la card #64.
+/// tentativo; il tentativo salvato ne porta la copia. Senza `readOrientation`
+/// vale l'orientazione standard: la scelta dell'utente arriva con la card #68.
+/// Le setup moves e gli algoritmi attivi non fanno ancora parte della copia:
+/// finché l'utente non può cambiarli (F8) sono quelli di `SetupMovesManager`,
+/// uguali per ogni tentativo, e F8 li aggiunge con un passo di migrazione del
+/// database.
 ///
 /// **Interruzioni.** Un tentativo si interrompe, in qualunque fase tranne
 /// [SessionPhase.finished], per uno di questi motivi ([InterruptionReason]):
@@ -148,6 +165,8 @@ class SessionOrchestrator {
   ///
   /// [screenWakeLock] tiene acceso lo schermo durante il tentativo.
   ///
+  /// [repository] salva il tentativo finito.
+  ///
   /// [lateMovesWait] è l'attesa, dopo il tocco, delle mosse in ritardo: senza,
   /// un secondo. [lateMoveTolerance] è di quanto l'istante di una mossa può
   /// superare quello del tocco e contare ancora: senza, 50 millisecondi.
@@ -158,6 +177,7 @@ class SessionOrchestrator {
     required this._generateScramble,
     required this._now,
     required this._screenWakeLock,
+    required this._repository,
     this._lateMovesWait = const Duration(seconds: 1),
     this._lateMoveTolerance = const Duration(milliseconds: 50),
     this._evaluator = const AttemptEvaluator(),
@@ -180,6 +200,7 @@ class SessionOrchestrator {
   final Future<List<Move>> Function() _generateScramble;
   final int Function() _now;
   final IScreenWakeLock _screenWakeLock;
+  final IUserDataRepository _repository;
   final Duration _lateMovesWait;
   final Duration _lateMoveTolerance;
   final AttemptEvaluator _evaluator;
@@ -221,6 +242,13 @@ class SessionOrchestrator {
 
   Attempt? _attempt;
   AttemptResult? _result;
+  int? _savedAttemptId;
+  Object? _saveError;
+
+  /// Numero del tentativo che si sta salvando, per scartare l'esito di un
+  /// salvataggio quando nel frattempo il tentativo è stato tolto. Cresce a
+  /// ogni [_clearAttempt].
+  int _saveToken = 0;
 
   /// Vero dopo una mossa sbagliata, finché non si torna allo scramble o al
   /// tentativo annullato: serve a distinguere [SessionPhase.scrambleMistake]
@@ -273,6 +301,15 @@ class SessionOrchestrator {
   /// L'esito e i tempi del tentativo finito, in [SessionPhase.finished];
   /// `null` negli altri casi.
   AttemptResult? get result => _result;
+
+  /// L'id con cui il deposito ritrova il tentativo finito, in
+  /// [SessionPhase.finished]; `null` negli altri casi e se il salvataggio è
+  /// fallito ([saveError]).
+  int? get savedAttemptId => _savedAttemptId;
+
+  /// Perché il tentativo finito non si è salvato, se è stato così; `null`
+  /// negli altri casi. Si azzera con il tentativo.
+  Object? get saveError => _saveError;
 
   /// Perché non si è trovato lo scramble, se è stato così. Si azzera a ogni
   /// nuovo tentativo.
@@ -352,7 +389,8 @@ class SessionOrchestrator {
   /// Annulla il tentativo, in qualunque fase, e torna a [SessionPhase.idle]:
   /// quello che c'era si scarta, anche un tentativo finito, insieme al motivo
   /// dell'ultima interruzione. Non è un'interruzione e non dà nessun avviso.
-  /// Non fa niente se non c'è un tentativo.
+  /// Un tentativo finito e già salvato resta nel database. Non fa niente se
+  /// non c'è un tentativo.
   void cancelAttempt() {
     _interruption = null;
     _setPhase(SessionPhase.idle);
@@ -413,7 +451,10 @@ class SessionOrchestrator {
       case SessionPhase.execution:
         _countMove(timed);
       case SessionPhase.ending:
-        if (timed.timestamp <= _tapAt! + _lateMoveTolerance.inMilliseconds) {
+        // Dopo la fine dell'attesa (`_endTimer` è null) il tentativo è già
+        // completo e si sta salvando: le mosse non si contano più.
+        if (_endTimer != null &&
+            timed.timestamp <= _tapAt! + _lateMoveTolerance.inMilliseconds) {
           _countMove(timed);
         }
       case SessionPhase.idle ||
@@ -481,7 +522,8 @@ class SessionOrchestrator {
     _onChange();
   }
 
-  /// L'attesa dopo il tocco è finita: il tentativo è completo.
+  /// L'attesa dopo il tocco è finita: il tentativo è completo. Si valuta e si
+  /// salva; la fase resta [SessionPhase.ending] fino alla fine del salvataggio.
   void _completeAttempt() {
     _endTimer = null;
     if (_disposed || _phase != SessionPhase.ending) {
@@ -501,8 +543,28 @@ class SessionOrchestrator {
       executionStartedAt: _executionStartedAt,
       endedAt: end,
     );
+    unawaited(_saveAndFinish(attempt, _evaluator.evaluate(attempt)));
+  }
+
+  /// Salva il tentativo con il suo esito e poi lo dà per finito, con l'id
+  /// del salvataggio o con la causa dell'errore. Se nel frattempo il tentativo
+  /// è stato tolto (annullato, interrotto, [dispose]) il risultato si scarta.
+  Future<void> _saveAndFinish(Attempt attempt, AttemptResult result) async {
+    final token = _saveToken;
+    int? id;
+    Object? error;
+    try {
+      id = await _repository.saveAttempt(attempt, result.outcome);
+    } catch (caught) {
+      error = caught;
+    }
+    if (_disposed || token != _saveToken || _phase != SessionPhase.ending) {
+      return;
+    }
     _attempt = attempt;
-    _result = _evaluator.evaluate(attempt);
+    _result = result;
+    _savedAttemptId = id;
+    _saveError = error;
     _setPhase(SessionPhase.finished);
   }
 
@@ -591,8 +653,10 @@ class SessionOrchestrator {
   }
 
   /// Scarta le preferenze e tutto ciò che il tentativo ha raccolto, e ferma
-  /// l'attesa della fine.
+  /// l'attesa della fine. Un salvataggio ancora in corso non darà più nessun
+  /// risultato.
   void _clearAttempt() {
+    _saveToken++;
     _endTimer?.cancel();
     _endTimer = null;
     _preferences = null;
@@ -603,6 +667,8 @@ class SessionOrchestrator {
     _tapAt = null;
     _attempt = null;
     _result = null;
+    _savedAttemptId = null;
+    _saveError = null;
   }
 
   /// Chiede uno scramble e lo mette nella guida. [token] dice di quale

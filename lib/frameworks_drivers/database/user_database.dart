@@ -91,7 +91,8 @@ abstract final class UserDatabase {
   /// momento del salvataggio, in millisecondi dal 1970 (UTC). `outcome` è il
   /// nome di un valore di `Outcome`. Metodo, schema di lettere e orientamento
   /// sono la copia delle preferenze con cui il tentativo è stato fatto: sono
-  /// testi, e il loro formato lo fissa la card #64.
+  /// testi, nei formati di `AttemptCodec` (per esempio `old_pochmann`,
+  /// `speffz` e `U-F`).
   ///
   /// `attempt_moves`: le mosse dell'esecuzione di un tentativo, con il loro
   /// istante, in ordine di `position` (da 0). Cancellare un tentativo cancella
