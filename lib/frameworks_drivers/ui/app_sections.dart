@@ -42,6 +42,14 @@ final class AppSection {
 /// chiuderla: così non si può cominciare una seconda attività sulle mosse (un
 /// tentativo, un esercizio, una trascrizione) mentre un'altra è in corso, come
 /// chiede la regola di concorrenza del piano.
+///
+/// La regola vale solo se la schermata di un'attività non offre un modo per
+/// aprirne un'altra: niente barra in basso, menu laterale o schede, e nessun
+/// collegamento ad altre sezioni. Va rispettata anche dal collegamento alla
+/// schermata di connessione: la schermata del tentativo non deve averlo,
+/// perché da lì "Cubo risolto" cambierebbe lo stato del cubo a tentativo in
+/// corso (nel tentativo è disabilitato, regola di concorrenza 3). I test di
+/// `one_activity_rule_test.dart` fissano la parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
