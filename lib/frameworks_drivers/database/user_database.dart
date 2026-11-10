@@ -1,0 +1,122 @@
+import 'package:sqflite/sqflite.dart';
+
+/// Un passo della storia dello schema del database: porta il database da una
+/// versione alla successiva. Il passo di indice 0 crea lo schema della
+/// versione 1, quello di indice 1 lo porta alla versione 2, e così via.
+typedef UserDatabaseMigration = Future<void> Function(Database database);
+
+/// Il database SQLite dei dati dell'utente: dove si trova il file, come si
+/// apre e com'è fatto lo schema.
+///
+/// La versione dello schema è il numero dei passi di migrazione. Un database
+/// nuovo li esegue tutti, nell'ordine; un database già sul telefono, creato da
+/// una versione più vecchia dell'app, esegue solo i passi che gli mancano e
+/// conserva i suoi dati. Quando lo schema cambia, quindi, si aggiunge un passo
+/// in fondo a [defaultMigrations] e non si tocca quelli già scritti: sul
+/// telefono ci sono database fatti con quelli.
+///
+/// Le chiavi esterne sono attive a ogni apertura (SQLite le lascia spente se
+/// non si chiede di accenderle), così una mossa non può restare senza il suo
+/// tentativo.
+///
+/// Questa classe non conosce Riverpod né le entità: apre il database e basta.
+/// Chi legge e scrive i dati è `SqfliteUserDataRepository`.
+abstract final class UserDatabase {
+  /// Il nome del file del database sul telefono.
+  static const String fileName = 'blindsolveit.db';
+
+  /// I passi di migrazione dell'app, nell'ordine. Per ora uno solo, che crea
+  /// lo schema della versione 1.
+  static final List<UserDatabaseMigration> defaultMigrations =
+      List<UserDatabaseMigration>.unmodifiable([_createVersion1]);
+
+  /// La versione dello schema dell'app, cioè il numero dei passi di
+  /// [defaultMigrations].
+  static int get version => defaultMigrations.length;
+
+  /// Apre il database sul file [path] con la fabbrica [dbFactory], e lo crea
+  /// se non c'è. Con [inMemoryDatabasePath] come percorso il database è in
+  /// memoria e sparisce alla chiusura.
+  ///
+  /// [dbFactory] è `databaseFactory` sul telefono; i test passano quella di
+  /// `sqflite_common_ffi`, che gira sul computer. Con [migrations] si
+  /// sostituiscono i passi dell'app: lo fanno solo i test.
+  ///
+  /// Lancia un [ArgumentError] se [migrations] è vuota.
+  static Future<Database> open(
+    DatabaseFactory dbFactory,
+    String path, {
+    List<UserDatabaseMigration>? migrations,
+  }) async {
+    final steps = migrations ?? defaultMigrations;
+    if (steps.isEmpty) {
+      throw ArgumentError('Serve almeno un passo di migrazione');
+    }
+    return dbFactory.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: steps.length,
+        onConfigure: _configure,
+        onCreate: (database, version) => _migrate(database, steps, 0, version),
+        onUpgrade: (database, oldVersion, newVersion) =>
+            _migrate(database, steps, oldVersion, newVersion),
+      ),
+    );
+  }
+
+  /// Accende le chiavi esterne. Va fatto prima di ogni altra cosa, fuori dalle
+  /// transazioni di creazione e di aggiornamento: dentro una transazione
+  /// SQLite ignora il comando.
+  static Future<void> _configure(Database database) =>
+      database.execute('PRAGMA foreign_keys = ON');
+
+  /// Esegue i passi da [from] (compreso) a [to] (escluso).
+  static Future<void> _migrate(
+    Database database,
+    List<UserDatabaseMigration> steps,
+    int from,
+    int to,
+  ) async {
+    for (var step = from; step < to; step++) {
+      await steps[step](database);
+    }
+  }
+
+  /// Lo schema della versione 1: i tentativi e le loro mosse.
+  ///
+  /// `attempts`: un tentativo finito. Gli istanti (`memo_started_at`,
+  /// `execution_started_at`, `ended_at`) sono in millisecondi sulla scala delle
+  /// mosse del cubo, come in `Attempt`; `execution_started_at` è vuoto se
+  /// l'utente ha chiuso il tentativo senza muovere il cubo. `saved_at` è il
+  /// momento del salvataggio, in millisecondi dal 1970 (UTC). `outcome` è il
+  /// nome di un valore di `Outcome`. Metodo, schema di lettere e orientamento
+  /// sono la copia delle preferenze con cui il tentativo è stato fatto: sono
+  /// testi, e il loro formato lo fissa la card #64.
+  ///
+  /// `attempt_moves`: le mosse dell'esecuzione di un tentativo, con il loro
+  /// istante, in ordine di `position` (da 0). Cancellare un tentativo cancella
+  /// le sue mosse.
+  static Future<void> _createVersion1(Database database) async {
+    await database.execute('''
+CREATE TABLE attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  saved_at INTEGER NOT NULL,
+  scramble TEXT NOT NULL,
+  method TEXT NOT NULL,
+  letter_scheme TEXT NOT NULL,
+  orientation TEXT NOT NULL,
+  memo_started_at INTEGER NOT NULL,
+  execution_started_at INTEGER,
+  ended_at INTEGER NOT NULL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('success', 'plusTwo', 'dnf'))
+)''');
+    await database.execute('''
+CREATE TABLE attempt_moves (
+  attempt_id INTEGER NOT NULL REFERENCES attempts (id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  move TEXT NOT NULL,
+  timestamp INTEGER NOT NULL,
+  PRIMARY KEY (attempt_id, position)
+)''');
+  }
+}
