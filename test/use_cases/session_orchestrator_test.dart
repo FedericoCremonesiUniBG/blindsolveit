@@ -18,11 +18,13 @@ import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
+import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
 import 'package:blindsolveit/use_cases/session_orchestrator.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
 
 import '../fixtures/fake_cube_connection.dart';
+import '../fixtures/fake_screen_wake_lock.dart';
 import '../fixtures/move_text.dart';
 import '../fixtures/stream_helpers.dart';
 
@@ -44,6 +46,18 @@ const _lateWait = Duration(milliseconds: 150);
 Future<void> _afterWait() =>
     Future<void>.delayed(const Duration(milliseconds: 250));
 
+/// Le fasi in cui c'è un tentativo da portare avanti: quelle in cui un
+/// tentativo si può interrompere.
+const _activePhases = [
+  SessionPhase.needsSolvedConfirmation,
+  SessionPhase.needsSolvedCube,
+  SessionPhase.scrambleMistake,
+  SessionPhase.scramble,
+  SessionPhase.memo,
+  SessionPhase.execution,
+  SessionPhase.ending,
+];
+
 /// Un valutatore che dà sempre lo stesso risultato, per provare che
 /// l'orchestratore usa quello ricevuto.
 class _FixedEvaluator extends AttemptEvaluator {
@@ -60,6 +74,7 @@ class _FixedEvaluator extends AttemptEvaluator {
 
 void main() {
   late FakeCubeConnection connection;
+  late FakeScreenWakeLock wakeLock;
   late ConnectionManager manager;
   late SessionOrchestrator orchestrator;
 
@@ -91,6 +106,7 @@ void main() {
 
   setUp(() {
     connection = FakeCubeConnection();
+    wakeLock = FakeScreenWakeLock();
     manager = ConnectionManager(connection);
     chosenOrientation = Orientation.standard;
     orientationReads = 0;
@@ -104,6 +120,7 @@ void main() {
       MethodConfigService(),
       generateScramble: generateScramble,
       now: () => nowMs,
+      screenWakeLock: wakeLock,
       lateMovesWait: _lateWait,
       lateMoveTolerance: const Duration(milliseconds: 50),
       readOrientation: () {
@@ -146,6 +163,39 @@ void main() {
       timestamp += 100;
       await settle();
     }
+  }
+
+  /// Porta il tentativo nella fase [phase], con il cubo connesso e in modo che
+  /// ci resti. Per [SessionPhase.ending] il tocco è all'istante 5000; per
+  /// [SessionPhase.finished] si aspetta la fine dell'attesa.
+  Future<void> reachPhase(SessionPhase phase) async {
+    switch (phase) {
+      case SessionPhase.idle:
+        await connectCube();
+      case SessionPhase.needsSolvedConfirmation:
+        await startWith(null);
+      case SessionPhase.needsSolvedCube:
+        await startWith(_afterR());
+      case SessionPhase.scrambleMistake:
+        await startWith(CubeState.solved);
+        await userMoves('F');
+      case SessionPhase.scramble:
+        await startWith(CubeState.solved);
+      case SessionPhase.memo:
+        await startWith(CubeState.solved);
+        await userMoves("R U' F F");
+      case SessionPhase.execution:
+        await reachPhase(SessionPhase.memo);
+        await userMoves('U', from: 2000);
+      case SessionPhase.ending:
+        await reachPhase(SessionPhase.execution);
+        nowMs = 5000;
+        expect(orchestrator.finishAttempt(), isTrue);
+      case SessionPhase.finished:
+        await reachPhase(SessionPhase.ending);
+        await _afterWait();
+    }
+    expect(orchestrator.phase, phase);
   }
 
   // I tre modi in cui un tentativo può partire e la fase che ne segue.
@@ -243,6 +293,7 @@ void main() {
         MethodConfigService(method: otherMethod),
         generateScramble: generateScramble,
         now: () => nowMs,
+        screenWakeLock: wakeLock,
         readOrientation: () => yellowTop,
       );
       addTearDown(custom.dispose);
@@ -266,6 +317,7 @@ void main() {
         MethodConfigService(),
         generateScramble: generateScramble,
         now: () => nowMs,
+        screenWakeLock: wakeLock,
       );
       addTearDown(plain.dispose);
       await connectCube(CubeState.solved);
@@ -858,16 +910,19 @@ void main() {
       expect(orchestrator.memoStartedAt, isNull);
     });
 
-    test('se lo stato noto è sconosciuto serve la conferma', () async {
+    test('se lo stato noto è sconosciuto alla fine dello scramble', () async {
       await startWith(CubeState.solved);
       await userMoves("R U' F");
+      final reasons = collect(orchestrator.interruptions);
 
+      // Lo stato diventa sconosciuto insieme all'ultima mossa dello scramble.
       connection.setStateUnknown();
-      await settle();
       connection.emitMove(TimedMove(readMoves('F').single, 1300));
       await settle();
 
-      expect(orchestrator.phase, SessionPhase.needsSolvedConfirmation);
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.unknownState);
+      expect(reasons, [InterruptionReason.unknownState]);
       expect(orchestrator.memoStartedAt, isNull);
     });
 
@@ -1239,6 +1294,7 @@ void main() {
         MethodConfigService(),
         generateScramble: generateScramble,
         now: () => nowMs,
+        screenWakeLock: wakeLock,
         lateMovesWait: _lateWait,
         evaluator: const _FixedEvaluator(),
       );
@@ -1257,11 +1313,425 @@ void main() {
     });
   });
 
+  group('interruzioni', () {
+    test("all'inizio non c'è nessuna interruzione", () async {
+      await startWith(CubeState.solved);
+
+      expect(orchestrator.interruption, isNull);
+    });
+
+    for (final phase in _activePhases) {
+      test('la disconnessione in ${phase.name} interrompe', () async {
+        await reachPhase(phase);
+        final reasons = collect(orchestrator.interruptions);
+        final changes = collect(orchestrator.phaseChanges);
+
+        // Il cubo che si disconnette torna prima sconosciuto e poi non
+        // connesso: il motivo è uno solo, la disconnessione.
+        connection.dropConnection();
+        await settle();
+        if (phase == SessionPhase.ending) {
+          await _afterWait();
+        }
+
+        expect(orchestrator.phase, SessionPhase.idle);
+        expect(orchestrator.interruption, InterruptionReason.disconnected);
+        expect(reasons, [InterruptionReason.disconnected]);
+        expect(changes.last, SessionPhase.idle);
+        expect(orchestrator.attempt, isNull);
+        expect(orchestrator.preferences, isNull);
+      });
+    }
+
+    test('a tentativo finito la disconnessione non interrompe', () async {
+      await reachPhase(SessionPhase.finished);
+      final reasons = collect(orchestrator.interruptions);
+
+      connection.dropConnection();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.result, isNotNull);
+      expect(orchestrator.interruption, isNull);
+      expect(reasons, isEmpty);
+    });
+
+    for (final phase in [
+      SessionPhase.scramble,
+      SessionPhase.memo,
+      SessionPhase.execution,
+      SessionPhase.ending,
+    ]) {
+      test('lo stato sconosciuto in ${phase.name} interrompe', () async {
+        await reachPhase(phase);
+        final reasons = collect(orchestrator.interruptions);
+
+        connection.setStateUnknown();
+        await settle();
+        await _afterWait();
+
+        expect(orchestrator.phase, SessionPhase.idle);
+        expect(orchestrator.interruption, InterruptionReason.unknownState);
+        expect(reasons, [InterruptionReason.unknownState]);
+        expect(orchestrator.attempt, isNull);
+        expect(orchestrator.preferences, isNull);
+        expect(orchestrator.guide, isNull);
+        expect(orchestrator.memoStartedAt, isNull);
+      });
+    }
+
+    test('lo stato sconosciuto a scramble non pronto interrompe', () async {
+      scrambleGate = Completer<void>();
+      await startWith(CubeState.solved);
+      final guides = collect(orchestrator.guideChanges);
+
+      connection.setStateUnknown();
+      await settle();
+      scrambleGate!.complete();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.unknownState);
+      expect(orchestrator.guide, isNull);
+      expect(guides, isEmpty);
+    });
+
+    for (final phase in [
+      SessionPhase.needsSolvedCube,
+      SessionPhase.scrambleMistake,
+    ]) {
+      test('in ${phase.name} lo stato sconosciuto non interrompe', () async {
+        await reachPhase(phase);
+        final reasons = collect(orchestrator.interruptions);
+
+        connection.setStateUnknown();
+        await settle();
+
+        expect(orchestrator.phase, SessionPhase.needsSolvedConfirmation);
+        expect(orchestrator.interruption, isNull);
+        expect(reasons, isEmpty);
+      });
+    }
+
+    test('senza scramble il motivo è scrambleUnavailable', () async {
+      scrambleFailure = StateError('nessuno scramble');
+      await connectCube(CubeState.solved);
+      final reasons = collect(orchestrator.interruptions);
+
+      orchestrator.startAttempt();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      const expected = InterruptionReason.scrambleUnavailable;
+      expect(orchestrator.interruption, expected);
+      expect(orchestrator.scrambleError, isA<StateError>());
+      expect(reasons, [expected]);
+    });
+
+    for (final reason in [
+      InterruptionReason.leftScreen,
+      InterruptionReason.appInBackground,
+    ]) {
+      for (final phase in _activePhases) {
+        test('${reason.name} in ${phase.name} interrompe', () async {
+          await reachPhase(phase);
+          final reasons = collect(orchestrator.interruptions);
+          final changes = collect(orchestrator.phaseChanges);
+
+          expect(orchestrator.interruptAttempt(reason), isTrue);
+          await settle();
+
+          expect(orchestrator.phase, SessionPhase.idle);
+          expect(orchestrator.interruption, reason);
+          expect(reasons, [reason]);
+          expect(changes, [SessionPhase.idle]);
+          expect(orchestrator.preferences, isNull);
+          expect(orchestrator.guide, isNull);
+          expect(orchestrator.memoStartedAt, isNull);
+          expect(orchestrator.executionStartedAt, isNull);
+        });
+      }
+    }
+
+    test('senza un tentativo interruptAttempt non fa niente', () async {
+      await connectCube();
+      final reasons = collect(orchestrator.interruptions);
+      final changes = collect(orchestrator.phaseChanges);
+
+      final interrupted = orchestrator.interruptAttempt(
+        InterruptionReason.leftScreen,
+      );
+      await settle();
+
+      expect(interrupted, isFalse);
+      expect(orchestrator.interruption, isNull);
+      expect(reasons, isEmpty);
+      expect(changes, isEmpty);
+    });
+
+    test('a tentativo finito interruptAttempt non fa niente', () async {
+      await reachPhase(SessionPhase.finished);
+      final reasons = collect(orchestrator.interruptions);
+
+      final interrupted = orchestrator.interruptAttempt(
+        InterruptionReason.appInBackground,
+      );
+      await settle();
+
+      expect(interrupted, isFalse);
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.attempt, isNotNull);
+      expect(orchestrator.result, isNotNull);
+      expect(orchestrator.interruption, isNull);
+      expect(reasons, isEmpty);
+    });
+
+    test("interrompendo nell'attesa il tentativo non si completa", () async {
+      await reachPhase(SessionPhase.ending);
+
+      orchestrator.interruptAttempt(InterruptionReason.leftScreen);
+      await _afterWait();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.attempt, isNull);
+      expect(orchestrator.result, isNull);
+    });
+
+    test("dopo un'interruzione le mosse del cubo non contano", () async {
+      await reachPhase(SessionPhase.memo);
+      orchestrator.interruptAttempt(InterruptionReason.leftScreen);
+
+      await userMoves('U', from: 2000);
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.executionStartedAt, isNull);
+      expect(orchestrator.attempt, isNull);
+    });
+
+    test('una seconda interruzione non cambia il motivo della prima', () async {
+      await reachPhase(SessionPhase.execution);
+      final reasons = collect(orchestrator.interruptions);
+
+      expect(
+        orchestrator.interruptAttempt(InterruptionReason.leftScreen),
+        isTrue,
+      );
+      expect(
+        orchestrator.interruptAttempt(InterruptionReason.appInBackground),
+        isFalse,
+      );
+      connection.dropConnection();
+      await settle();
+
+      expect(orchestrator.interruption, InterruptionReason.leftScreen);
+      expect(reasons, [InterruptionReason.leftScreen]);
+    });
+
+    test("un nuovo tentativo toglie l'interruzione", () async {
+      await reachPhase(SessionPhase.scramble);
+      orchestrator.interruptAttempt(InterruptionReason.appInBackground);
+      expect(orchestrator.interruption, InterruptionReason.appInBackground);
+
+      expect(orchestrator.startAttempt(), isTrue);
+
+      expect(orchestrator.interruption, isNull);
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test("annullare un tentativo in corso non è un'interruzione", () async {
+      await reachPhase(SessionPhase.scramble);
+      final reasons = collect(orchestrator.interruptions);
+
+      orchestrator.cancelAttempt();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, isNull);
+      expect(reasons, isEmpty);
+    });
+
+    test("annullare toglie l'avviso di un'interruzione", () async {
+      await reachPhase(SessionPhase.execution);
+      orchestrator.interruptAttempt(InterruptionReason.leftScreen);
+      expect(orchestrator.interruption, InterruptionReason.leftScreen);
+
+      orchestrator.cancelAttempt();
+
+      expect(orchestrator.interruption, isNull);
+    });
+  });
+
+  group('schermo acceso', () {
+    test("all'inizio lo schermo non è tenuto acceso", () async {
+      await connectCube(CubeState.solved);
+
+      expect(wakeLock.calls, isEmpty);
+      expect(wakeLock.isOn, isFalse);
+    });
+
+    test('se il tentativo non parte lo schermo non cambia', () async {
+      expect(orchestrator.startAttempt(), isFalse);
+      await settle();
+
+      expect(wakeLock.calls, isEmpty);
+    });
+
+    for (final phase in _activePhases) {
+      test('in ${phase.name} lo schermo è acceso una volta sola', () async {
+        await reachPhase(phase);
+
+        expect(wakeLock.isOn, isTrue);
+        expect(wakeLock.calls, ['enable']);
+      });
+    }
+
+    test('lo schermo resta acceso fino alla fine e poi si spegne', () async {
+      await reachPhase(SessionPhase.ending);
+      expect(wakeLock.isOn, isTrue);
+
+      await _afterWait();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(wakeLock.isOn, isFalse);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+
+    for (final phase in _activePhases) {
+      test('annullando in ${phase.name} lo schermo si spegne', () async {
+        await reachPhase(phase);
+
+        orchestrator.cancelAttempt();
+
+        expect(wakeLock.isOn, isFalse);
+        expect(wakeLock.calls, ['enable', 'disable']);
+      });
+    }
+
+    for (final phase in _activePhases) {
+      test('la disconnessione in ${phase.name} spegne lo schermo', () async {
+        await reachPhase(phase);
+
+        connection.dropConnection();
+        await settle();
+
+        expect(wakeLock.isOn, isFalse);
+        expect(wakeLock.calls, ['enable', 'disable']);
+      });
+    }
+
+    test("un'interruzione spegne lo schermo", () async {
+      await reachPhase(SessionPhase.memo);
+
+      orchestrator.interruptAttempt(InterruptionReason.appInBackground);
+
+      expect(wakeLock.isOn, isFalse);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+
+    test('uno stato che torna sconosciuto spegne lo schermo', () async {
+      await reachPhase(SessionPhase.execution);
+
+      connection.setStateUnknown();
+      await settle();
+
+      expect(wakeLock.isOn, isFalse);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+
+    test('se lo scramble non si trova lo schermo si spegne', () async {
+      scrambleFailure = StateError('nessuno scramble');
+      await connectCube(CubeState.solved);
+
+      orchestrator.startAttempt();
+      await settle();
+
+      expect(wakeLock.isOn, isFalse);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+
+    test('un nuovo tentativo dopo la fine riaccende lo schermo', () async {
+      await reachPhase(SessionPhase.finished);
+
+      expect(orchestrator.startAttempt(), isTrue);
+
+      expect(wakeLock.isOn, isTrue);
+      expect(wakeLock.calls, ['enable', 'disable', 'enable']);
+    });
+
+    test('dispose durante il tentativo spegne lo schermo', () async {
+      await reachPhase(SessionPhase.memo);
+
+      await orchestrator.dispose();
+
+      expect(wakeLock.isOn, isFalse);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+
+    test('dispose senza un tentativo non tocca lo schermo', () async {
+      await connectCube(CubeState.solved);
+
+      await orchestrator.dispose();
+
+      expect(wakeLock.calls, isEmpty);
+    });
+
+    test('dopo dispose un nuovo tentativo non accende lo schermo', () async {
+      await connectCube(CubeState.solved);
+      await orchestrator.dispose();
+
+      orchestrator.startAttempt();
+      await settle();
+
+      expect(wakeLock.calls, isEmpty);
+    });
+
+    test('se lo schermo non si accende il tentativo va avanti', () async {
+      wakeLock.enableFailure = StateError('wakelock');
+      await reachPhase(SessionPhase.execution);
+
+      nowMs = 5000;
+      orchestrator.finishAttempt();
+      await _afterWait();
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.result, isNotNull);
+    });
+
+    test('se lo schermo non si spegne il tentativo finisce', () async {
+      wakeLock.disableFailure = StateError('wakelock');
+
+      await reachPhase(SessionPhase.finished);
+
+      expect(orchestrator.phase, SessionPhase.finished);
+      expect(orchestrator.result, isNotNull);
+      expect(wakeLock.calls, ['enable', 'disable']);
+    });
+  });
+
   group('dispose', () {
     test('chiude il flusso delle fasi', () async {
       await orchestrator.dispose();
 
       await expectLater(orchestrator.phaseChanges, emitsDone);
+    });
+
+    test('chiude il flusso delle interruzioni', () async {
+      await orchestrator.dispose();
+
+      await expectLater(orchestrator.interruptions, emitsDone);
+    });
+
+    test('dopo dispose interruptAttempt non fa niente', () async {
+      await reachPhase(SessionPhase.scramble);
+      await orchestrator.dispose();
+
+      final interrupted = orchestrator.interruptAttempt(
+        InterruptionReason.leftScreen,
+      );
+
+      expect(interrupted, isFalse);
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(orchestrator.interruption, isNull);
     });
 
     test('durante il calcolo dello scramble non dà errori', () async {

@@ -36,5 +36,20 @@ void main() {
       expect(SessionPhase.needsSolvedCube.isAttempt, isFalse);
       expect(SessionPhase.scrambleMistake.isAttempt, isFalse);
     });
+
+    test('da needsSolvedConfirmation a ending isActive è vero', () {
+      expect(SessionPhase.needsSolvedConfirmation.isActive, isTrue);
+      expect(SessionPhase.needsSolvedCube.isActive, isTrue);
+      expect(SessionPhase.scrambleMistake.isActive, isTrue);
+      expect(SessionPhase.scramble.isActive, isTrue);
+      expect(SessionPhase.memo.isActive, isTrue);
+      expect(SessionPhase.execution.isActive, isTrue);
+      expect(SessionPhase.ending.isActive, isTrue);
+    });
+
+    test('senza tentativo e a tentativo finito isActive è falso', () {
+      expect(SessionPhase.idle.isActive, isFalse);
+      expect(SessionPhase.finished.isActive, isFalse);
+    });
   });
 }

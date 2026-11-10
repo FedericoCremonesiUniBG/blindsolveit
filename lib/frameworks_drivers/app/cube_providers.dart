@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:blindsolveit/frameworks_drivers/device/wakelock_plus_screen_wake_lock.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/universal_ble_gan_transport.dart';
@@ -11,6 +12,7 @@ import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.d
 import 'package:blindsolveit/interface_adapters/smart_cube_connector.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
+import 'package:blindsolveit/use_cases/interfaces/i_screen_wake_lock.dart';
 
 // I provider collegano ogni interfaccia alla classe che la realizza, in un
 // solo punto dell'app. Ognuno crea il suo oggetto una volta sola, quando
@@ -78,4 +80,11 @@ final liveCubePresenterProvider = Provider<LiveCubePresenter>((ref) {
   );
   ref.onDispose(presenter.dispose);
   return presenter;
+});
+
+/// Il blocco dello schermo, che il SessionOrchestrator usa per tenerlo acceso
+/// durante il tentativo: `wakelock_plus` dietro l'interfaccia
+/// [IScreenWakeLock]. Il provider dell'orchestratore lo legge (card #66).
+final screenWakeLockProvider = Provider<IScreenWakeLock>((ref) {
+  return const WakelockPlusScreenWakeLock();
 });

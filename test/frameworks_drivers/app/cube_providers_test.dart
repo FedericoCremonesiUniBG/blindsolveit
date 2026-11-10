@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
+import 'package:blindsolveit/frameworks_drivers/device/wakelock_plus_screen_wake_lock.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/gan_cube_driver.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/i_gan_transport.dart';
 import 'package:blindsolveit/frameworks_drivers/gan_driver/universal_ble_gan_transport.dart';
@@ -18,6 +19,7 @@ import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import '../../fixtures/fake_cube_connection.dart';
 import '../../fixtures/fake_cube_driver.dart';
 import '../../fixtures/fake_gan_transport.dart';
+import '../../fixtures/fake_screen_wake_lock.dart';
 import '../../fixtures/stream_helpers.dart';
 
 const _device = ScannedDevice(id: 'cube-1', name: 'GANi4_prova');
@@ -149,6 +151,26 @@ void main() {
       // R porta la colonna destra della faccia davanti in alto.
       expect(renderer.stickerColor(Face.up, 2), cubeFaceColors[Face.front]);
       expect(renderer.stickerColor(Face.up, 0), cubeFaceColors[Face.up]);
+    });
+  });
+
+  group('schermo acceso', () {
+    test('senza sostituzioni lo schermo si blocca con wakelock_plus', () {
+      final container = ProviderContainer.test();
+
+      expect(
+        container.read(screenWakeLockProvider),
+        isA<WakelockPlusScreenWakeLock>(),
+      );
+    });
+
+    test('il blocco dello schermo si può sostituire', () {
+      final fake = FakeScreenWakeLock();
+      final container = ProviderContainer.test(
+        overrides: [screenWakeLockProvider.overrideWithValue(fake)],
+      );
+
+      expect(container.read(screenWakeLockProvider), same(fake));
     });
   });
 

@@ -1,3 +1,5 @@
+import 'package:blindsolveit/use_cases/interruption_reason.dart';
+
 abstract final class AppStrings {
   static const appTitle = 'BlindSolveIT';
 
@@ -71,4 +73,29 @@ abstract final class AppStrings {
   static const connectionKnownState = 'Stato del cubo';
   static const connectionUnknownState = 'Stato del cubo sconosciuto';
   static const connectionSolved = 'Cubo risolto';
+
+  // Tentativo interrotto (card #62)
+  static const attemptInterruptedDisconnected =
+      'Cubo disconnesso: tentativo interrotto e non salvato.';
+  static const attemptInterruptedUnknownState =
+      "Alcune mosse non sono arrivate e l'app non conosce più lo stato del "
+      "cubo: tentativo interrotto e non salvato. Risolvere il cubo e "
+      "confermarlo prima di riprovare.";
+  static const attemptInterruptedLeftScreen =
+      'Schermata chiusa: tentativo interrotto e non salvato.';
+  static const attemptInterruptedInBackground =
+      'App andata in secondo piano: tentativo interrotto e non salvato.';
+  static const attemptInterruptedNoScramble =
+      'Scramble non disponibile: tentativo interrotto. Riprovare.';
+
+  /// Il testo che spiega all'utente perché il tentativo si è interrotto.
+  static String attemptInterruption(InterruptionReason reason) {
+    return switch (reason) {
+      InterruptionReason.disconnected => attemptInterruptedDisconnected,
+      InterruptionReason.unknownState => attemptInterruptedUnknownState,
+      InterruptionReason.leftScreen => attemptInterruptedLeftScreen,
+      InterruptionReason.appInBackground => attemptInterruptedInBackground,
+      InterruptionReason.scrambleUnavailable => attemptInterruptedNoScramble,
+    };
+  }
 }

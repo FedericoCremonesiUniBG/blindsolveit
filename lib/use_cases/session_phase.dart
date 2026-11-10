@@ -47,6 +47,11 @@ enum SessionPhase {
       this == needsSolvedCube ||
       this == scrambleMistake;
 
+  /// Vero in ogni fase in cui c'è un tentativo da portare avanti, dall'attesa
+  /// del cubo risolto a [ending]. Falso in [idle] e in [finished]. Sono le fasi
+  /// in cui lo schermo resta acceso e in cui un tentativo si può interrompere.
+  bool get isActive => this != idle && this != finished;
+
   /// Vero dallo scramble al tentativo finito: le fasi in cui ci sono le
   /// preferenze e i dati del tentativo.
   bool get isAttempt =>

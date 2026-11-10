@@ -13,6 +13,8 @@ import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
+import 'package:blindsolveit/use_cases/interfaces/i_screen_wake_lock.dart';
+import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
 
@@ -21,8 +23,9 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// Realizza il componente SessionOrchestrator del Sequence diagram "Tentativo
 /// cronometrato": [startAttempt] è `avviaTentativo()`, [confirmSolved] è
 /// `confermaRisolto()`, il controllo dello stato del cubo a ogni cambiamento
-/// è `cuboRisolto()` e [finishAttempt] è `terminaTentativo()`. L'interruzione
-/// con il suo avviso e il salvataggio si aggiungono con le card seguenti.
+/// è `cuboRisolto()`, [finishAttempt] è `terminaTentativo()` e
+/// [interruptAttempt] è `interrompiTentativo()`. Il salvataggio si aggiunge
+/// con le card seguenti.
 ///
 /// **Avvio.** Un tentativo parte sempre da cubo risolto. [startAttempt] guarda
 /// lo stato noto del cubo:
@@ -51,16 +54,17 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// correzioni al posto del nuovo inizio sono la card #67.
 ///
 /// Se lo scramble non si trova (`generateScramble` fallisce) il tentativo si
-/// annulla e la causa resta in [scrambleError] fino al tentativo successivo;
-/// il messaggio all'utente è della card #62.
+/// interrompe per [InterruptionReason.scrambleUnavailable] e la causa resta in
+/// [scrambleError] fino al tentativo successivo.
 ///
 /// **Memo ed esecuzione.** Quando l'ultima mossa dello scramble è eseguita
 /// l'app controlla che lo stato noto del cubo sia quello dello scramble; se è
-/// sconosciuto o diverso lo scramble si scarta come per una mossa sbagliata.
-/// Altrimenti parte la memo ([SessionPhase.memo]) dall'istante di quella mossa
-/// ([memoStartedAt]). La prima mossa del cubo dopo lo scramble è l'inizio
-/// dell'esecuzione ([SessionPhase.execution], [executionStartedAt]), come
-/// vuole la regola WCA B4a1. Da lì ogni mossa si registra con il suo istante.
+/// sconosciuto il tentativo si interrompe, se è diverso lo scramble si scarta
+/// come per una mossa sbagliata. Altrimenti parte la memo
+/// ([SessionPhase.memo]) dall'istante di quella mossa ([memoStartedAt]). La
+/// prima mossa del cubo dopo lo scramble è l'inizio dell'esecuzione
+/// ([SessionPhase.execution], [executionStartedAt]), come vuole la regola WCA
+/// B4a1. Da lì ogni mossa si registra con il suo istante.
 ///
 /// **Fine.** L'utente chiude il tentativo toccando lo schermo
 /// ([finishAttempt]), in memo o in esecuzione. L'istante del tocco si legge
@@ -91,21 +95,45 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// scelta dell'utente arriva con la card #68. Le setup moves e gli algoritmi
 /// si aggiungono alla copia con la card #64.
 ///
-/// **Disconnessione.** Se il cubo non è più connesso il tentativo si annulla,
-/// in qualunque fase tranne [SessionPhase.finished], e quello che c'era si
-/// scarta. L'avviso all'utente e le altre cause di interruzione (uscita dalla
-/// schermata, app in background) sono della card #62. Alla disconnessione lo
-/// stato noto torna sconosciuto un istante prima che la connessione risulti
-/// chiusa, quindi in attesa può comparire per un attimo
-/// [SessionPhase.needsSolvedConfirmation] prima di [SessionPhase.idle].
+/// **Interruzioni.** Un tentativo si interrompe, in qualunque fase tranne
+/// [SessionPhase.finished], per uno di questi motivi ([InterruptionReason]):
+/// - il cubo si disconnette;
+/// - lo stato noto del cubo torna sconosciuto durante lo scramble, la memo,
+///   l'esecuzione o l'attesa della fine: il connettore non ha recuperato delle
+///   mosse perse (per esempio a cavallo del numero di serie 255-0), il
+///   tentativo non sarebbe attendibile e l'app non sa più in che stato sia il
+///   cubo. Nelle fasi di attesa dell'avvio lo stato sconosciuto non interrompe:
+///   serve solo la conferma;
+/// - la schermata lo chiede con [interruptAttempt], perché l'utente l'ha
+///   lasciata o l'app è andata in background;
+/// - lo scramble non si trova.
+///
+/// Il tentativo interrotto si scarta e non si salva. La fase torna
+/// [SessionPhase.idle]; il motivo resta in [interruption] fino al tentativo
+/// successivo ([startAttempt]) o a [cancelAttempt] e arriva su [interruptions],
+/// perché la schermata avvisi l'utente. Annullare di proposito con
+/// [cancelAttempt] non è un'interruzione e non dà nessun avviso. A tentativo
+/// finito niente interrompe più: il risultato resta finché l'utente non
+/// annulla o ne avvia un altro.
+///
+/// Alla disconnessione lo stato noto torna sconosciuto un istante prima che la
+/// connessione risulti chiusa. Lo stato si guarda un momento dopo il suo
+/// cambiamento (vedi sopra), quando la connessione è già chiusa: il motivo è
+/// la disconnessione, una sola volta, e non lo stato sconosciuto.
+///
+/// **Schermo acceso.** Dall'avvio del tentativo alla sua fine
+/// ([SessionPhase.isActive]) l'orchestratore chiede a `screenWakeLock` di
+/// tenere acceso lo schermo, e lo lascia spegnere quando il tentativo finisce,
+/// si annulla o si interrompe, e con [dispose]. Se il telefono rifiuta la
+/// richiesta il tentativo va avanti lo stesso.
 ///
 /// **Quello che non fa.** Non confronta lo stato noto con quello che il cubo
 /// manda da solo (la "verifica continua" del piano): se il reset dello stato
 /// interno non è riuscito dopo "Cubo risolto", il cubo continua a mandare uno
 /// stato diverso da quello vero e ogni avvio verrebbe rifiutato a torto.
-/// Durante lo scramble, la memo e l'esecuzione ignora i cambiamenti dello
-/// stato del cubo, che sono le mosse dell'utente: come trattare uno stato che
-/// torna sconosciuto in quei momenti si decide nella card #62.
+/// Durante lo scramble, la memo e l'esecuzione i cambiamenti dello stato del
+/// cubo sono le mosse dell'utente e si ignorano, tranne il ritorno a
+/// sconosciuto.
 class SessionOrchestrator {
   /// Crea l'orchestratore e si mette in ascolto dello stato del cubo, della
   /// connessione e delle mosse di [_manager]. Il tentativo non parte finché
@@ -118,6 +146,8 @@ class SessionOrchestrator {
   /// [now] dà l'istante corrente in millisecondi, sulla scala degli istanti
   /// delle mosse del cubo; serve a leggere l'istante del tocco.
   ///
+  /// [screenWakeLock] tiene acceso lo schermo durante il tentativo.
+  ///
   /// [lateMovesWait] è l'attesa, dopo il tocco, delle mosse in ritardo: senza,
   /// un secondo. [lateMoveTolerance] è di quanto l'istante di una mossa può
   /// superare quello del tocco e contare ancora: senza, 50 millisecondi.
@@ -127,6 +157,7 @@ class SessionOrchestrator {
     this._methodConfig, {
     required this._generateScramble,
     required this._now,
+    required this._screenWakeLock,
     this._lateMovesWait = const Duration(seconds: 1),
     this._lateMoveTolerance = const Duration(milliseconds: 50),
     this._evaluator = const AttemptEvaluator(),
@@ -148,6 +179,7 @@ class SessionOrchestrator {
   final MethodConfigService _methodConfig;
   final Future<List<Move>> Function() _generateScramble;
   final int Function() _now;
+  final IScreenWakeLock _screenWakeLock;
   final Duration _lateMovesWait;
   final Duration _lateMoveTolerance;
   final AttemptEvaluator _evaluator;
@@ -161,11 +193,17 @@ class SessionOrchestrator {
       StreamController<SessionPhase>.broadcast();
   final StreamController<ScrambleGuide> _guideChanges =
       StreamController<ScrambleGuide>.broadcast();
+  final StreamController<InterruptionReason> _interruptions =
+      StreamController<InterruptionReason>.broadcast();
 
   SessionPhase _phase = SessionPhase.idle;
   AttemptPreferences? _preferences;
   ScrambleGuide? _guide;
   Object? _scrambleError;
+  InterruptionReason? _interruption;
+
+  /// Vero se lo schermo è stato chiesto acceso e non ancora lasciato spegnere.
+  bool _screenOn = false;
 
   /// Lo scramble eseguito, dalla memo in poi.
   List<Move>? _scramble;
@@ -240,6 +278,14 @@ class SessionOrchestrator {
   /// nuovo tentativo.
   Object? get scrambleError => _scrambleError;
 
+  /// Perché l'ultimo tentativo si è interrotto, se è successo. Si azzera a
+  /// ogni nuovo tentativo e con [cancelAttempt].
+  InterruptionReason? get interruption => _interruption;
+
+  /// Ogni interruzione di un tentativo, con il suo motivo; quando arriva la
+  /// fase è già [SessionPhase.idle]. Flusso broadcast.
+  Stream<InterruptionReason> get interruptions => _interruptions.stream;
+
   /// Avvia un tentativo. Dà vero se è partito, falso se un tentativo è già in
   /// corso o se il cubo non è connesso. A tentativo finito ne avvia uno
   /// nuovo, e il risultato del precedente si perde.
@@ -254,6 +300,7 @@ class SessionOrchestrator {
       return false;
     }
     _scrambleError = null;
+    _interruption = null;
     _setPhase(_phaseForCube());
     return true;
   }
@@ -286,40 +333,65 @@ class SessionOrchestrator {
     return true;
   }
 
+  /// La schermata chiede di interrompere il tentativo, perché l'utente l'ha
+  /// lasciata ([InterruptionReason.leftScreen]) o l'app è andata in background
+  /// ([InterruptionReason.appInBackground]). Vale in ogni fase in cui c'è un
+  /// tentativo da portare avanti ([SessionPhase.isActive]): il tentativo si
+  /// scarta, la fase torna [SessionPhase.idle] e il motivo è in [interruption]
+  /// e su [interruptions]. Dà vero se ha interrotto un tentativo; falso se non
+  /// c'era niente da interrompere, anche a tentativo finito (per toglierlo c'è
+  /// [cancelAttempt]).
+  bool interruptAttempt(InterruptionReason reason) {
+    if (_disposed || !_phase.isActive) {
+      return false;
+    }
+    _interrupt(reason);
+    return true;
+  }
+
   /// Annulla il tentativo, in qualunque fase, e torna a [SessionPhase.idle]:
-  /// quello che c'era si scarta, anche un tentativo finito. Non fa niente se
-  /// non c'è un tentativo.
+  /// quello che c'era si scarta, anche un tentativo finito, insieme al motivo
+  /// dell'ultima interruzione. Non è un'interruzione e non dà nessun avviso.
+  /// Non fa niente se non c'è un tentativo.
   void cancelAttempt() {
+    _interruption = null;
     _setPhase(SessionPhase.idle);
   }
 
-  /// Smette di ascoltare il [ConnectionManager], ferma l'attesa della fine e
-  /// chiude i flussi di [phaseChanges] e [guideChanges]. Non chiude la
-  /// connessione con il cubo.
+  /// Smette di ascoltare il [ConnectionManager], ferma l'attesa della fine,
+  /// lascia spegnere lo schermo e chiude i flussi di [phaseChanges],
+  /// [guideChanges] e [interruptions]. Non chiude la connessione con il cubo.
   Future<void> dispose() async {
     _disposed = true;
     _endTimer?.cancel();
     _endTimer = null;
+    if (_screenOn) {
+      _screenOn = false;
+      await _requestScreen(keepOn: false);
+    }
     await _stateSubscription.cancel();
     await _statusSubscription.cancel();
     await _moveSubscription.cancel();
     await _changes.close();
     await _guideChanges.close();
+    await _interruptions.close();
   }
 
   /// Lo stato del cubo o della connessione è cambiato.
   void _onChange() {
-    if (_disposed ||
-        _phase == SessionPhase.idle ||
-        _phase == SessionPhase.finished) {
+    if (_disposed || !_phase.isActive) {
       return;
     }
     if (_manager.status is! Connected) {
-      _setPhase(SessionPhase.idle);
+      _interrupt(InterruptionReason.disconnected);
       return;
     }
     if (_phase.isStarting) {
       _setPhase(_phaseForCube());
+      return;
+    }
+    if (_manager.cubeState is! KnownCubeState) {
+      _interrupt(InterruptionReason.unknownState);
     }
   }
 
@@ -380,11 +452,19 @@ class SessionOrchestrator {
 
   /// L'ultima mossa dello scramble è stata eseguita, all'istante
   /// [timestamp]: se lo stato noto del cubo è quello dello scramble parte la
-  /// memo, altrimenti lo scramble si scarta.
+  /// memo; se è diverso lo scramble si scarta; se è sconosciuto il tentativo
+  /// si interrompe.
   void _completeScramble(List<Move> scramble, int timestamp) {
     final state = _manager.cubeState;
-    final expected = CubeState.solved.applyAll(scramble);
-    if (state is! KnownCubeState || state.state != expected) {
+    if (state is! KnownCubeState) {
+      _interrupt(
+        _manager.status is Connected
+            ? InterruptionReason.unknownState
+            : InterruptionReason.disconnected,
+      );
+      return;
+    }
+    if (state.state != CubeState.solved.applyAll(scramble)) {
       _failScramble();
       return;
     }
@@ -452,6 +532,7 @@ class SessionOrchestrator {
       _clearScramble();
     }
     _phase = next;
+    _setScreenOn(next.isActive);
     if (!next.isAttempt) {
       _clearAttempt();
     }
@@ -474,6 +555,39 @@ class SessionOrchestrator {
     _scrambleToken++;
     _guide = null;
     _early.clear();
+  }
+
+  /// Interrompe il tentativo per [reason]: lo scarta, torna a
+  /// [SessionPhase.idle] e lo comunica. Si chiama solo con un tentativo in
+  /// corso. Il motivo si imposta prima del cambio di fase, così chi legge
+  /// [interruption] alla comunicazione della fase lo trova già.
+  void _interrupt(InterruptionReason reason) {
+    _interruption = reason;
+    _setPhase(SessionPhase.idle);
+    if (!_interruptions.isClosed) {
+      _interruptions.add(reason);
+    }
+  }
+
+  /// Accende o lascia spegnere lo schermo, ma solo se serve un cambiamento.
+  /// Dopo [dispose] non si accende più.
+  void _setScreenOn(bool keepOn) {
+    final wanted = keepOn && !_disposed;
+    if (wanted == _screenOn) {
+      return;
+    }
+    _screenOn = wanted;
+    unawaited(_requestScreen(keepOn: wanted));
+  }
+
+  /// Fa la richiesta allo schermo. Se fallisce non si fa niente: il blocco è
+  /// una comodità e il tentativo non ne dipende.
+  Future<void> _requestScreen({required bool keepOn}) async {
+    try {
+      await (keepOn ? _screenWakeLock.enable() : _screenWakeLock.disable());
+    } catch (_) {
+      // Il sistema può rifiutare o togliere il blocco in qualunque momento.
+    }
   }
 
   /// Scarta le preferenze e tutto ciò che il tentativo ha raccolto, e ferma
@@ -503,7 +617,7 @@ class SessionOrchestrator {
         return;
       }
       _scrambleError = error;
-      _setPhase(SessionPhase.idle);
+      _interrupt(InterruptionReason.scrambleUnavailable);
       return;
     }
     if (!_isCurrent(token)) {
