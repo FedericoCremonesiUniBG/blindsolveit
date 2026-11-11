@@ -19,12 +19,14 @@ final class ScrambleStep {
 /// Tutto ciò che la schermata del tentativo mostra, in un'istantanea.
 ///
 /// La schermata sceglie cosa disegnare da [phase] e legge il resto solo dove
-/// serve: lo scramble in [SessionPhase.scramble], il risultato in
-/// [SessionPhase.finished], l'avviso a riposo dopo un'interruzione.
+/// serve: lo scramble e le correzioni in [SessionPhase.scramble], il
+/// risultato in [SessionPhase.finished], l'avviso a riposo dopo
+/// un'interruzione.
 final class AttemptViewState {
   const AttemptViewState({
     this.phase = SessionPhase.idle,
     this.scramble,
+    this.corrections = const [],
     this.result,
     this.savedAttemptId,
     this.saveFailed = false,
@@ -38,6 +40,12 @@ final class AttemptViewState {
   /// I passi dello scramble, in [SessionPhase.scramble] dopo che lo scramble è
   /// pronto; `null` negli altri casi e finché lo scramble si calcola.
   final List<ScrambleStep>? scramble;
+
+  /// Le mosse da eseguire per tornare al punto raggiunto dopo una mossa
+  /// sbagliata, in notazione e nell'ordine in cui vanno eseguite; vuota se
+  /// l'utente è sulla strada giusta. Finché non è vuota la schermata mostra
+  /// queste al posto dello scramble.
+  final List<String> corrections;
 
   /// L'esito e i tempi, in [SessionPhase.finished].
   final AttemptResult? result;

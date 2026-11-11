@@ -133,6 +133,13 @@ void main() {
   /// Il passo [index] dello scramble, come lo mostra la schermata.
   Finder step(int index) => find.byKey(ValueKey('scramble-step-$index'));
 
+  /// La correzione [index], come la mostra la schermata.
+  Finder correction(int index) =>
+      find.byKey(ValueKey('correction-step-$index'));
+
+  Finder correctionText(int index, String notation) =>
+      find.descendant(of: correction(index), matching: find.text(notation));
+
   Finder stepText(int index, String notation) =>
       find.descendant(of: step(index), matching: find.text(notation));
 
@@ -207,16 +214,54 @@ void main() {
       expect(stepDecoration(tester, 1), isNot(TextDecoration.lineThrough));
     });
 
-    testWidgets('una mossa sbagliata chiede di risolvere il cubo', (
+    testWidgets('una mossa sbagliata mostra le correzioni', (tester) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      await tapStart(tester);
+      expect(correction(0), findsNothing);
+
+      await userMoves(tester, 'F L');
+
+      expect(find.text(AppStrings.attemptCorrectionHint), findsOneWidget);
+      expect(find.text(AppStrings.attemptScrambleHint), findsNothing);
+      expect(correctionText(0, "L'"), findsOneWidget);
+      expect(correctionText(1, "F'"), findsOneWidget);
+      expect(step(0), findsNothing);
+    });
+
+    testWidgets('eseguite le correzioni lo scramble riappare', (tester) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      await tapStart(tester);
+      await userMoves(tester, 'R');
+
+      await userMoves(tester, 'F', from: 2000);
+      expect(step(0), findsNothing);
+
+      await userMoves(tester, "F'", from: 3000);
+
+      expect(find.text(AppStrings.attemptCorrectionHint), findsNothing);
+      expect(find.text(AppStrings.attemptScrambleHint), findsOneWidget);
+      expect(correction(0), findsNothing);
+      expect(stepDecoration(tester, 0), TextDecoration.lineThrough);
+      expect(stepDecoration(tester, 1), isNot(TextDecoration.lineThrough));
+    });
+
+    testWidgets('se le correzioni non bastano chiede di risolvere il cubo', (
       tester,
     ) async {
       await showScreen(tester);
       await connectCube(tester, CubeState.solved);
       await tapStart(tester);
-
       await userMoves(tester, 'F');
 
+      // Lo stato noto del cubo non è quello del punto raggiunto.
+      connection.setKnownState(CubeState.solved.apply(readMoves('R').single));
+      connection.emitMove(TimedMove(readMoves("F'").single, 1100));
+      await refresh(tester);
+
       expect(find.text(AppStrings.attemptMistake), findsOneWidget);
+      expect(find.text(AppStrings.attemptCorrectionHint), findsNothing);
       expect(step(0), findsNothing);
     });
 

@@ -114,7 +114,10 @@ class _AttemptViewState extends State<_AttemptView>
             message: AppStrings.attemptMistake,
             onSolved: presenter.confirmSolved,
           ),
-          SessionPhase.scramble => _ScrambleBody(steps: state.scramble),
+          SessionPhase.scramble => _ScrambleBody(
+            steps: state.scramble,
+            corrections: state.corrections,
+          ),
           SessionPhase.memo => _TimerBody(
             presenter: presenter,
             label: AppStrings.attemptMemo,
@@ -216,23 +219,33 @@ class _SolveBody extends StatelessWidget {
 }
 
 /// Lo scramble da eseguire, con l'indicatore e la vista 3D del cubo. Finché lo
-/// scramble si calcola ([steps] è `null`) mostra l'attesa.
+/// scramble si calcola ([steps] è `null`) mostra l'attesa. Dopo una mossa
+/// sbagliata ([corrections] non è vuota) mostra solo le correzioni, e lo
+/// scramble riappare, dal punto raggiunto, quando sono eseguite.
 class _ScrambleBody extends StatelessWidget {
-  const _ScrambleBody({required this.steps});
+  const _ScrambleBody({required this.steps, required this.corrections});
 
   final List<ScrambleStep>? steps;
+  final List<String> corrections;
 
   @override
   Widget build(BuildContext context) {
     final steps = this.steps;
+    final correcting = corrections.isNotEmpty;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.medium),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(AppStrings.attemptScrambleHint),
+          Text(
+            correcting
+                ? AppStrings.attemptCorrectionHint
+                : AppStrings.attemptScrambleHint,
+          ),
           const SizedBox(height: AppSpacing.medium),
-          if (steps == null)
+          if (correcting)
+            _CorrectionList(corrections: corrections)
+          else if (steps == null)
             const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -251,6 +264,35 @@ class _ScrambleBody extends StatelessWidget {
           const LiveCubeView(),
         ],
       ),
+    );
+  }
+}
+
+/// Le correzioni in fila, nell'ordine in cui vanno eseguite: la prima in
+/// grassetto.
+class _CorrectionList extends StatelessWidget {
+  const _CorrectionList({required this.corrections});
+
+  final List<String> corrections;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.titleLarge;
+    return Wrap(
+      spacing: AppSpacing.small,
+      runSpacing: AppSpacing.small,
+      children: [
+        for (var i = 0; i < corrections.length; i++)
+          Chip(
+            key: ValueKey('correction-step-$i'),
+            label: Text(
+              corrections[i],
+              style: i == 0
+                  ? base?.copyWith(fontWeight: FontWeight.bold)
+                  : base,
+            ),
+          ),
+      ],
     );
   }
 }

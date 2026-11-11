@@ -16,8 +16,10 @@ enum SessionPhase {
   /// anche dire con "Cubo risolto" che l'app si sbaglia.
   needsSolvedCube,
 
-  /// L'utente ha sbagliato una mossa dello scramble. Lo scramble è scartato e
-  /// l'app aspetta che l'utente risolva il cubo, come in [needsSolvedCube], per
+  /// Lo scramble non si può portare a termine: le correzioni di una mossa
+  /// sbagliata non hanno riportato il cubo al punto raggiunto, oppure alla fine
+  /// il cubo non è nello stato dello scramble. Lo scramble è scartato e l'app
+  /// aspetta che l'utente risolva il cubo, come in [needsSolvedCube], per
   /// ricominciare con un nuovo scramble.
   scrambleMistake,
 

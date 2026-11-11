@@ -1,3 +1,4 @@
+import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 
 /// A che punto è una mossa dello scramble.
@@ -28,6 +29,14 @@ enum ScrambleMoveStatus {
 /// Ogni altra mossa è sbagliata. Mosse su assi diversi non si scambiano: lo
 /// scramble `R L U` vuole la U dopo R e L, non prima.
 ///
+/// **Correzioni.** [accept] dice solo se la mossa è giusta. [follow] segue
+/// l'utente anche quando sbaglia: la mossa sbagliata non fa avanzare la guida
+/// ma la mette *fuori strada* ([isOffTrack]) e [corrections] dà le mosse che
+/// riportano il cubo al punto raggiunto, cioè le inverse delle mosse sbagliate
+/// in ordine inverso. Finché si è fuori strada ogni mossa va o a una
+/// correzione o a un'altra mossa sbagliata; eseguite tutte le correzioni la
+/// sequenza riprende dal punto raggiunto.
+///
 /// Per questo le mosse dello scramble si dividono in *gruppi*: serie di mosse
 /// consecutive sullo stesso asse (U e D, R e L, F e B). Dentro un gruppo ogni
 /// faccia procede per conto suo, in ordine; da un gruppo al successivo si va
@@ -46,10 +55,11 @@ final class ScrambleGuide {
       list,
       _groupsOf(list),
       List<int>.filled(list.length, 0, growable: false),
+      const [],
     );
   }
 
-  ScrambleGuide._(this.moves, this._groups, this._quarters);
+  ScrambleGuide._(this.moves, this._groups, this._quarters, this._off);
 
   /// Le mosse dello scramble, nell'ordine in cui vanno mostrate.
   final List<Move> moves;
@@ -62,6 +72,13 @@ final class ScrambleGuide {
   /// giro. Una mossa singola è eseguita con 1 o -1, il verso scelto dallo
   /// scramble; un mezzo giro con 2 o -2.
   final List<int> _quarters;
+
+  /// Le mosse sbagliate eseguite dopo l'ultima mossa giusta e non ancora
+  /// annullate, nell'ordine in cui sono state eseguite. Mosse sulla stessa
+  /// faccia, anche con la faccia opposta in mezzo (le due girano senza
+  /// intralciarsi), sono unite in una: due `R` diventano `R2`, `R` e `R'` si
+  /// annullano. Il cubo è nello stato [reachedState] con queste mosse sopra.
+  final List<Move> _off;
 
   /// Vero quando tutte le mosse dello scramble sono state eseguite.
   bool get isComplete => currentIndex == moves.length;
@@ -90,6 +107,22 @@ final class ScrambleGuide {
     return count;
   }
 
+  /// Vero se l'utente ha eseguito mosse sbagliate che non ha ancora annullato.
+  /// Non cambia [currentIndex] né [statusOf]: descrivono il punto raggiunto
+  /// prima dell'errore.
+  bool get isOffTrack => _off.isNotEmpty;
+
+  /// Le mosse che riportano il cubo al punto raggiunto: le inverse delle mosse
+  /// sbagliate, in ordine inverso. Vuota se [isOffTrack] è falso. L'utente può
+  /// eseguire in qualunque ordine due correzioni su facce opposte.
+  List<Move> get corrections =>
+      List<Move>.unmodifiable([for (final move in _off.reversed) move.inverse]);
+
+  /// Lo stato che il cubo ha al punto raggiunto: lo stato risolto con sopra le
+  /// mosse giuste eseguite finora, senza le mosse sbagliate. A scramble
+  /// completo è lo stato dello scramble.
+  CubeState get reachedState => CubeState.solved.applyAll(_executedMoves());
+
   /// A che punto è la mossa numero [index].
   ScrambleMoveStatus statusOf(int index) {
     if (_isDone(index)) {
@@ -101,11 +134,16 @@ final class ScrambleGuide {
   }
 
   /// La guida dopo che l'utente ha eseguito [move], oppure `null` se la mossa
-  /// è sbagliata o lo scramble è già completo.
+  /// è sbagliata, se lo scramble è già completo o se si è fuori strada
+  /// ([isOffTrack]): finché le correzioni non sono eseguite nessuna mossa fa
+  /// avanzare lo scramble.
   ///
   /// Il cubo comunica quarti di giro; un `Turn.half` si accetta lo stesso, ma
   /// solo come mezzo giro intero di una mossa non ancora iniziata.
   ScrambleGuide? accept(Move move) {
+    if (_off.isNotEmpty) {
+      return null;
+    }
     final current = currentIndex;
     if (current == moves.length) {
       return null;
@@ -123,9 +161,81 @@ final class ScrambleGuide {
       }
       final next = List<int>.of(_quarters);
       next[i] = quarters;
-      return ScrambleGuide._(moves, _groups, List<int>.unmodifiable(next));
+      return ScrambleGuide._(
+        moves,
+        _groups,
+        List<int>.unmodifiable(next),
+        _off,
+      );
     }
     return null;
+  }
+
+  /// La guida dopo che l'utente ha eseguito [move], giusta o sbagliata.
+  ///
+  /// Una mossa giusta fa avanzare lo scramble, come [accept]. Una mossa
+  /// sbagliata mette fuori strada la guida, che tiene il punto raggiunto: da
+  /// lì [corrections] dice come tornarci. Fuori strada una mossa che annulla
+  /// una di quelle sbagliate accorcia le correzioni, ogni altra le allunga;
+  /// tolta l'ultima la guida è di nuovo sulla strada, allo stesso punto.
+  ///
+  /// A scramble completo non c'è più niente da seguire e la guida resta
+  /// com'è.
+  ScrambleGuide follow(Move move) {
+    if (isComplete) {
+      return this;
+    }
+    final next = accept(move);
+    if (next != null) {
+      return next;
+    }
+    return ScrambleGuide._(moves, _groups, _quarters, _offAfter(move));
+  }
+
+  /// Le mosse sbagliate dopo [move]: la mossa si unisce all'ultima mossa
+  /// sbagliata sulla stessa faccia, passando sopra quelle sulla faccia
+  /// opposta, o si aggiunge in fondo.
+  List<Move> _offAfter(Move move) {
+    final off = List<Move>.of(_off);
+    for (var i = off.length - 1; i >= 0; i--) {
+      final other = off[i];
+      if (other.face == move.face) {
+        final quarters = (other.turn.quarters + move.turn.quarters) % 4;
+        if (quarters == 0) {
+          off.removeAt(i);
+        } else {
+          off[i] = Move(
+            move.face,
+            Turn.values.firstWhere((turn) => turn.quarters == quarters),
+          );
+        }
+        return List<Move>.unmodifiable(off);
+      }
+      if (other.face != move.face.opposite) {
+        break;
+      }
+    }
+    return List<Move>.unmodifiable([...off, move]);
+  }
+
+  /// Le mosse giuste eseguite finora, nell'ordine dello scramble: per ogni
+  /// mossa con almeno un quarto di giro fatto, il giro compiuto. Mosse dello
+  /// stesso gruppo sono su facce opposte e si possono scambiare, quindi
+  /// l'ordine dello scramble dà lo stesso stato di quello dell'utente.
+  List<Move> _executedMoves() {
+    final executed = <Move>[];
+    for (var i = 0; i < moves.length; i++) {
+      final turn = switch (_quarters[i]) {
+        0 => null,
+        1 => Turn.clockwise,
+        -1 => Turn.counterclockwise,
+        _ => Turn.half,
+      };
+      if (turn != null) {
+        executed.add(Move(moves[i].face, turn));
+      }
+    }
+    return executed;
   }
 
   /// I quarti di giro della mossa [index] dopo [turn], o `null` se [turn] non

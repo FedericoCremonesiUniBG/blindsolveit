@@ -115,8 +115,11 @@ abstract final class AppStrings {
       'Il cubo non è risolto: risolverlo per continuare. Se è già risolto, '
       'toccare "Cubo risolto".';
   static const attemptMistake =
-      'Mossa sbagliata: risolvere il cubo per ricominciare con un nuovo '
-      'scramble. Se è già risolto, toccare "Cubo risolto".';
+      'Il cubo non è nello stato atteso: risolverlo per ricominciare con un '
+      'nuovo scramble. Se è già risolto, toccare "Cubo risolto".';
+  static const attemptCorrectionHint =
+      'Mossa sbagliata. Eseguire queste mosse per tornare al punto raggiunto: '
+      'poi lo scramble riprende.';
   static const attemptScrambleLoading = 'Calcolo dello scramble';
   static const attemptScrambleHint =
       'Eseguire lo scramble con il bianco in alto e il verde davanti.';

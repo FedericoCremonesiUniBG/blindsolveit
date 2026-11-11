@@ -47,12 +47,21 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// appena la guida c'è. Ogni mossa del cubo che la guida accetta la fa
 /// avanzare ([guide] e [guideChanges]).
 ///
-/// Una mossa sbagliata scarta lo scramble: la fase diventa
+/// **Correzioni.** Una mossa sbagliata non scarta lo scramble: la fase resta
+/// [SessionPhase.scramble], la guida tiene il punto raggiunto e passa fuori
+/// strada ([ScrambleGuide.isOffTrack]), e [ScrambleGuide.corrections] dà le
+/// mosse che riportano il cubo a quel punto (le inverse delle mosse errate, in
+/// ordine inverso). Finché non sono eseguite ogni mossa le accorcia, se
+/// annulla una mossa errata, o le allunga. Eseguite tutte, la sequenza
+/// riprende dal punto raggiunto, con lo stesso scramble.
+///
+/// Se a correzioni finite lo stato noto del cubo non è quello del punto
+/// raggiunto (una mossa persa o un cubo girato a mano), le correzioni non
+/// bastano e vale il ripiego: lo scramble si scarta, la fase diventa
 /// [SessionPhase.scrambleMistake] e l'utente deve risolvere il cubo, o dire
 /// con "Cubo risolto" che lo è, per ricominciare con un nuovo scramble (le
-/// preferenze si leggono di nuovo). Se il cubo è già risolto, per esempio
-/// perché l'utente ha annullato la mossa sbagliata, si ricomincia subito. Le
-/// correzioni al posto del nuovo inizio sono la card #67.
+/// preferenze si leggono di nuovo). Se il cubo è già risolto si ricomincia
+/// subito.
 ///
 /// Se lo scramble non si trova (`generateScramble` fallisce) il tentativo si
 /// interrompe per [InterruptionReason.scrambleUnavailable] e la causa resta in
@@ -61,7 +70,7 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// **Memo ed esecuzione.** Quando l'ultima mossa dello scramble è eseguita
 /// l'app controlla che lo stato noto del cubo sia quello dello scramble; se è
 /// sconosciuto il tentativo si interrompe, se è diverso lo scramble si scarta
-/// come per una mossa sbagliata. Altrimenti parte la memo
+/// come nel ripiego delle correzioni. Altrimenti parte la memo
 /// ([SessionPhase.memo]) dall'istante di quella mossa ([memoStartedAt]). La
 /// prima mossa del cubo dopo lo scramble è l'inizio dell'esecuzione
 /// ([SessionPhase.execution], [executionStartedAt]), come vuole la regola WCA
@@ -250,7 +259,7 @@ class SessionOrchestrator {
   /// ogni [_clearAttempt].
   int _saveToken = 0;
 
-  /// Vero dopo una mossa sbagliata, finché non si torna allo scramble o al
+  /// Vero dopo uno scramble scartato, finché non si torna allo scramble o al
   /// tentativo annullato: serve a distinguere [SessionPhase.scrambleMistake]
   /// da [SessionPhase.needsSolvedCube].
   bool _restarting = false;
@@ -282,7 +291,8 @@ class SessionOrchestrator {
   ScrambleGuide? get guide => _guide;
 
   /// Ogni guida nuova: quando lo scramble è pronto e dopo ogni mossa del cubo
-  /// che la guida accetta, anche l'ultima. Flusso broadcast.
+  /// durante lo scramble, giusta (la guida avanza, anche l'ultima), sbagliata
+  /// (la guida va fuori strada) o di correzione. Flusso broadcast.
   Stream<ScrambleGuide> get guideChanges => _guideChanges.stream;
 
   /// L'istante dell'ultima mossa dello scramble, da cui parte la memo, sulla
@@ -472,22 +482,32 @@ class SessionOrchestrator {
     _executionMoves.add(timed);
   }
 
-  /// Dà la mossa alla guida: se è giusta la guida avanza, altrimenti lo
-  /// scramble è sbagliato. All'ultima mossa dello scramble parte la memo.
+  /// Dà la mossa alla guida: se è giusta la guida avanza, se è sbagliata va
+  /// fuori strada e dà le correzioni. All'ultima mossa dello scramble parte
+  /// la memo; eseguita l'ultima correzione si controlla lo stato del cubo.
   void _feed(TimedMove timed) {
     final guide = _guide;
     if (guide == null || guide.isComplete) {
       return;
     }
-    final next = guide.accept(timed.move);
-    if (next == null) {
-      _failScramble();
-      return;
-    }
+    final next = guide.follow(timed.move);
     _guide = next;
     _emitGuide(next);
     if (next.isComplete) {
       _completeScramble(next.moves, timed.timestamp);
+    } else if (guide.isOffTrack && !next.isOffTrack) {
+      _checkAfterCorrections(next);
+    }
+  }
+
+  /// L'utente ha eseguito l'ultima correzione: se lo stato noto del cubo non è
+  /// quello del punto raggiunto le correzioni non sono bastate e lo scramble
+  /// si scarta. Se lo stato è sconosciuto non si fa niente: la sua
+  /// comunicazione interrompe il tentativo.
+  void _checkAfterCorrections(ScrambleGuide guide) {
+    final state = _manager.cubeState;
+    if (state is KnownCubeState && state.state != guide.reachedState) {
+      _failScramble();
     }
   }
 
@@ -514,8 +534,10 @@ class SessionOrchestrator {
     _setPhase(SessionPhase.memo);
   }
 
-  /// L'utente ha sbagliato una mossa: lo scramble si scarta e si aspetta che il
-  /// cubo sia risolto. Se lo è già, si ricomincia subito.
+  /// Le correzioni non hanno riportato il cubo al punto raggiunto, o lo stato
+  /// alla fine dello scramble non è quello dello scramble: lo scramble si
+  /// scarta e si aspetta che il cubo sia risolto. Se lo è già, si ricomincia
+  /// subito.
   void _failScramble() {
     _restarting = true;
     _setPhase(SessionPhase.scrambleMistake);

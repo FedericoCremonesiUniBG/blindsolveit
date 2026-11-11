@@ -169,6 +169,19 @@ void main() {
     }
   }
 
+  /// Porta il tentativo in [SessionPhase.scrambleMistake]: una mossa sbagliata
+  /// (`F`) e la sua correzione (`F'`), ma con lo stato noto del cubo diventato
+  /// nel frattempo un altro (non risolto), come se una mossa fosse andata
+  /// persa o il cubo fosse stato girato a mano. Le correzioni non bastano più
+  /// e lo scramble si scarta.
+  Future<void> breakScramble() async {
+    await startWith(CubeState.solved);
+    await userMoves('F');
+    connection.setKnownState(_afterR());
+    connection.emitMove(TimedMove(readMoves("F'").single, 1100));
+    await settle();
+  }
+
   /// Porta il tentativo nella fase [phase], con il cubo connesso e in modo che
   /// ci resti. Per [SessionPhase.ending] il tocco è all'istante 5000; per
   /// [SessionPhase.finished] si aspetta la fine dell'attesa.
@@ -181,8 +194,7 @@ void main() {
       case SessionPhase.needsSolvedCube:
         await startWith(_afterR());
       case SessionPhase.scrambleMistake:
-        await startWith(CubeState.solved);
-        await userMoves('F');
+        await breakScramble();
       case SessionPhase.scramble:
         await startWith(CubeState.solved);
       case SessionPhase.memo:
@@ -640,7 +652,7 @@ void main() {
     );
 
     test(
-      'una mossa sbagliata fatta mentre si calcola ferma lo scramble',
+      'una mossa sbagliata fatta mentre si calcola dà le correzioni',
       () async {
         scrambleGate = Completer<void>();
         await startWith(CubeState.solved);
@@ -649,8 +661,25 @@ void main() {
         scrambleGate!.complete();
         await settle();
 
-        expect(orchestrator.phase, SessionPhase.scrambleMistake);
-        expect(orchestrator.guide, isNull);
+        expect(orchestrator.phase, SessionPhase.scramble);
+        expect(orchestrator.guide!.isOffTrack, isTrue);
+        expect(orchestrator.guide!.corrections, readMoves("F'"));
+      },
+    );
+
+    test(
+      'una mossa sbagliata e annullata mentre si calcola non lascia tracce',
+      () async {
+        scrambleGate = Completer<void>();
+        await startWith(CubeState.solved);
+        await userMoves("F F'");
+
+        scrambleGate!.complete();
+        await settle();
+
+        expect(orchestrator.phase, SessionPhase.scramble);
+        expect(orchestrator.guide!.isOffTrack, isFalse);
+        expect(orchestrator.guide!.doneCount, 0);
       },
     );
 
@@ -717,25 +746,41 @@ void main() {
       },
     );
 
-    test(
-      'una mossa sbagliata scarta lo scramble e chiede di risolvere',
-      () async {
-        await startWith(CubeState.solved);
-        final changes = collect(orchestrator.phaseChanges);
-
-        await userMoves('F');
-
-        expect(orchestrator.phase, SessionPhase.scrambleMistake);
-        expect(orchestrator.guide, isNull);
-        expect(orchestrator.preferences, isNull);
-        expect(orchestrator.memoStartedAt, isNull);
-        expect(changes, [SessionPhase.scrambleMistake]);
-      },
-    );
-
-    test('dopo un errore le mosse non sono più dello scramble', () async {
+    test('una mossa sbagliata dà le correzioni e lo scramble resta', () async {
       await startWith(CubeState.solved);
+      final changes = collect(orchestrator.phaseChanges);
+      final guides = collect(orchestrator.guideChanges);
+
       await userMoves('F');
+
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(changes, isEmpty);
+      expect(guides, hasLength(1));
+      expect(guides.single.corrections, readMoves("F'"));
+      expect(orchestrator.guide!.currentIndex, 0);
+      expect(orchestrator.preferences, isNotNull);
+      expect(scrambleCalls, 1);
+    });
+
+    test('se le correzioni non bastano lo scramble si scarta', () async {
+      await startWith(CubeState.solved);
+      final changes = collect(orchestrator.phaseChanges);
+      await userMoves('F');
+
+      // Eseguita la correzione, lo stato noto è un altro dal punto raggiunto.
+      connection.setKnownState(_afterR());
+      connection.emitMove(TimedMove(readMoves("F'").single, 1100));
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.scrambleMistake);
+      expect(orchestrator.guide, isNull);
+      expect(orchestrator.preferences, isNull);
+      expect(orchestrator.memoStartedAt, isNull);
+      expect(changes, [SessionPhase.scrambleMistake]);
+    });
+
+    test('a scramble scartato le mosse non contano più', () async {
+      await breakScramble();
 
       await userMoves('U', from: 2000);
 
@@ -746,11 +791,10 @@ void main() {
     test(
       'risolto il cubo parte un nuovo scramble senza la mossa che lo risolve',
       () async {
-        await startWith(CubeState.solved);
-        await userMoves('F');
+        await breakScramble();
         final changes = collect(orchestrator.phaseChanges);
 
-        await userMoves("F'", from: 2000);
+        await userMoves("R'", from: 2000);
 
         expect(orchestrator.phase, SessionPhase.scramble);
         expect(changes, [SessionPhase.scramble]);
@@ -761,14 +805,18 @@ void main() {
     );
 
     test(
-      'un errore che lascia il cubo risolto fa ricominciare subito',
+      'se a correzioni finite il cubo è risolto si ricomincia subito',
       () async {
         scramble = readMoves("R2 L' U F2");
         await startWith(CubeState.solved);
         await userMoves('R');
+        await userMoves('F', from: 2000);
         final changes = collect(orchestrator.phaseChanges);
 
-        await userMoves("R'", from: 2000);
+        // Il cubo è risolto a mano: lo stato noto non è quello di R.
+        connection.setKnownState(CubeState.solved);
+        connection.emitMove(TimedMove(readMoves("F'").single, 2100));
+        await settle();
 
         expect(changes, [SessionPhase.scrambleMistake, SessionPhase.scramble]);
         expect(scrambleCalls, 2);
@@ -778,8 +826,7 @@ void main() {
     );
 
     test('con lo stato sconosciuto dopo un errore serve la conferma', () async {
-      await startWith(CubeState.solved);
-      await userMoves('F');
+      await breakScramble();
 
       connection.setStateUnknown();
       await settle();
@@ -792,10 +839,9 @@ void main() {
     });
 
     test(
-      '"Cubo risolto" dopo un errore ricomincia con un nuovo scramble',
+      '"Cubo risolto" dopo lo scramble scartato ricomincia da capo',
       () async {
-        await startWith(CubeState.solved);
-        await userMoves('F');
+        await breakScramble();
 
         await orchestrator.confirmSolved();
         await settle();
@@ -876,6 +922,136 @@ void main() {
 
       expect(scrambleCalls, 2);
       expect(orchestrator.guide!.currentIndex, 0);
+    });
+  });
+
+  group('correzioni dello scramble', () {
+    test('eseguita la correzione la sequenza riprende dal punto', () async {
+      await startWith(CubeState.solved);
+      await userMoves('R');
+      final changes = collect(orchestrator.phaseChanges);
+
+      await userMoves('F', from: 2000);
+      expect(orchestrator.guide!.corrections, readMoves("F'"));
+      expect(orchestrator.guide!.currentIndex, 1);
+
+      await userMoves("F'", from: 3000);
+
+      expect(orchestrator.guide!.isOffTrack, isFalse);
+      expect(orchestrator.guide!.corrections, isEmpty);
+      expect(orchestrator.guide!.currentIndex, 1);
+      expect(orchestrator.phase, SessionPhase.scramble);
+      expect(changes, isEmpty);
+      expect(scrambleCalls, 1);
+    });
+
+    test('più mosse errate: le correzioni vanno eseguite una a una', () async {
+      await startWith(CubeState.solved);
+
+      await userMoves('F L D');
+      expect(orchestrator.guide!.corrections, readMoves("D' L' F'"));
+
+      await userMoves("D'", from: 2000);
+      expect(orchestrator.guide!.corrections, readMoves("L' F'"));
+
+      await userMoves("L' F'", from: 3000);
+      expect(orchestrator.guide!.isOffTrack, isFalse);
+      expect(orchestrator.guide!.currentIndex, 0);
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test('una mossa che non è la correzione la allunga', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      await userMoves('U', from: 2000);
+
+      expect(orchestrator.guide!.corrections, readMoves("U' F'"));
+      expect(orchestrator.phase, SessionPhase.scramble);
+    });
+
+    test('fuori strada la mossa giusta non fa avanzare la guida', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      await userMoves('R', from: 2000);
+
+      expect(orchestrator.guide!.currentIndex, 0);
+      expect(orchestrator.guide!.corrections, readMoves("R' F'"));
+    });
+
+    test('la guida si comunica a ogni mossa, anche errata', () async {
+      await startWith(CubeState.solved);
+      final guides = collect(orchestrator.guideChanges);
+
+      await userMoves("R F F'");
+
+      expect(guides, hasLength(3));
+      expect(guides.map((guide) => guide.isOffTrack), [false, true, false]);
+      expect(guides.last, same(orchestrator.guide));
+    });
+
+    test('un mezzo giro a metà resta tale dopo una correzione', () async {
+      scramble = readMoves('R2 U');
+      await startWith(CubeState.solved);
+
+      await userMoves("R F F'");
+      expect(orchestrator.guide!.statusOf(0), ScrambleMoveStatus.partial);
+
+      await userMoves('R', from: 2000);
+
+      expect(orchestrator.guide!.statusOf(0), ScrambleMoveStatus.done);
+      expect(orchestrator.guide!.currentIndex, 1);
+    });
+
+    test('dopo le correzioni lo scramble arriva alla memo', () async {
+      await startWith(CubeState.solved);
+
+      await userMoves('R');
+      await userMoves("F F'", from: 2000);
+      await userMoves("U' F F", from: 3000);
+
+      expect(orchestrator.phase, SessionPhase.memo);
+      expect(orchestrator.memoStartedAt, 3200);
+    });
+
+    test('lo stato sconosciuto durante le correzioni interrompe', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+      final reasons = collect(orchestrator.interruptions);
+
+      connection.setStateUnknown();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.unknownState);
+      expect(reasons, [InterruptionReason.unknownState]);
+      expect(orchestrator.guide, isNull);
+    });
+
+    test('con lo stato sconosciuto a correzioni finite interrompe', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      connection.setStateUnknown();
+      connection.emitMove(TimedMove(readMoves("F'").single, 1100));
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.unknownState);
+      expect(orchestrator.guide, isNull);
+    });
+
+    test('la disconnessione durante le correzioni interrompe', () async {
+      await startWith(CubeState.solved);
+      await userMoves('F');
+
+      connection.dropConnection();
+      await settle();
+
+      expect(orchestrator.phase, SessionPhase.idle);
+      expect(orchestrator.interruption, InterruptionReason.disconnected);
+      expect(orchestrator.guide, isNull);
     });
   });
 

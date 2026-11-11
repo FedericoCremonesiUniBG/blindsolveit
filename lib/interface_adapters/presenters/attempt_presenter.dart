@@ -56,6 +56,9 @@ final class AttemptPresenter {
               for (var i = 0; i < guide.moves.length; i++)
                 ScrambleStep(guide.moves[i].toString(), guide.statusOf(i)),
             ],
+      corrections: guide == null
+          ? const []
+          : [for (final move in guide.corrections) move.toString()],
       result: _orchestrator.result,
       savedAttemptId: _orchestrator.savedAttemptId,
       saveFailed: _orchestrator.saveError != null,
@@ -65,7 +68,8 @@ final class AttemptPresenter {
   }
 
   /// Ogni nuova istantanea, a ogni cambiamento di fase, a ogni mossa dello
-  /// scramble che avanza e a ogni interruzione. Flusso broadcast.
+  /// scramble (che avanza, sbaglia o corregge) e a ogni interruzione. Flusso
+  /// broadcast.
   Stream<AttemptViewState> get changes => _changes.stream;
 
   /// Il tempo del cronometro: dall'ultima mossa dello scramble a ora. C'è solo

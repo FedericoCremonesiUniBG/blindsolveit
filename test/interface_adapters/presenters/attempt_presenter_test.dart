@@ -106,6 +106,7 @@ void main() {
 
       expect(state.phase, SessionPhase.idle);
       expect(state.scramble, isNull);
+      expect(state.corrections, isEmpty);
       expect(state.result, isNull);
       expect(state.savedAttemptId, isNull);
       expect(state.saveFailed, isFalse);
@@ -202,13 +203,72 @@ void main() {
       expect(states.last.scramble!.first.status, ScrambleMoveStatus.done);
     });
 
-    test('una mossa sbagliata porta a scrambleMistake', () async {
+    test('senza errori non ci sono correzioni', () async {
+      await startSolved();
+      expect(presenter.state.corrections, isEmpty);
+
+      await userMoves("R U'");
+
+      expect(presenter.state.corrections, isEmpty);
+    });
+
+    test('una mossa sbagliata dà le correzioni e lo scramble resta', () async {
       await startSolved();
 
       await userMoves('F');
 
+      expect(presenter.state.phase, SessionPhase.scramble);
+      expect(presenter.state.corrections, ["F'"]);
+      expect(
+        _statuses(presenter.state),
+        everyElement(ScrambleMoveStatus.pending),
+      );
+    });
+
+    test('ogni mossa sbagliata arriva su changes con le correzioni', () async {
+      await startSolved();
+      final states = collect(presenter.changes);
+
+      await userMoves('F U');
+
+      expect(states.map((state) => state.corrections), [
+        ["F'"],
+        ["U'", "F'"],
+      ]);
+    });
+
+    test('eseguite le correzioni lo scramble riprende dal punto', () async {
+      await startSolved();
+      await userMoves('R');
+
+      await userMoves('F L', from: 2000);
+      expect(presenter.state.corrections, ["L'", "F'"]);
+
+      await userMoves("L'", from: 3000);
+      expect(presenter.state.corrections, ["F'"]);
+
+      await userMoves("F'", from: 3100);
+      expect(presenter.state.corrections, isEmpty);
+      expect(_statuses(presenter.state), [
+        ScrambleMoveStatus.done,
+        ScrambleMoveStatus.pending,
+        ScrambleMoveStatus.pending,
+      ]);
+    });
+
+    test('se le correzioni non bastano la fase è scrambleMistake', () async {
+      const right = Move(Face.right, Turn.clockwise);
+      await startSolved();
+      await userMoves('F');
+
+      // Lo stato noto del cubo non è quello del punto raggiunto.
+      connection.setKnownState(CubeState.solved.apply(right));
+      connection.emitMove(TimedMove(readMoves("F'").single, 1100));
+      await settle();
+
       expect(presenter.state.phase, SessionPhase.scrambleMistake);
       expect(presenter.state.scramble, isNull);
+      expect(presenter.state.corrections, isEmpty);
     });
 
     test('changes comunica le fasi nel loro ordine', () async {
