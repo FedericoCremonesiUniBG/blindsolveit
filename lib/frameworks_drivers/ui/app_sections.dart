@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
 
 /// Una sezione dell'app, come la elenca la schermata iniziale.
@@ -58,10 +59,11 @@ abstract final class AppSections {
       icon: Icons.view_in_ar,
       builder: (_) => const CubeScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionAttempt,
       description: AppStrings.sectionAttemptHint,
       icon: Icons.timer,
+      builder: (_) => const AttemptScreen(),
     ),
     const AppSection(
       title: AppStrings.sectionReview,

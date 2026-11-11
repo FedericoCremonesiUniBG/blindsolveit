@@ -23,7 +23,7 @@ void main() {
       ]);
     });
 
-    test('per ora solo la vista del cubo è disponibile', () {
+    test('per ora sono disponibili la vista del cubo e il tentativo', () {
       // Ogni card che realizza una sezione la rende disponibile e aggiorna
       // questo elenco.
       final available = [
@@ -31,7 +31,7 @@ void main() {
           if (section.isAvailable) section.title,
       ];
 
-      expect(available, [AppStrings.sectionCube]);
+      expect(available, [AppStrings.sectionCube, AppStrings.sectionAttempt]);
     });
 
     test('titoli e descrizioni sono tutti diversi', () {

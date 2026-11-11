@@ -41,9 +41,23 @@ final cubeDriverProvider = Provider<ICubeDriver>((ref) {
   return driver;
 });
 
-/// Il cubo visto dai casi d'uso: [SmartCubeConnector] sopra il driver.
+/// L'orologio dell'app, in millisecondi dall'avvio: uno solo, perché gli
+/// istanti delle mosse del cubo e quello del tocco che chiude il tentativo
+/// siano sulla stessa scala. Lo leggono il [SmartCubeConnector], che dà gli
+/// istanti alle mosse, e il SessionOrchestrator, che legge quello del tocco
+/// (card #66).
+final cubeClockProvider = Provider<int Function()>((ref) {
+  final stopwatch = Stopwatch()..start();
+  return () => stopwatch.elapsedMilliseconds;
+});
+
+/// Il cubo visto dai casi d'uso: [SmartCubeConnector] sopra il driver, con
+/// l'orologio [cubeClockProvider].
 final cubeConnectionProvider = Provider<ICubeConnection>((ref) {
-  final connection = SmartCubeConnector(ref.watch(cubeDriverProvider));
+  final connection = SmartCubeConnector(
+    ref.watch(cubeDriverProvider),
+    clock: ref.watch(cubeClockProvider),
+  );
   ref.onDispose(connection.dispose);
   return connection;
 });

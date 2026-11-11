@@ -98,4 +98,40 @@ abstract final class AppStrings {
       InterruptionReason.scrambleUnavailable => attemptInterruptedNoScramble,
     };
   }
+
+  // Schermata del tentativo cronometrato (card #66)
+  static const attemptStart = 'Nuovo tentativo';
+  static const attemptIdleHint =
+      'Il tentativo parte da cubo risolto: scramble, memo ed esecuzione, con '
+      'il tempo preso al tocco.';
+  static const attemptCubeNotConnected =
+      'Cubo non connesso: connettere il cubo dalla schermata iniziale per '
+      'iniziare un tentativo.';
+  static const attemptUnavailable =
+      'Il tentativo non è disponibile: impossibile aprire il database.';
+  static const attemptConfirmSolved =
+      'Stato del cubo sconosciuto: risolvere il cubo e toccare "Cubo risolto".';
+  static const attemptNeedsSolved =
+      'Il cubo non è risolto: risolverlo per continuare. Se è già risolto, '
+      'toccare "Cubo risolto".';
+  static const attemptMistake =
+      'Mossa sbagliata: risolvere il cubo per ricominciare con un nuovo '
+      'scramble. Se è già risolto, toccare "Cubo risolto".';
+  static const attemptScrambleLoading = 'Calcolo dello scramble';
+  static const attemptScrambleHint =
+      'Eseguire lo scramble con il bianco in alto e il verde davanti.';
+  static const attemptMemo = 'Memo';
+  static const attemptExecution = 'Esecuzione';
+  static const attemptFinishHint =
+      'Toccare lo schermo per chiudere il tentativo.';
+  static const attemptEnding = 'Attesa delle ultime mosse';
+  static const attemptResultSuccess = 'Successo';
+  static const attemptResultPlusTwo = '+2';
+  static const attemptResultDnf = 'DNF';
+  static const attemptTimeMemo = 'Memo';
+  static const attemptTimeExecution = 'Esecuzione';
+  static const attemptTimeTotal = 'Totale';
+  static const attemptTimeOfficial = 'Tempo ufficiale';
+  static const attemptSaved = 'Tentativo salvato.';
+  static const attemptNotSaved = 'Tentativo non salvato: errore del database.';
 }
