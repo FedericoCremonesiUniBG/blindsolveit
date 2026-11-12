@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_view_state.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
+import 'package:blindsolveit/use_cases/orientation_preference.dart';
 import 'package:blindsolveit/use_cases/session_orchestrator.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
 
@@ -18,6 +20,11 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// per cominciare un'altra attività bisogna chiuderla, e chiuderla è
 /// [leave], che interrompe il tentativo in corso.
 ///
+/// **Orientamento.** L'utente sceglie prima di cominciare come terrà il cubo da
+/// memo ed esecuzione in poi ([chooseOrientation]); la scelta sta in
+/// [OrientationPreference], la stessa che l'orchestratore legge all'avvio del
+/// tentativo, e lo stato la riporta in `orientation`.
+///
 /// **Cronometro.** Lo stato non contiene il tempo che corre, perché cambierebbe
 /// a ogni istante: la schermata lo legge con [elapsed] a intervalli regolari.
 /// L'orologio [now] è quello dell'orchestratore e del connettore, perché i
@@ -25,8 +32,14 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 final class AttemptPresenter {
   /// Crea il presenter sopra [_orchestrator] e si mette in ascolto dei suoi
   /// cambiamenti. [now] dà l'istante corrente in millisecondi, come il `now`
-  /// dell'orchestratore.
-  AttemptPresenter(this._orchestrator, {required this._now}) {
+  /// dell'orchestratore. [orientation] deve essere la stessa preferenza che
+  /// l'orchestratore legge con `readOrientation`, altrimenti la scelta non
+  /// arriva al tentativo.
+  AttemptPresenter(
+    this._orchestrator, {
+    required this._now,
+    required this._orientation,
+  }) {
     _subscriptions.addAll([
       _orchestrator.phaseChanges.listen((_) => _onPhaseChanged()),
       _orchestrator.guideChanges.listen((_) => _emit()),
@@ -36,6 +49,7 @@ final class AttemptPresenter {
 
   final SessionOrchestrator _orchestrator;
   final int Function() _now;
+  final OrientationPreference _orientation;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final StreamController<AttemptViewState> _changes =
@@ -64,6 +78,7 @@ final class AttemptPresenter {
       saveFailed: _orchestrator.saveError != null,
       interruption: _orchestrator.interruption,
       cubeNotConnected: _startRefused && phase == SessionPhase.idle,
+      orientation: _orientation.current,
     );
   }
 
@@ -83,6 +98,14 @@ final class AttemptPresenter {
     }
     final milliseconds = _now() - start;
     return Duration(milliseconds: milliseconds < 0 ? 0 : milliseconds);
+  }
+
+  /// L'utente sceglie come terrà il cubo da memo ed esecuzione in poi. Vale dal
+  /// tentativo che parte da ora: l'orchestratore legge la scelta una volta sola
+  /// per tentativo, quindi un tentativo già avviato non cambia.
+  void chooseOrientation(Orientation orientation) {
+    _orientation.choose(orientation);
+    _emit();
   }
 
   /// L'utente chiede un nuovo tentativo. Se il cubo non è connesso non parte e

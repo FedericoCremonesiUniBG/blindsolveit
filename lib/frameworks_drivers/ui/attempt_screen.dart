@@ -1,14 +1,16 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/live_cube_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
@@ -101,6 +103,7 @@ class _AttemptViewState extends State<_AttemptView>
           SessionPhase.idle => _IdleBody(
             state: state,
             onStart: presenter.start,
+            onOrientation: presenter.chooseOrientation,
           ),
           SessionPhase.needsSolvedConfirmation => _SolveBody(
             message: AppStrings.attemptConfirmSolved,
@@ -130,6 +133,7 @@ class _AttemptViewState extends State<_AttemptView>
           SessionPhase.finished => _ResultBody(
             state: state,
             onStart: presenter.start,
+            onOrientation: presenter.chooseOrientation,
           ),
         };
       },
@@ -156,12 +160,54 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// A riposo: l'eventuale avviso e il pulsante per cominciare.
+/// La scelta dell'orientamento del cubo per il prossimo tentativo: un elenco
+/// delle 24 orientazioni, con lo standard in cima.
+class _OrientationPicker extends StatelessWidget {
+  const _OrientationPicker({required this.selected, required this.onChanged});
+
+  final Orientation selected;
+  final ValueChanged<Orientation> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(AppStrings.attemptOrientationLabel),
+        DropdownButton<Orientation>(
+          key: const ValueKey('attempt-orientation'),
+          isExpanded: true,
+          value: selected,
+          items: [
+            for (final orientation in orientationChoices)
+              DropdownMenuItem(
+                value: orientation,
+                child: Text(orientationLabel(orientation)),
+              ),
+          ],
+          onChanged: (orientation) {
+            if (orientation != null) {
+              onChanged(orientation);
+            }
+          },
+        ),
+      ],
+    );
+  }
+}
+
+/// A riposo: l'eventuale avviso, la scelta dell'orientamento e il pulsante per
+/// cominciare.
 class _IdleBody extends StatelessWidget {
-  const _IdleBody({required this.state, required this.onStart});
+  const _IdleBody({
+    required this.state,
+    required this.onStart,
+    required this.onOrientation,
+  });
 
   final AttemptViewState state;
   final VoidCallback onStart;
+  final ValueChanged<Orientation> onOrientation;
 
   @override
   Widget build(BuildContext context) {
@@ -180,6 +226,11 @@ class _IdleBody extends StatelessWidget {
             const SizedBox(height: AppSpacing.small),
           ],
           const Text(AppStrings.attemptIdleHint),
+          const SizedBox(height: AppSpacing.medium),
+          _OrientationPicker(
+            selected: state.orientation,
+            onChanged: onOrientation,
+          ),
           const SizedBox(height: AppSpacing.medium),
           FilledButton(
             onPressed: onStart,
@@ -427,10 +478,15 @@ class _EndingBody extends StatelessWidget {
 
 /// Il tentativo finito: l'esito, i tempi e se è stato salvato.
 class _ResultBody extends StatelessWidget {
-  const _ResultBody({required this.state, required this.onStart});
+  const _ResultBody({
+    required this.state,
+    required this.onStart,
+    required this.onOrientation,
+  });
 
   final AttemptViewState state;
   final VoidCallback onStart;
+  final ValueChanged<Orientation> onOrientation;
 
   static String _outcomeLabel(Outcome outcome) => switch (outcome) {
     Outcome.success => AppStrings.attemptResultSuccess,
@@ -478,6 +534,11 @@ class _ResultBody extends StatelessWidget {
             const _Notice(AppStrings.attemptNotSaved)
           else if (state.savedAttemptId != null)
             const Text(AppStrings.attemptSaved, textAlign: TextAlign.center),
+          const SizedBox(height: AppSpacing.medium),
+          _OrientationPicker(
+            selected: state.orientation,
+            onChanged: onOrientation,
+          ),
           const SizedBox(height: AppSpacing.medium),
           FilledButton(
             onPressed: onStart,

@@ -1,4 +1,5 @@
 import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
@@ -21,7 +22,7 @@ final class ScrambleStep {
 /// La schermata sceglie cosa disegnare da [phase] e legge il resto solo dove
 /// serve: lo scramble e le correzioni in [SessionPhase.scramble], il
 /// risultato in [SessionPhase.finished], l'avviso a riposo dopo
-/// un'interruzione.
+/// un'interruzione e l'orientamento scelto prima di cominciare.
 final class AttemptViewState {
   const AttemptViewState({
     this.phase = SessionPhase.idle,
@@ -32,6 +33,7 @@ final class AttemptViewState {
     this.saveFailed = false,
     this.interruption,
     this.cubeNotConnected = false,
+    this.orientation = Orientation.standard,
   });
 
   /// A che punto è il tentativo.
@@ -62,4 +64,8 @@ final class AttemptViewState {
 
   /// Vero se l'utente ha chiesto un nuovo tentativo a cubo non connesso.
   final bool cubeNotConnected;
+
+  /// L'orientamento scelto per il prossimo tentativo: come l'utente tiene il
+  /// cubo da memo ed esecuzione in poi.
+  final Orientation orientation;
 }

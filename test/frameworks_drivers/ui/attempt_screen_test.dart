@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/cube_state.dart';
+import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
@@ -10,6 +12,7 @@ import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 
@@ -20,6 +23,13 @@ import '../../fixtures/move_text.dart';
 import '../../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
+
+/// Il selettore dell'orientamento.
+const _pickerKey = ValueKey('attempt-orientation');
+
+/// Giallo in alto e verde davanti: la rotazione `z2` rispetto allo standard.
+Orientation _yellowTop() =>
+    Orientation.fromTopAndFront(top: Face.down, front: Face.front);
 
 /// Una schermata da cui si apre quella del tentativo, per provare l'uscita.
 class _Opener extends StatelessWidget {
@@ -125,6 +135,18 @@ void main() {
     }
   }
 
+  /// Sceglie [orientation] nel selettore, come farebbe l'utente.
+  Future<void> chooseOrientation(
+    WidgetTester tester,
+    Orientation orientation,
+  ) async {
+    final picker = tester.widget<DropdownButton<Orientation>>(
+      find.byKey(_pickerKey),
+    );
+    picker.onChanged!(orientation);
+    await refresh(tester);
+  }
+
   Future<void> tapStart(WidgetTester tester) async {
     await tester.tap(find.text(AppStrings.attemptStart));
     await refresh(tester);
@@ -157,6 +179,43 @@ void main() {
       expect(find.text(AppStrings.attemptStart), findsOneWidget);
       expect(find.text(AppStrings.attemptIdleHint), findsOneWidget);
       expect(find.text(AppStrings.attemptCubeNotConnected), findsNothing);
+    });
+
+    testWidgets("a riposo propone l'orientamento standard", (tester) async {
+      await showScreen(tester);
+
+      expect(find.byKey(_pickerKey), findsOneWidget);
+      expect(find.text(AppStrings.attemptOrientationLabel), findsOneWidget);
+      expect(find.text(orientationLabel(Orientation.standard)), findsOneWidget);
+    });
+
+    testWidgets("l'orientamento scelto si vede e vale per il tentativo", (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+
+      await chooseOrientation(tester, _yellowTop());
+
+      expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
+
+      await tapStart(tester);
+
+      final orchestrator = containerOf(tester)
+          .read(sessionOrchestratorProvider)
+          .requireValue;
+      expect(orchestrator.preferences!.orientation, _yellowTop());
+    });
+
+    testWidgets("durante il tentativo l'orientamento non si sceglie", (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+
+      await tapStart(tester);
+
+      expect(find.byKey(_pickerKey), findsNothing);
     });
 
     testWidgets('senza il cubo connesso il tocco avvisa', (tester) async {
@@ -295,6 +354,25 @@ void main() {
       expect(find.text(AppStrings.attemptSaved), findsOneWidget);
       expect(find.text(AppStrings.attemptStart), findsOneWidget);
       expect(repository.saved, hasLength(1));
+    });
+
+    testWidgets("a tentativo finito l'orientamento si sceglie ancora", (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      await tapStart(tester);
+      await userMoves(tester, "R U' F F");
+      nowMs = 5000;
+      await tester.tap(find.text(AppStrings.attemptFinishHint));
+      await refresh(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await refresh(tester);
+      expect(find.text(AppStrings.attemptResultDnf), findsOneWidget);
+
+      await chooseOrientation(tester, _yellowTop());
+
+      expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
     });
 
     testWidgets("l'app in secondo piano interrompe il tentativo", (

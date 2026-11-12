@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
@@ -12,6 +13,7 @@ import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
+import 'package:blindsolveit/use_cases/orientation_preference.dart';
 import 'package:blindsolveit/use_cases/session_orchestrator.dart';
 import 'package:blindsolveit/use_cases/session_phase.dart';
 
@@ -29,6 +31,10 @@ const _lateWait = Duration(milliseconds: 150);
 Future<void> _afterWait() =>
     Future<void>.delayed(const Duration(milliseconds: 250));
 
+/// Giallo in alto e verde davanti: la rotazione `z2` rispetto allo standard.
+Orientation _yellowTop() =>
+    Orientation.fromTopAndFront(top: Face.down, front: Face.front);
+
 /// Gli stati dei passi dello scramble, nell'ordine.
 List<ScrambleMoveStatus> _statuses(AttemptViewState state) => [
   for (final step in state.scramble!) step.status,
@@ -40,6 +46,7 @@ void main() {
   late ConnectionManager manager;
   late SessionOrchestrator orchestrator;
   late AttemptPresenter presenter;
+  late OrientationPreference orientationPreference;
   late int nowMs;
 
   setUp(() {
@@ -47,6 +54,7 @@ void main() {
     repository = FakeUserDataRepository();
     manager = ConnectionManager(connection);
     nowMs = 0;
+    orientationPreference = OrientationPreference();
     orchestrator = SessionOrchestrator(
       manager,
       MethodConfigService(),
@@ -55,8 +63,13 @@ void main() {
       screenWakeLock: FakeScreenWakeLock(),
       repository: repository,
       lateMovesWait: _lateWait,
+      readOrientation: () => orientationPreference.current,
     );
-    presenter = AttemptPresenter(orchestrator, now: () => nowMs);
+    presenter = AttemptPresenter(
+      orchestrator,
+      now: () => nowMs,
+      orientation: orientationPreference,
+    );
     addTearDown(manager.dispose);
     addTearDown(orchestrator.dispose);
     addTearDown(presenter.dispose);
@@ -159,6 +172,46 @@ void main() {
       await settle();
 
       expect(presenter.state.phase, SessionPhase.needsSolvedCube);
+    });
+  });
+
+  group('AttemptPresenter: orientamento', () {
+    test("all'inizio l'orientamento è lo standard", () {
+      expect(presenter.state.orientation, Orientation.standard);
+    });
+
+    test('la scelta cambia lo stato e si comunica', () async {
+      final states = collect(presenter.changes);
+
+      presenter.chooseOrientation(_yellowTop());
+      await settle();
+
+      expect(presenter.state.orientation, _yellowTop());
+      expect(states, hasLength(1));
+      expect(states.single.orientation, _yellowTop());
+    });
+
+    test("l'orientamento scelto è quello del tentativo", () async {
+      await connectCube(CubeState.solved);
+      presenter.chooseOrientation(_yellowTop());
+
+      presenter.start();
+      await settle();
+
+      expect(orchestrator.preferences!.orientation, _yellowTop());
+    });
+
+    test('scelto durante il tentativo vale da quello seguente', () async {
+      await startSolved();
+
+      presenter.chooseOrientation(_yellowTop());
+      expect(orchestrator.preferences!.orientation, Orientation.standard);
+
+      orchestrator.cancelAttempt();
+      presenter.start();
+      await settle();
+
+      expect(orchestrator.preferences!.orientation, _yellowTop());
     });
   });
 

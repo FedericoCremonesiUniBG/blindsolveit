@@ -137,4 +137,17 @@ abstract final class AppStrings {
   static const attemptTimeOfficial = 'Tempo ufficiale';
   static const attemptSaved = 'Tentativo salvato.';
   static const attemptNotSaved = 'Tentativo non salvato: errore del database.';
+
+  // Scelta dell'orientamento del cubo (card #68).
+  static const attemptOrientationLabel =
+      'Orientamento del cubo da memo ed esecuzione (lo scramble resta con il '
+      'bianco in alto e il verde davanti)';
+  static const colorWhite = 'bianco';
+  static const colorYellow = 'giallo';
+  static const colorGreen = 'verde';
+  static const colorBlue = 'blu';
+  static const colorRed = 'rosso';
+  static const colorOrange = 'arancione';
+  static String orientationOption(String top, String front) =>
+      '$top in alto, $front davanti';
 }

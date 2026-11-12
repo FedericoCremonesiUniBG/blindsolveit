@@ -114,8 +114,9 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// **Preferenze.** Quando il cubo è risolto il SessionOrchestrator legge il
 /// metodo e lo schema da [MethodConfigService] e l'orientazione dalla funzione
 /// `readOrientation`, e le tiene in [preferences] fino alla fine del
-/// tentativo; il tentativo salvato ne porta la copia. Senza `readOrientation`
-/// vale l'orientazione standard: la scelta dell'utente arriva con la card #68.
+/// tentativo; il tentativo salvato ne porta la copia. Di norma
+/// `readOrientation` legge `OrientationPreference`, la scelta dell'utente (card
+/// #68); senza, vale l'orientazione standard.
 /// Le setup moves e gli algoritmi attivi non fanno ancora parte della copia:
 /// finché l'utente non può cambiarli (F8) sono quelli di `SetupMovesManager`,
 /// uguali per ogni tentativo, e F8 li aggiunge con un passo di migrazione del
