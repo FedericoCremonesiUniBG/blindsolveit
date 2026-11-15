@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
@@ -47,13 +48,13 @@ Attempt _attempt() => Attempt(
 );
 
 RecognizedBlock _block(
-    int start,
-    int end, {
-      BlockKind kind = BlockKind.edge,
-      String? letter = 'E',
-      int variant = 0,
-      bool isShortcut = false,
-    }) => RecognizedBlock(
+  int start,
+  int end, {
+  BlockKind kind = BlockKind.edge,
+  String? letter = 'E',
+  int variant = 0,
+  bool isShortcut = false,
+}) => RecognizedBlock(
   start: start,
   end: end,
   kind: kind,
@@ -64,6 +65,17 @@ RecognizedBlock _block(
 
 UnrecognizedStretch _stretch(int start, int end) =>
     UnrecognizedStretch(start: start, end: end);
+
+/// Un confronto delle lettere senza lettere né passi.
+LetterComparison _letters() => LetterComparison(
+  edges: MemoComparison(observed: const [], alignment: MemoAlignment(const [])),
+  corners: MemoComparison(
+    observed: const [],
+    alignment: MemoAlignment(const []),
+  ),
+  parityExpected: false,
+  parityPerformed: 0,
+);
 
 const _result = AttemptResult(
   outcome: Outcome.dnf,
@@ -100,10 +112,7 @@ void main() {
         isNot(_move(userMove: const FaceMove(Face.left, Turn.clockwise))),
       );
       expect(_move(), isNot(_move(timestamp: 2201)));
-      expect(
-        _move(),
-        isNot(_move(elapsed: const Duration(milliseconds: 201))),
-      );
+      expect(_move(), isNot(_move(elapsed: const Duration(milliseconds: 201))));
     });
 
     test("si scrive con il posto, la mossa dell'utente e il tempo", () {
@@ -132,13 +141,7 @@ void main() {
 
   group('RecognizedBlock', () {
     test('conserva i suoi valori', () {
-      final block = _block(
-        2,
-        10,
-        letter: 'A',
-        variant: 1,
-        isShortcut: true,
-      );
+      final block = _block(2, 10, letter: 'A', variant: 1, isShortcut: true);
 
       expect(block.start, 2);
       expect(block.end, 10);
@@ -268,9 +271,43 @@ void main() {
 
       expect(analysis.segments, hasLength(1));
       expect(
-            () => analysis.segments.add(_stretch(2, 3)),
+        () => analysis.segments.add(_stretch(2, 3)),
         throwsUnsupportedError,
       );
+    });
+
+    test('senza il confronto delle lettere è null', () {
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: [_move(index: 0)],
+      );
+
+      expect(analysis.letters, isNull);
+    });
+
+    test('conserva il confronto delle lettere', () {
+      final letters = _letters();
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: [_move(index: 0)],
+        letters: letters,
+      );
+
+      expect(analysis.letters, same(letters));
+    });
+
+    test('il confronto delle lettere non dipende dai tratti', () {
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: const [],
+        letters: _letters(),
+      );
+
+      expect(analysis.segments, isEmpty);
+      expect(analysis.letters, isNotNull);
     });
 
     test('i tratti devono coprire tutte le mosse, senza buchi', () {
@@ -290,7 +327,7 @@ void main() {
 
       for (final segments in wrong) {
         expect(
-              () => SolveAnalysis(
+          () => SolveAnalysis(
             attempt: _attempt(),
             result: _result,
             moves: moves,

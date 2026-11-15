@@ -5,20 +5,24 @@ import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/solve_analysis.dart';
 import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/block_segmenter.dart';
+import 'package:blindsolveit/use_cases/letter_comparer.dart';
 import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 import 'package:blindsolveit/use_cases/solution_planner.dart';
 
 /// Analizza una solve finita: ne ricava le fasi, le mosse come le vede
-/// l'utente e i blocchi di Old Pochmann, per la revisione.
+/// l'utente, i blocchi di Old Pochmann e le lettere eseguite, per la
+/// revisione.
 ///
 /// Lavora su un [Attempt], con le preferenze con cui è stato fatto: non legge
 /// le preferenze attuali e non tocca il deposito dei dati. Vale per ogni
 /// esito, anche per un successo.
 ///
-/// Per ora dà le fasi, la traduzione delle mosse e la divisione
-/// dell'esecuzione in blocchi: la memo, che ha solo il suo tempo, e
-/// l'esecuzione, con ogni mossa nella forma del cubo e in quella dell'utente
-/// e i tratti riconosciuti come lettere, scorciatoie o parità.
+/// Per ora dà le fasi, la traduzione delle mosse, la divisione
+/// dell'esecuzione in blocchi e il confronto delle lettere: la memo, che ha
+/// solo il suo tempo, e l'esecuzione, con ogni mossa nella forma del cubo e in
+/// quella dell'utente e i tratti riconosciuti come lettere, scorciatoie o
+/// parità, e le lettere eseguite confrontate con le memo plausibili dello
+/// stato di partenza.
 class SolveAnalyzer {
   /// Crea l'analizzatore. [setupMoves] sono le setup moves e gli algoritmi che
   /// l'utente può aver eseguito: senza, quelli di default per lo schema del
@@ -41,10 +45,12 @@ class SolveAnalyzer {
   /// perché l'orientazione si assume fissa da memo in poi (il giroscopio non
   /// è usato).
   ///
-  /// I blocchi si cercano solo per Old Pochmann e solo se ci sono mosse:
-  /// altrimenti `SolveAnalysis.segments` è vuota.
+  /// I blocchi e le lettere si cercano solo per Old Pochmann, e i blocchi solo
+  /// se ci sono mosse: altrimenti `SolveAnalysis.segments` è vuota, e per un
+  /// altro metodo anche `SolveAnalysis.letters` è null.
   SolveAnalysis analyze(Attempt attempt) {
-    final orientation = attempt.preferences.orientation;
+    final preferences = attempt.preferences;
+    final orientation = preferences.orientation;
     final start = attempt.executionStartedAt;
     final moves = <AnalyzedMove>[];
     // Senza mosse l'inizio dell'esecuzione non c'è: la lista resta vuota.
@@ -62,38 +68,38 @@ class SolveAnalyzer {
         );
       }
     }
+    if (preferences.method != Method.oldPochmann) {
+      return SolveAnalysis(
+        attempt: attempt,
+        result: const AttemptEvaluator().evaluate(attempt),
+        moves: moves,
+      );
+    }
+    final planner = _plannerFor(preferences);
+    final segments = moves.isEmpty
+        ? const <ExecutionSegment>[]
+        : BlockSegmenter(
+            _patternsFor(planner),
+            maxCancelled: maxCancelled,
+          ).segment([for (final move in moves) move.cubeMove]);
     return SolveAnalysis(
       attempt: attempt,
       result: const AttemptEvaluator().evaluate(attempt),
       moves: moves,
-      segments: _segmentsOf(attempt.preferences, moves),
+      segments: segments,
+      letters: const LetterComparer().compare(
+        planner: planner,
+        state: attempt.scrambledState,
+        segments: segments,
+      ),
     );
   }
 
-  /// I blocchi di Old Pochmann nelle [moves], o nessuno se non ci sono mosse
-  /// o il metodo delle [preferences] è un altro.
-  List<ExecutionSegment> _segmentsOf(
-    AttemptPreferences preferences,
-    List<AnalyzedMove> moves,
-  ) {
-    if (moves.isEmpty || preferences.method != Method.oldPochmann) {
-      return const [];
-    }
-    final segmenter = BlockSegmenter(
-      _patternsFor(preferences),
-      maxCancelled: maxCancelled,
-    );
-    return segmenter.segment([for (final move in moves) move.cubeMove]);
-  }
-
-  /// I blocchi che l'utente può aver eseguito, per lo schema e il modo di
-  /// tenere il cubo delle [preferences]: le lettere degli spigoli e degli
-  /// angoli con setup, algoritmo e annullamento, le scorciatoie e la parità.
-  ///
-  /// Le lettere dei buffer non hanno blocco: non si scambiano con se stesse.
-  List<BlockPattern> _patternsFor(AttemptPreferences preferences) {
+  /// Il pianificatore di Old Pochmann per lo schema e il modo di tenere il
+  /// cubo delle [preferences]: i buffer sono quelli del metodo.
+  SolutionPlanner _plannerFor(AttemptPreferences preferences) {
     final scheme = preferences.scheme;
-    final planner = SolutionPlanner(
+    return SolutionPlanner(
       scheme: scheme,
       orientation: preferences.orientation,
       edgeBuffer: scheme.letterOfEdge(
@@ -106,6 +112,15 @@ class SolveAnalyzer {
       ),
       setupMoves: setupMoves,
     );
+  }
+
+  /// I blocchi che l'utente può aver eseguito, per lo schema e il modo di
+  /// tenere il cubo di [planner]: le lettere degli spigoli e degli angoli con
+  /// setup, algoritmo e annullamento, le scorciatoie e la parità.
+  ///
+  /// Le lettere dei buffer non hanno blocco: non si scambiano con se stesse.
+  List<BlockPattern> _patternsFor(SolutionPlanner planner) {
+    final scheme = planner.scheme;
     final manager = planner.setupMoves;
     final patterns = <BlockPattern>[];
     for (final letter in scheme.letters) {

@@ -19,6 +19,10 @@ import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 /// [isPlausibleCornerMemo]): servono a SolveAnalyzer per non scambiare per un
 /// errore una memo corretta ma diversa da quella canonica.
 ///
+/// Le memo plausibili possono essere miliardi, quindi per confrontarle con
+/// quella di un utente non si elencano: [edgeTrace] e [cornerTrace] danno il
+/// punto di partenza per percorrerle una lettera alla volta ([MemoTrace]).
+///
 /// Per ogni lettera dà poi le mosse da eseguire nella forma del cubo
 /// ([edgeSequence] e [cornerSequence], con [edgeShortcutSequences] per le
 /// scorciatoie e [paritySequences] per la parità): setup, algoritmo e
@@ -274,6 +278,28 @@ final class SolutionPlanner {
       ],
     );
   }
+
+  /// Il punto di partenza per percorrere le memo plausibili degli spigoli di
+  /// [state] una lettera alla volta, senza elencarle (vedi [MemoTrace]).
+  ///
+  /// I percorsi che arrivano alla fine sono esattamente le memo di
+  /// [plausibleEdgeMemos].
+  MemoTrace edgeTrace(CubeState state) => MemoTrace._(
+    _edgeStickers(state),
+    _edgeBufferPlace,
+    _edgePlacesByLetter,
+    scheme.letters,
+    _stickersPerEdge,
+  );
+
+  /// Come [edgeTrace], per le memo plausibili degli angoli di [state].
+  MemoTrace cornerTrace(CubeState state) => MemoTrace._(
+    _cornerStickers(state),
+    _cornerBufferPlace,
+    _cornerPlacesByLetter,
+    scheme.letters,
+    _stickersPerCorner,
+  );
 
   /// Vero se il piano ha bisogno dell'algoritmo di parità, cioè se i pezzi
   /// degli spigoli sono in una permutazione dispari.
@@ -575,4 +601,100 @@ final class SolutionPlanner {
     list[a] = list[b];
     list[b] = saved;
   }
+}
+
+/// Un punto del percorso di una memo plausibile: le lettere già fatte e, di
+/// conseguenza, quelle che possono venire subito dopo.
+///
+/// Segue le stesse regole di [SolutionPlanner.plausibleEdgeMemos] e di
+/// [SolutionPlanner.plausibleCornerMemos], ma un passo alla volta: da un
+/// punto si guarda [nextLetters] e con [after] si fa il passo. Se il pezzo del
+/// buffer non è nel buffer la lettera è una sola, quella del posto in cui deve
+/// stare lo sticker che c'è nel buffer; se è nel buffer il ciclo è chiuso e
+/// si può aprire il successivo con una lettera qualsiasi tra quelle dei posti
+/// fuori posto. Se non c'è niente fuori posto la memo è finita
+/// ([isComplete]).
+///
+/// Serve a confrontare la memo di un utente con tutte quelle plausibili
+/// senza generarle una per una: punti diversi si riconoscono dalla [key], e
+/// chi cammina sul grafo dei punti (come `MemoAligner`) può riunire i
+/// percorsi che arrivano alla stessa configurazione.
+///
+/// Un punto non cambia mai: [after] ne dà uno nuovo.
+final class MemoTrace {
+  MemoTrace._(
+    this._stickerAt,
+    this._buffer,
+    this._placesByLetter,
+    this._letters,
+    this._perPiece,
+  );
+
+  /// Per ogni posto, il posto in cui deve stare lo sticker che ci si trova
+  /// (vedi `SolutionPlanner._edgeStickers`).
+  final List<int> _stickerAt;
+
+  /// Il posto del buffer.
+  final int _buffer;
+
+  /// I posti nell'ordine delle lettere di [_letters].
+  final List<int> _placesByLetter;
+
+  /// Le lettere dello schema, nell'ordine di [_placesByLetter].
+  final List<String> _letters;
+
+  /// Gli sticker di un pezzo: 2 per gli spigoli, 3 per gli angoli.
+  final int _perPiece;
+
+  /// Le lettere che possono venire subito dopo, nell'ordine dello schema.
+  ///
+  /// Con il pezzo del buffer fuori dal buffer è una sola lettera, obbligata.
+  /// Con il pezzo del buffer nel buffer sono le lettere di tutti i posti
+  /// fuori posto, esclusi quelli del buffer. Se la memo è finita è vuota.
+  late final List<String> nextLetters = List.unmodifiable(_nextLetters());
+
+  /// Vero se la memo è finita: il pezzo del buffer è nel buffer e non ci sono
+  /// altri pezzi fuori posto.
+  bool get isComplete => nextLetters.isEmpty;
+
+  /// Un testo che è uguale per due punti solo se hanno la stessa
+  /// configurazione, cioè se da lì le lettere possibili sono le stesse.
+  late final String key = _stickerAt.join(',');
+
+  /// Il punto che si raggiunge facendo la lettera [letter].
+  ///
+  /// Lancia [ArgumentError] se [letter] non è una delle [nextLetters].
+  MemoTrace after(String letter) {
+    if (!nextLetters.contains(letter)) {
+      throw ArgumentError.value(
+        letter,
+        'letter',
+        'La lettera non può venire adesso: sono ammesse $nextLetters',
+      );
+    }
+    final place = _placesByLetter[_letters.indexOf(letter)];
+    final next = List<int>.of(_stickerAt);
+    SolutionPlanner._swapPieces(next, _buffer, place, _perPiece);
+    return MemoTrace._(next, _buffer, _placesByLetter, _letters, _perPiece);
+  }
+
+  /// Le lettere di [nextLetters], prima di renderle non modificabili.
+  List<String> _nextLetters() {
+    final target = _stickerAt[_buffer];
+    if (!SolutionPlanner._samePiece(target, _buffer, _perPiece)) {
+      return [_letters[_placesByLetter.indexOf(target)]];
+    }
+    return [
+      for (final place in SolutionPlanner._misplaced(
+        _stickerAt,
+        _buffer,
+        _placesByLetter,
+        _perPiece,
+      ))
+        _letters[_placesByLetter.indexOf(place)],
+    ];
+  }
+
+  @override
+  String toString() => 'MemoTrace(next: $nextLetters)';
 }

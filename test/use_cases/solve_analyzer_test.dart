@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
+import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
@@ -43,10 +44,10 @@ Attempt _attempt({
 }) => _attemptOf(readMoves(scramble), readMoves(moves), orientation);
 
 Attempt _attemptOf(
-    List<Move> scramble,
-    List<Move> moves,
-    Orientation orientation,
-    ) => Attempt(
+  List<Move> scramble,
+  List<Move> moves,
+  Orientation orientation,
+) => Attempt(
   scramble: scramble,
   preferences: AttemptPreferences(
     method: Method.oldPochmann,
@@ -79,21 +80,21 @@ SolutionPlanner _planner(Orientation held) =>
     SolutionPlanner(scheme: LetterScheme.speffz, orientation: held);
 
 _Block _edge(SolutionPlanner planner, String letter) => (
-kind: BlockKind.edge,
-letter: letter,
-moves: planner.edgeSequence(letter).cubeMoves,
+  kind: BlockKind.edge,
+  letter: letter,
+  moves: planner.edgeSequence(letter).cubeMoves,
 );
 
 _Block _corner(SolutionPlanner planner, String letter) => (
-kind: BlockKind.corner,
-letter: letter,
-moves: planner.cornerSequence(letter).cubeMoves,
+  kind: BlockKind.corner,
+  letter: letter,
+  moves: planner.cornerSequence(letter).cubeMoves,
 );
 
 _Block _parity(SolutionPlanner planner, int variant) => (
-kind: BlockKind.parity,
-letter: null,
-moves: planner.paritySequences()[variant].cubeMoves,
+  kind: BlockKind.parity,
+  letter: null,
+  moves: planner.paritySequences()[variant].cubeMoves,
 );
 
 /// I blocchi di una solve di [state]: gli spigoli della memo, la parità se
@@ -108,17 +109,34 @@ List<_Block> _plannedBlocks(SolutionPlanner planner, CubeState state) => [
 /// variante, e "scorciatoia" se lo è.
 String _label(ExecutionSegment segment) => switch (segment) {
   RecognizedBlock(
-      :final kind,
-      :final letter,
-      :final variant,
-      :final isShortcut,
+    :final kind,
+    :final letter,
+    :final variant,
+    :final isShortcut,
   ) =>
-  '${kind.name} ${letter ?? '-'} $variant${isShortcut ? ' scorciatoia' : ''}',
+    '${kind.name} ${letter ?? '-'} $variant${isShortcut ? ' scorciatoia' : ''}',
   UnrecognizedStretch() => 'non riconosciuto',
 };
 
 /// Il nome che [_label] dà al blocco pianificato [block].
 String _expected(_Block block) => '${block.kind.name} ${block.letter ?? '-'} 0';
+
+/// Il confronto delle lettere dell'analisi di una solve con lo scramble
+/// [scramble] che esegue [moves] (nella forma del cubo), con il cubo tenuto
+/// come dice [held].
+LetterComparison _lettersOf(
+  String scramble,
+  List<Move> moves, [
+  Orientation held = Orientation.standard,
+]) => const SolveAnalyzer()
+    .analyze(_attemptOf(readMoves(scramble), moves, held))
+    .letters!;
+
+/// I tipi dei passi di [comparison] che non sono corrispondenze.
+List<LetterEditKind> _differences(MemoComparison comparison) => [
+  for (final edit in comparison.alignment.edits)
+    if (edit.isDifference) edit.kind,
+];
 
 /// Gli utenti che eseguono i blocchi: ognuno comunica solo quarti di giro,
 /// con i mezzi giri in un verso o nell'altro, e c'è chi cancella le mosse che
@@ -182,7 +200,7 @@ void main() {
       final analysis = analyzer.analyze(_attempt(moves: 'U R'));
 
       expect(
-            () => analysis.moves.add(analysis.moves.first),
+        () => analysis.moves.add(analysis.moves.first),
         throwsUnsupportedError,
       );
     });
@@ -332,8 +350,8 @@ void main() {
         final shortcuts = planner.edgeShortcutSequences(letter);
         for (var variant = 0; variant < shortcuts.length; variant++) {
           alternatives.add((
-          'edge $letter $variant scorciatoia',
-          shortcuts[variant].cubeMoves,
+            'edge $letter $variant scorciatoia',
+            shortcuts[variant].cubeMoves,
           ));
         }
       }
@@ -456,9 +474,7 @@ void main() {
     test('mosse che non sono blocchi sono un solo tratto non riconosciuto', () {
       final analysis = analyzer.analyze(_attempt(moves: "U R U'"));
 
-      expect(analysis.segments, [
-        const UnrecognizedStretch(start: 0, end: 3),
-      ]);
+      expect(analysis.segments, [const UnrecognizedStretch(start: 0, end: 3)]);
     });
 
     test('senza mosse non ci sono tratti', () {
@@ -492,6 +508,290 @@ void main() {
 
       expect(analysis.moves, hasLength(observed.length));
       expect(analysis.segments, isEmpty);
+      expect(analysis.letters, isNull);
+    });
+  });
+
+  group('SolveAnalyzer: lettere', () {
+    test('senza mosse tutte le lettere attese mancano', () {
+      final planner = _planner(Orientation.standard);
+      final state = CubeState.solved.applyAll(readMoves("R U' F2"));
+
+      final letters = analyzer.analyze(_attempt()).letters!;
+
+      expect(letters.edges.observed, isEmpty);
+      expect(letters.corners.observed, isEmpty);
+      expect(letters.edges.distance, planner.edgeMemo(state).length);
+      expect(letters.corners.distance, planner.cornerMemo(state).length);
+      expect(letters.parityPerformed, 0);
+      expect(letters.isExact, isFalse);
+    });
+
+    test('una solve eseguita come da memo ha tutte le lettere giuste', () {
+      final scrambles = [_flatScrambleA, _flatScrambleB, scrambleNotation];
+      final styles = [
+        'mezzi giri orari',
+        'con cancellazioni, mezzi giri antiorari',
+      ];
+      for (final scramble in scrambles) {
+        final state = CubeState.solved.applyAll(readMoves(scramble));
+        for (final held in Orientation.all) {
+          final planner = _planner(held);
+          final blocks = _plannedBlocks(planner, state);
+          for (final style in styles) {
+            final observed = _users[style]!(blocks);
+            final letters = _lettersOf(scramble, observed, held);
+            final reason = '$scramble, cubo tenuto come $held, $style';
+
+            expect(letters.isExact, isTrue, reason: reason);
+            expect(letters.edges.expected, planner.edgeMemo(state));
+            expect(letters.corners.expected, planner.cornerMemo(state));
+            expect(
+              [for (final item in letters.edges.observed) item.letter],
+              planner.edgeMemo(state),
+              reason: reason,
+            );
+            expect(
+              [for (final item in letters.corners.observed) item.letter],
+              planner.cornerMemo(state),
+              reason: reason,
+            );
+            expect(letters.parityExpected, planner.needsParity(state));
+            expect(letters.unassigned, isEmpty, reason: reason);
+          }
+        }
+      }
+    });
+
+    test('ogni lettera osservata punta al blocco che la contiene', () {
+      final state = CubeState.solved.applyAll(readMoves(_flatScrambleA));
+      final planner = _planner(Orientation.standard);
+      final observed = quarterTurns([
+        for (final block in _plannedBlocks(planner, state)) ...block.moves,
+      ]);
+
+      final analysis = analyzer.analyze(
+        _attemptOf(readMoves(_flatScrambleA), observed, Orientation.standard),
+      );
+      final letters = analysis.letters!;
+
+      for (final item in letters.edges.observed) {
+        final block = analysis.segments[item.segmentIndex] as RecognizedBlock;
+        expect((block.kind, block.letter), (BlockKind.edge, item.letter));
+      }
+      for (final item in letters.corners.observed) {
+        final block = analysis.segments[item.segmentIndex] as RecognizedBlock;
+        expect((block.kind, block.letter), (BlockKind.corner, item.letter));
+      }
+      expect(
+        letters.edges.observed.length + letters.corners.observed.length,
+        analysis.segments.length - 1,
+        reason: 'tutti i blocchi sono lettere, tranne la parità',
+      );
+    });
+
+    test('la parità si riconosce quando serve e quando non serve', () {
+      // Con un numero dispari di quarti di giro gli spigoli hanno parità
+      // dispari: lo scramble A ne ha sette, il B sei.
+      final cases = [(_flatScrambleA, true), (_flatScrambleB, false)];
+      for (final (scramble, needed) in cases) {
+        final state = CubeState.solved.applyAll(readMoves(scramble));
+        final planner = _planner(Orientation.standard);
+        final observed = quarterTurns([
+          for (final block in _plannedBlocks(planner, state)) ...block.moves,
+        ]);
+
+        final letters = _lettersOf(scramble, observed);
+
+        expect(letters.parityExpected, needed, reason: scramble);
+        expect(letters.parityPerformed, needed ? 1 : 0, reason: scramble);
+        expect(letters.parityCorrect, isTrue, reason: scramble);
+      }
+    });
+
+    test('la parità che serve e non viene eseguita è un errore', () {
+      final state = CubeState.solved.applyAll(readMoves(_flatScrambleA));
+      final planner = _planner(Orientation.standard);
+      final blocks = [
+        for (final block in _plannedBlocks(planner, state))
+          if (block.kind != BlockKind.parity) block,
+      ];
+      final observed = quarterTurns([for (final b in blocks) ...b.moves]);
+
+      final letters = _lettersOf(_flatScrambleA, observed);
+
+      expect(letters.parityExpected, isTrue);
+      expect(letters.parityPerformed, 0);
+      expect(letters.parityCorrect, isFalse);
+      expect(letters.edges.isExact, isTrue);
+      expect(letters.corners.isExact, isTrue);
+      expect(letters.isExact, isFalse);
+    });
+
+    test('la parità che non serve e viene eseguita è un errore', () {
+      final state = CubeState.solved.applyAll(readMoves(_flatScrambleB));
+      final planner = _planner(Orientation.standard);
+      final planned = _plannedBlocks(planner, state);
+      final edgeCount = planned.where((b) => b.kind == BlockKind.edge).length;
+      final blocks = [
+        ...planned.sublist(0, edgeCount),
+        _parity(planner, 0),
+        ...planned.sublist(edgeCount),
+      ];
+      final observed = quarterTurns([for (final b in blocks) ...b.moves]);
+
+      final letters = _lettersOf(_flatScrambleB, observed);
+
+      expect(letters.parityExpected, isFalse);
+      expect(letters.parityPerformed, 1);
+      expect(letters.parityCorrect, isFalse);
+      expect(letters.isExact, isFalse);
+    });
+
+    test('una memo plausibile diversa da quella canonica è giusta', () {
+      // Con il cubo in orientazione standard il buffer degli angoli è a
+      // posto dopo la T-perm, che scambia due altri angoli: la memo si apre da
+      // uno qualunque dei sei sticker e l'utente può aver scelto una memo
+      // diversa da quella del pianificatore. In altri modi di tenere il cubo
+      // il buffer è un altro pezzo, e può essere uno di quelli scambiati: la
+      // memo allora è una sola, e non c'è nessuna alternativa da provare.
+      final state = CubeState.solved.applyAll(readMoves(tPermNotation));
+      var tried = 0;
+      for (final held in Orientation.all) {
+        final planner = _planner(held);
+        final canonical = planner.cornerMemo(state);
+        final alternatives = planner
+            .plausibleCornerMemos(state)
+            .where((memo) => memo.join() != canonical.join())
+            .toList();
+
+        if (held == Orientation.standard) {
+          expect(alternatives, isNotEmpty);
+        }
+        for (final corners in alternatives) {
+          final blocks = [
+            for (final letter in planner.edgeMemo(state))
+              _edge(planner, letter),
+            if (planner.needsParity(state)) _parity(planner, 0),
+            for (final letter in corners) _corner(planner, letter),
+          ];
+          final observed = quarterTurns([for (final b in blocks) ...b.moves]);
+
+          final letters = _lettersOf(tPermNotation, observed, held);
+
+          expect(letters.isExact, isTrue, reason: '$held, $corners');
+          expect(letters.corners.expected, corners, reason: '$held');
+          tried++;
+        }
+      }
+
+      expect(tried, greaterThanOrEqualTo(5));
+    });
+
+    group('con un errore', () {
+      final scramble = readMoves(_flatScrambleB);
+      final state = CubeState.solved.applyAll(scramble);
+      final planner = _planner(Orientation.standard);
+      final blocks = _plannedBlocks(planner, state);
+      final edgeMemo = planner.edgeMemo(state);
+      final lastEdge = edgeMemo.length - 1;
+      // Una lettera degli spigoli diversa dall'ultima, con un blocco intero.
+      final other = [
+        'F',
+        'K',
+        'P',
+        'H',
+        'L',
+      ].firstWhere((letter) => letter != edgeMemo.last);
+
+      LetterComparison analyze(List<Move> observed) => analyzer
+          .analyze(_attemptOf(scramble, observed, Orientation.standard))
+          .letters!;
+
+      List<Move> stream(List<_Block> executed) =>
+          quarterTurns([for (final block in executed) ...block.moves]);
+
+      test('lo stato di prova ha qualche spigolo e non vuole la parità', () {
+        expect(edgeMemo.length, greaterThanOrEqualTo(3));
+        expect(planner.needsParity(state), isFalse);
+      });
+
+      test('una lettera degli spigoli sbagliata è una sostituzione', () {
+        final letters = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge),
+            _edge(planner, other),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+
+        expect(letters.edges.distance, 1);
+        expect(_differences(letters.edges), [LetterEditKind.substitution]);
+        expect(letters.corners.isExact, isTrue);
+        expect(letters.isExact, isFalse);
+      });
+
+      test('uno spigolo dimenticato è una lettera mancante', () {
+        final letters = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+
+        expect(letters.edges.distance, 1);
+        expect(_differences(letters.edges), [LetterEditKind.missing]);
+        expect(letters.corners.isExact, isTrue);
+      });
+
+      test('uno spigolo in più è una lettera in più', () {
+        final letters = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge + 1),
+            _edge(planner, other),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+
+        expect(letters.edges.distance, 1);
+        expect(_differences(letters.edges), [LetterEditKind.extra]);
+        expect(letters.corners.isExact, isTrue);
+      });
+
+      test('un angolo dimenticato è una lettera mancante degli angoli', () {
+        final letters = analyze(stream(blocks.sublist(0, blocks.length - 1)));
+
+        expect(letters.edges.isExact, isTrue);
+        expect(letters.corners.distance, 1);
+        expect(_differences(letters.corners), [LetterEditKind.missing]);
+      });
+
+      test('una mossa sbagliata in uno spigolo lo rende non riconosciuto', () {
+        final clean = stream(blocks);
+        final errorAt = stream(blocks.sublist(0, lastEdge)).length + 8;
+        final observed = [
+          ...clean.sublist(0, errorAt),
+          Move(clean[errorAt].face.opposite, clean[errorAt].turn),
+          ...clean.sublist(errorAt + 1),
+        ];
+
+        final letters = analyze(observed);
+
+        expect(letters.edges.distance, 1);
+        expect(_differences(letters.edges), [LetterEditKind.unrecognized]);
+        expect(letters.edges.observed.last.isUnrecognized, isTrue);
+        expect(letters.corners.isExact, isTrue);
+        expect(letters.unassigned, isEmpty);
+      });
+
+      test('mosse che non sono blocchi non sono di nessuno dei due tipi', () {
+        final letters = analyze(readMoves("U R U'"));
+
+        expect(letters.edges.observed, isEmpty);
+        expect(letters.corners.observed, isEmpty);
+        expect(letters.unassigned, [0]);
+        expect(letters.isExact, isFalse);
+      });
     });
   });
 }

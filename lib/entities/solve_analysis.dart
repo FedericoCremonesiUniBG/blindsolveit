@@ -1,5 +1,6 @@
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
@@ -172,14 +173,16 @@ final class UnrecognizedStretch extends ExecutionSegment {
 ///
 /// Le mosse dell'esecuzione sono divise in blocchi di Old Pochmann
 /// ([segments]): per ogni lettera il setup, l'algoritmo e l'annullamento del
-/// setup.
+/// setup. Le lettere dei blocchi si confrontano con le memo plausibili dello
+/// stato di partenza ([letters]).
 ///
 /// L'analisi vale per ogni esito, anche per un successo. Usa sempre le
 /// preferenze con cui il tentativo è stato fatto ([Attempt.preferences]),
 /// anche se l'utente le ha cambiate dopo.
 final class SolveAnalysis {
-  /// Crea l'analisi di [attempt], con il suo [result], le sue [moves] e i
-  /// suoi [segments]. Le liste si copiano e non si possono modificare.
+  /// Crea l'analisi di [attempt], con il suo [result], le sue [moves], i
+  /// suoi [segments] e il confronto delle sue [letters]. Le liste si copiano
+  /// e non si possono modificare.
   ///
   /// I [segments] sono vuoti, oppure coprono tutte le [moves] uno dopo
   /// l'altro: in caso contrario lancia un [AssertionError] (solo con le
@@ -189,6 +192,7 @@ final class SolveAnalysis {
     required this.result,
     required Iterable<AnalyzedMove> moves,
     Iterable<ExecutionSegment> segments = const [],
+    this.letters,
   }) : moves = List<AnalyzedMove>.unmodifiable(moves),
        segments = List<ExecutionSegment>.unmodifiable(segments) {
     assert(
@@ -213,6 +217,12 @@ final class SolveAnalysis {
   /// nell'ordine dell'esecuzione. Vuota se non ci sono mosse e se il metodo
   /// del tentativo non è Old Pochmann.
   final List<ExecutionSegment> segments;
+
+  /// Le lettere eseguite, ricavate dai blocchi riconosciuti, e il loro
+  /// confronto con le memo plausibili dello stato di partenza: spigoli,
+  /// angoli e parità. Con nessuna mossa ci sono lo stesso, con tutte le lettere
+  /// attese mancanti. È null se il metodo del tentativo non è Old Pochmann.
+  final LetterComparison? letters;
 
   /// Vero se [segments] è vuota oppure comincia dalla prima mossa, finisce
   /// dopo l'ultima e non ha buchi.
