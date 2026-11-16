@@ -12,7 +12,9 @@ import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_analysis.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
+import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 import 'package:blindsolveit/use_cases/solution_planner.dart';
@@ -509,6 +511,7 @@ void main() {
       expect(analysis.moves, hasLength(observed.length));
       expect(analysis.segments, isEmpty);
       expect(analysis.letters, isNull);
+      expect(analysis.diagnosis, isNull);
     });
   });
 
@@ -791,6 +794,332 @@ void main() {
         expect(letters.corners.observed, isEmpty);
         expect(letters.unassigned, [0]);
         expect(letters.isExact, isFalse);
+      });
+    });
+  });
+  group('SolveAnalyzer: diagnosi', () {
+    final scramble = readMoves(_flatScrambleB);
+    final state = CubeState.solved.applyAll(scramble);
+    final planner = _planner(Orientation.standard);
+    final blocks = _plannedBlocks(planner, state);
+    final edgeMemo = planner.edgeMemo(state);
+    final cornerMemo = planner.cornerMemo(state);
+    final lastEdge = edgeMemo.length - 1;
+    // Una lettera degli spigoli diversa dall'ultima, con un blocco intero.
+    final other = [
+      'F',
+      'K',
+      'P',
+      'H',
+      'L',
+    ].firstWhere((letter) => letter != edgeMemo.last);
+
+    SolveAnalysis analyze(List<Move> observed, [String? from]) =>
+        analyzer.analyze(
+          _attemptOf(
+            from == null ? scramble : readMoves(from),
+            observed,
+            Orientation.standard,
+          ),
+        );
+
+    List<Move> stream(List<_Block> executed) =>
+        quarterTurns([for (final block in executed) ...block.moves]);
+
+    /// Le cause delle ipotesi di [analysis], senza ripetizioni.
+    List<ErrorCause> causesOf(SolveAnalysis analysis) =>
+        analysis.diagnosis!.causes;
+
+    group('con un successo', () {
+      test('non ci sono ipotesi né evidenza', () {
+        final diagnosis = analyze(stream(blocks)).diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.success);
+        expect(diagnosis.hypotheses, isEmpty);
+        expect(diagnosis.plusTwo, isNull);
+        expect(diagnosis.isExplained, isTrue);
+      });
+
+      test('vale anche per una solve con le mosse cancellate', () {
+        final observed = cancelledAtSeams([
+          for (final block in blocks) block.moves,
+        ]);
+
+        final diagnosis = analyze(observed).diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.success);
+        expect(diagnosis.hypotheses, isEmpty);
+      });
+    });
+
+    group('con un +2', () {
+      test('senza mosse manca la mossa che risolve il cubo', () {
+        final diagnosis = analyzer.analyze(_attempt(scramble: 'R')).diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.plusTwo);
+        expect(diagnosis.hypotheses, isEmpty);
+        expect(diagnosis.isExplained, isTrue);
+        final evidence = diagnosis.plusTwo!;
+        expect(evidence.kind, PlusTwoKind.missingMove);
+        expect(evidence.firstMove, 0);
+        expect(evidence.endMove, 0);
+        expect(
+          evidence.correction,
+          const Move(Face.right, Turn.counterclockwise),
+        );
+      });
+
+      test("una solve che si ferma un'ultima mossa prima manca di quella", () {
+        final solve = stream(blocks);
+
+        final diagnosis = analyze(solve.sublist(0, solve.length - 1))
+            .diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.plusTwo);
+        final evidence = diagnosis.plusTwo!;
+        expect(evidence.kind, PlusTwoKind.missingMove);
+        expect(evidence.firstMove, solve.length - 1);
+        expect(evidence.correction, solve.last);
+      });
+
+      test('una mossa dopo il cubo risolto è in più', () {
+        final solve = stream(blocks);
+        final observed = [...solve, const Move(Face.down, Turn.clockwise)];
+
+        final diagnosis = analyze(observed).diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.plusTwo);
+        final evidence = diagnosis.plusTwo!;
+        expect(evidence.kind, PlusTwoKind.extraMoves);
+        expect(evidence.firstMove, solve.length);
+        expect(evidence.endMove, observed.length);
+        expect(
+          evidence.correction,
+          const Move(Face.down, Turn.counterclockwise),
+        );
+      });
+
+      test("la mossa da fare è anche nel riferimento dell'utente", () {
+        final held = Orientation.all.firstWhere(
+          (orientation) =>
+              orientation.top == Face.down && orientation.front == Face.front,
+        );
+        final attempt = _attemptOf(readMoves('R'), const [], held);
+
+        final evidence = analyzer.analyze(attempt).diagnosis!.plusTwo!;
+
+        expect(
+          evidence.userCorrection,
+          const FaceMove(Face.left, Turn.counterclockwise),
+        );
+      });
+    });
+
+    group('con un DNF', () {
+      test('senza mosse mancano tutti i pezzi, spigoli e angoli', () {
+        final diagnosis = analyzer.analyze(_attempt()).diagnosis!;
+
+        final pieces = diagnosis.hypothesesFor(ErrorCause.forgottenPieces);
+
+        expect(diagnosis.outcome, Outcome.dnf);
+        expect(diagnosis.plusTwo, isNull);
+        expect(diagnosis.causes, [ErrorCause.forgottenPieces]);
+        expect(
+          {for (final h in pieces) h.point.kind},
+          {BlockKind.edge, BlockKind.corner},
+        );
+        for (final hypothesis in pieces) {
+          expect(hypothesis.point.moveCount, 0);
+          expect(hypothesis.point.firstMove, 0);
+        }
+      });
+
+      test('una lettera degli spigoli sbagliata ha tre cause possibili', () {
+        final analysis = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge),
+            _edge(planner, other),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+        final diagnosis = analysis.diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.dnf);
+        expect(diagnosis.causes, [
+          ErrorCause.memo,
+          ErrorCause.recall,
+          ErrorCause.wrongSetup,
+        ]);
+        for (final hypothesis in diagnosis.hypotheses) {
+          final point = hypothesis.point;
+          final block = analysis.segments[point.segmentIndex!];
+          expect(point.kind, BlockKind.edge);
+          expect(point.letterIndex, lastEdge);
+          expect(point.expected, [edgeMemo.last]);
+          expect(point.observed, [other]);
+          expect((point.firstMove, point.endMove), (block.start, block.end));
+        }
+      });
+
+      test('uno spigolo dimenticato è una lettera persa', () {
+        final analysis = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+
+        expect(causesOf(analysis), [ErrorCause.memo, ErrorCause.recall]);
+        final point = analysis.diagnosis!.hypotheses.first.point;
+        expect(point.kind, BlockKind.edge);
+        expect(point.expected, hasLength(1));
+        expect(point.moveCount, 0);
+      });
+
+      test('uno spigolo in più è memo o richiamo', () {
+        final analysis = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge + 1),
+            _edge(planner, other),
+            ...blocks.sublist(lastEdge + 1),
+          ]),
+        );
+
+        expect(causesOf(analysis), [ErrorCause.memo, ErrorCause.recall]);
+        final point = analysis.diagnosis!.hypotheses.first.point;
+        final block = analysis.segments[point.segmentIndex!];
+        expect(point.observed, [other]);
+        expect(point.letterIndex, isNull);
+        expect((point.firstMove, point.endMove), (block.start, block.end));
+      });
+
+      test('un angolo dimenticato è una lettera persa degli angoli', () {
+        final analysis = analyze(stream(blocks.sublist(0, blocks.length - 1)));
+
+        expect(causesOf(analysis), [ErrorCause.memo, ErrorCause.recall]);
+        final point = analysis.diagnosis!.hypotheses.first.point;
+        expect(point.kind, BlockKind.corner);
+      });
+
+      test('la parità che serve e non viene eseguita è un errore', () {
+        final needing = readMoves(_flatScrambleA);
+        final needingState = CubeState.solved.applyAll(needing);
+        final needingBlocks = _plannedBlocks(planner, needingState);
+        final observed = stream([
+          for (final block in needingBlocks)
+            if (block.kind != BlockKind.parity) block,
+        ]);
+
+        final analysis = analyze(observed, _flatScrambleA);
+        final diagnosis = analysis.diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.dnf);
+        expect(diagnosis.causes, [ErrorCause.parityError]);
+        final point = diagnosis.hypotheses.single.point;
+        expect(point.kind, BlockKind.parity);
+        expect(point.parityFault, ParityFault.forgotten);
+        expect(point.moveCount, 0);
+        final edgeBlocks = analysis.segments.whereType<RecognizedBlock>().where(
+          (block) => block.kind == BlockKind.edge,
+        );
+        expect(point.firstMove, edgeBlocks.last.end);
+      });
+
+      test('una parità eseguita quando non serve è un errore', () {
+        final planned = _plannedBlocks(planner, state);
+        final edgeCount = planned
+            .where((block) => block.kind == BlockKind.edge)
+            .length;
+        final analysis = analyze(
+          stream([
+            ...planned.sublist(0, edgeCount),
+            _parity(planner, 0),
+            ...planned.sublist(edgeCount),
+          ]),
+        );
+
+        final diagnosis = analysis.diagnosis!;
+
+        expect(analysis.letters!.parityCorrect, isFalse);
+        expect(diagnosis.outcome, Outcome.dnf);
+        expect(diagnosis.causes, [ErrorCause.parityError]);
+        final point = diagnosis.hypotheses.single.point;
+        final block = analysis.segments[point.segmentIndex!];
+        expect(point.kind, BlockKind.parity);
+        expect(point.parityFault, ParityFault.unneeded);
+        expect(block, isA<RecognizedBlock>());
+        expect((point.firstMove, point.endMove), (block.start, block.end));
+        expect(diagnosis.isExplained, isTrue);
+      });
+
+      test('le ipotesi seguono il punto della solve', () {
+        final analysis = analyze(
+          stream([
+            ...blocks.sublist(0, lastEdge),
+            _edge(planner, other),
+            ...blocks.sublist(lastEdge + 1, blocks.length - 1),
+          ]),
+        );
+
+        final firstMoves = [
+          for (final hypothesis in analysis.diagnosis!.hypotheses)
+            hypothesis.point.firstMove,
+        ];
+        expect(firstMoves, orderedEquals([...firstMoves]..sort()));
+        expect(analysis.diagnosis!.causes, contains(ErrorCause.wrongSetup));
+      });
+
+      group('con una mossa sbagliata in un blocco', () {
+        /// Le mosse della solve di prova con quella al posto [offset] del
+        /// blocco [index] sostituita da una di un'altra faccia. Gli errori
+        /// sono a metà blocco: l'algoritmo ha quindici quarti di giro, il
+        /// setup al massimo cinque.
+        List<Move> damaged(int index, int offset) {
+          final clean = stream(blocks);
+          final at = stream(blocks.sublist(0, index)).length + offset;
+          return [
+            ...clean.sublist(0, at),
+            Move(clean[at].face.opposite, clean[at].turn),
+            ...clean.sublist(at + 1),
+          ];
+        }
+
+        test("negli spigoli è un errore di esecuzione dell'algoritmo", () {
+          final analysis = analyze(damaged(lastEdge, 8));
+          final diagnosis = analysis.diagnosis!;
+          final point = diagnosis.hypotheses.single.point;
+          final stretch = analysis.segments[point.segmentIndex!];
+
+          expect(diagnosis.outcome, Outcome.dnf);
+          expect(diagnosis.causes, [ErrorCause.algorithmExecution]);
+          expect(diagnosis.isExplained, isTrue);
+          expect(stretch, isA<UnrecognizedStretch>());
+          expect(point.kind, BlockKind.edge);
+          expect(point.letterIndex, lastEdge);
+          expect(point.expected, [edgeMemo.last]);
+          expect(point.observed, isEmpty);
+          expect(
+            (point.firstMove, point.endMove),
+            (stretch.start, stretch.end),
+          );
+        });
+
+        test("negli angoli è un errore di esecuzione dell'algoritmo", () {
+          final analysis = analyze(damaged(blocks.length - 1, 8));
+          final diagnosis = analysis.diagnosis!;
+          final point = diagnosis.hypotheses.single.point;
+          final stretch = analysis.segments[point.segmentIndex!];
+
+          expect(diagnosis.causes, [ErrorCause.algorithmExecution]);
+          expect(stretch, isA<UnrecognizedStretch>());
+          expect(point.kind, BlockKind.corner);
+          expect(point.letterIndex, cornerMemo.length - 1);
+          expect(point.expected, [cornerMemo.last]);
+          expect(
+            (point.firstMove, point.endMove),
+            (stretch.start, stretch.end),
+          );
+        });
       });
     });
   });

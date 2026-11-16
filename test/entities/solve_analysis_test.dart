@@ -10,6 +10,7 @@ import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_analysis.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
@@ -308,6 +309,41 @@ void main() {
 
       expect(analysis.segments, isEmpty);
       expect(analysis.letters, isNotNull);
+    });
+
+    test('senza la diagnosi è null', () {
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: [_move(index: 0)],
+      );
+
+      expect(analysis.diagnosis, isNull);
+    });
+
+    test('conserva la diagnosi', () {
+      final diagnosis = SolveDiagnosis(outcome: Outcome.success);
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: [_move(index: 0)],
+        diagnosis: diagnosis,
+      );
+
+      expect(analysis.diagnosis, same(diagnosis));
+    });
+
+    test('la diagnosi non dipende dai tratti né dalle lettere', () {
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: const [],
+        diagnosis: SolveDiagnosis(outcome: Outcome.dnf),
+      );
+
+      expect(analysis.segments, isEmpty);
+      expect(analysis.letters, isNull);
+      expect(analysis.diagnosis, isNotNull);
     });
 
     test('i tratti devono coprire tutte le mosse, senza buchi', () {

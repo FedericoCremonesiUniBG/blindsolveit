@@ -1,8 +1,12 @@
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/block_kind.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/written_move.dart';
+
+export 'package:blindsolveit/entities/block_kind.dart';
 
 /// Una mossa dell'esecuzione come la rivede l'analisi: la mossa comunicata dal
 /// cubo, la stessa nel riferimento dell'utente e il suo istante.
@@ -53,20 +57,6 @@ final class AnalyzedMove {
 
   @override
   String toString() => 'AnalyzedMove(#$index, $userMove, $elapsed)';
-}
-
-/// Il tipo di un blocco di Old Pochmann.
-enum BlockKind {
-  /// Una lettera degli spigoli: setup, T-perm e annullamento del setup, oppure
-  /// una scorciatoia (in Speffz le J-perm per A e per C).
-  edge,
-
-  /// Una lettera degli angoli: setup, Y-perm senza la prima e l'ultima mossa
-  /// e annullamento del setup.
-  corner,
-
-  /// L'algoritmo di parità, che non ha lettera.
-  parity,
 }
 
 /// Un tratto dell'esecuzione: le mosse da [start] (compreso) a [end] (escluso),
@@ -174,15 +164,16 @@ final class UnrecognizedStretch extends ExecutionSegment {
 /// Le mosse dell'esecuzione sono divise in blocchi di Old Pochmann
 /// ([segments]): per ogni lettera il setup, l'algoritmo e l'annullamento del
 /// setup. Le lettere dei blocchi si confrontano con le memo plausibili dello
-/// stato di partenza ([letters]).
+/// stato di partenza ([letters]), e dal confronto e dai blocchi nascono le
+/// cause dell'esito ([diagnosis]).
 ///
 /// L'analisi vale per ogni esito, anche per un successo. Usa sempre le
 /// preferenze con cui il tentativo è stato fatto ([Attempt.preferences]),
 /// anche se l'utente le ha cambiate dopo.
 final class SolveAnalysis {
   /// Crea l'analisi di [attempt], con il suo [result], le sue [moves], i
-  /// suoi [segments] e il confronto delle sue [letters]. Le liste si copiano
-  /// e non si possono modificare.
+  /// suoi [segments], il confronto delle sue [letters] e la sua [diagnosis].
+  /// Le liste si copiano e non si possono modificare.
   ///
   /// I [segments] sono vuoti, oppure coprono tutte le [moves] uno dopo
   /// l'altro: in caso contrario lancia un [AssertionError] (solo con le
@@ -193,6 +184,7 @@ final class SolveAnalysis {
     required Iterable<AnalyzedMove> moves,
     Iterable<ExecutionSegment> segments = const [],
     this.letters,
+    this.diagnosis,
   }) : moves = List<AnalyzedMove>.unmodifiable(moves),
        segments = List<ExecutionSegment>.unmodifiable(segments) {
     assert(
@@ -223,6 +215,12 @@ final class SolveAnalysis {
   /// angoli e parità. Con nessuna mossa ci sono lo stesso, con tutte le lettere
   /// attese mancanti. È null se il metodo del tentativo non è Old Pochmann.
   final LetterComparison? letters;
+
+  /// Le cause dell'esito: con un DNF le ipotesi sugli errori (tutte le cause
+  /// compatibili, ognuna con il punto della solve), con un +2 l'ultima mossa
+  /// mancante o in più, con un successo niente. È null se il metodo del
+  /// tentativo non è Old Pochmann.
+  final SolveDiagnosis? diagnosis;
 
   /// Vero se [segments] è vuota oppure comincia dalla prima mossa, finisce
   /// dopo l'ultima e non ha buchi.
