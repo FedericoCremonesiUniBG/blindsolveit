@@ -7,7 +7,7 @@ import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 
 ErrorPoint _point({
-  BlockKind kind = BlockKind.edge,
+  BlockKind? kind = BlockKind.edge,
   int firstMove = 10,
   int endMove = 20,
   int? letterIndex = 1,
@@ -106,6 +106,26 @@ void main() {
         _point(kind: BlockKind.edge, segmentIndex: null).parityFault,
         isNull,
       );
+    });
+
+    test('un tratto non assegnato non ha il tipo di blocco', () {
+      final point = _point(
+        kind: null,
+        letterIndex: null,
+        expected: const [],
+        observed: const [],
+      );
+
+      expect(point.kind, isNull);
+      expect(point.parityFault, isNull);
+      expect(point.toString(), contains('no kind'));
+    });
+
+    test('un punto senza tipo è diverso da uno con il tipo', () {
+      expect(_point(kind: null), _point(kind: null));
+      expect(_point(kind: null).hashCode, _point(kind: null).hashCode);
+      expect(_point(kind: null), isNot(_point()));
+      expect(_point(kind: null), isNot(_point(kind: BlockKind.parity)));
     });
 
     test('le liste di lettere si copiano e non si possono modificare', () {

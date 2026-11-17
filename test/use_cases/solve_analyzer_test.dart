@@ -1025,6 +1025,37 @@ void main() {
         expect(point.firstMove, edgeBlocks.last.end);
       });
 
+      test('un errore dentro la parità è anche di esecuzione', () {
+        final needing = readMoves(_flatScrambleA);
+        final needingBlocks = _plannedBlocks(
+          planner,
+          CubeState.solved.applyAll(needing),
+        );
+        final clean = stream(needingBlocks);
+        final edgesLength = stream([
+          for (final block in needingBlocks)
+            if (block.kind == BlockKind.edge) block,
+        ]).length;
+        final parityLength = stream([
+          needingBlocks.firstWhere((block) => block.kind == BlockKind.parity),
+        ]).length;
+        final at = edgesLength + parityLength ~/ 2;
+        final observed = [
+          ...clean.sublist(0, at),
+          Move(clean[at].face.opposite, clean[at].turn),
+          ...clean.sublist(at + 1),
+        ];
+
+        final diagnosis = analyze(observed, _flatScrambleA).diagnosis!;
+
+        expect(diagnosis.outcome, Outcome.dnf);
+        expect(
+          diagnosis.causes,
+          containsAll([ErrorCause.parityError, ErrorCause.algorithmExecution]),
+        );
+        expect(diagnosis.isExplained, isTrue);
+      });
+
       test('una parità eseguita quando non serve è un errore', () {
         final planned = _plannedBlocks(planner, state);
         final edgeCount = planned

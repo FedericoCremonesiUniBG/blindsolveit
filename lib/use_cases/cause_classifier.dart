@@ -35,13 +35,20 @@ import 'package:blindsolveit/use_cases/stretch_diagnoser.dart';
 ///   tutte e due le cause.
 ///
 /// Un tratto che non è né degli spigoli né degli angoli (vedi
-/// `LetterComparer.observe`) non ha ipotesi. Se la lettera attesa per un
-/// tratto non riconosciuto era un'altra, il tratto si spiega come errore di
-/// esecuzione di quella attesa.
+/// `LetterComparer.observe`) è un errore di esecuzione di cui non si sa né la
+/// parte né il tipo di blocco: si danno tutte e due le cause, con un punto
+/// senza tipo. Se la lettera attesa per un tratto non riconosciuto era
+/// un'altra, il tratto si spiega come errore di esecuzione di quella attesa.
 final class CauseClassifier {
   const CauseClassifier();
 
   static const _stretches = StretchDiagnoser();
+
+  /// Le due cause di un errore di esecuzione di cui non si sa la parte.
+  static const _executionCauses = [
+    ErrorCause.setupExecution,
+    ErrorCause.algorithmExecution,
+  ];
 
   /// Le ipotesi sulle cause per le lettere [letters] e i [segments] di una
   /// solve che parte da [state] (il cubo dopo lo scramble) e ha le mosse
@@ -49,8 +56,8 @@ final class CauseClassifier {
   /// nell'ordine di [ErrorCause].
   ///
   /// [planner] è quello con cui sono state confrontate le lettere. Le [moves]
-  /// servono per i tratti non riconosciuti. Se le lettere sono esatte e la
-  /// parità è giusta non ci sono ipotesi.
+  /// servono per i tratti non riconosciuti. Se le lettere sono esatte, la
+  /// parità è giusta e non ci sono tratti non assegnati non ci sono ipotesi.
   List<ErrorHypothesis> classify({
     required SolutionPlanner planner,
     required CubeState state,
@@ -78,6 +85,7 @@ final class CauseClassifier {
         fallback: moves.length,
       ),
       ..._hypothesesOfParity(letters, segments, moves.length),
+      ..._hypothesesOfUnassigned(letters, segments),
     ];
     hypotheses.sort(_byPoint);
     return hypotheses;
@@ -366,6 +374,29 @@ final class CauseClassifier {
     );
   }
 
+  /// I tratti non riconosciuti che non sono né degli spigoli né degli angoli
+  /// (nemmeno della parità, che ha spigoli prima e angoli dopo): sono mosse
+  /// che non si sa con quale blocco confrontare, quindi non si sa se
+  /// sbagliano il setup o l'algoritmo. Il punto non ha il tipo di blocco.
+  List<ErrorHypothesis> _hypothesesOfUnassigned(
+    LetterComparison letters,
+    List<ExecutionSegment> segments,
+  ) {
+    return [
+      for (final index in letters.unassigned)
+        for (final cause in _executionCauses)
+          ErrorHypothesis(
+            cause,
+            ErrorPoint(
+              kind: null,
+              firstMove: segments[index].start,
+              endMove: segments[index].end,
+              segmentIndex: index,
+            ),
+          ),
+    ];
+  }
+
   /// Il posto delle mosse in cui doveva comparire la lettera mancante dei
   /// passi da [from] a [to]: la fine dell'ultima lettera eseguita prima, o
   /// l'inizio della prima dopo, o [fallback] se non ce n'è nessuna.
@@ -416,7 +447,7 @@ final class CauseClassifier {
     final points = [
       a.point.firstMove.compareTo(b.point.firstMove),
       a.point.endMove.compareTo(b.point.endMove),
-      a.point.kind.index.compareTo(b.point.kind.index),
+      (a.point.kind?.index ?? -1).compareTo(b.point.kind?.index ?? -1),
       (a.point.letterIndex ?? -1).compareTo(b.point.letterIndex ?? -1),
       a.cause.index.compareTo(b.cause.index),
     ];

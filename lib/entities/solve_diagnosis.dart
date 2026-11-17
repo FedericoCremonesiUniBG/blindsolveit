@@ -57,6 +57,10 @@ enum ParityFault {
 /// Il punto della solve in cui si verifica un errore: il tipo di blocco, il
 /// posto della lettera nella memo attesa e le mosse interessate.
 ///
+/// Il tipo di blocco manca ([kind] null) per un tratto di mosse di cui non si
+/// sa se è degli spigoli, degli angoli o della parità: il punto dice solo
+/// dove sono le mosse.
+///
 /// Le mosse sono contate come i posti di `SolveAnalysis.moves`: l'errore
 /// comincia a [firstMove] e finisce prima di [endMove]. Quando una lettera
 /// o l'algoritmo di parità manca non ci sono mosse da indicare: [firstMove] e
@@ -82,8 +86,9 @@ final class ErrorPoint {
          'Le mosse del punto non sono in ordine',
        );
 
-  /// Il tipo di blocco: spigoli, angoli o parità.
-  final BlockKind kind;
+  /// Il tipo di blocco: spigoli, angoli o parità. Null per un tratto non
+  /// assegnato a nessuno dei tre.
+  final BlockKind? kind;
 
   /// La prima mossa interessata, o il posto in cui doveva cominciare una
   /// lettera mancante.
@@ -146,7 +151,7 @@ final class ErrorPoint {
 
   @override
   String toString() =>
-      'ErrorPoint(${kind.name}, moves $firstMove..$endMove'
+      'ErrorPoint(${kind?.name ?? 'no kind'}, moves $firstMove..$endMove'
       '${letterIndex == null ? '' : ', letter #$letterIndex'}'
       '${expected.isEmpty ? '' : ', expected $expected'}'
       '${observed.isEmpty ? '' : ', observed $observed'})';

@@ -88,7 +88,7 @@ void main() {
   /// Ogni ipotesi in breve: la causa, il tipo di blocco e le mosse.
   List<String> summary(List<ErrorHypothesis> hypotheses) => [
     for (final hypothesis in hypotheses)
-      '${hypothesis.cause.name} ${hypothesis.point.kind.name} '
+      '${hypothesis.cause.name} ${hypothesis.point.kind?.name} '
           '${hypothesis.point.firstMove}..${hypothesis.point.endMove}',
   ];
 
@@ -122,13 +122,77 @@ void main() {
       expect(classify(state, segmentsOf(edgeMemo, cornerMemo)), isEmpty);
     });
 
-    test('un tratto né degli spigoli né degli angoli non ha ipotesi', () {
-      final segments = [
-        ...segmentsOf(edgeMemo, cornerMemo),
-        const UnrecognizedStretch(start: 40, end: 50),
-      ];
+    group('un tratto né degli spigoli né degli angoli', () {
+      // Dopo i quattro blocchi (0..40) un tratto non ha lettere mancanti a
+      // cui andare: non è di nessun tipo e le sue mosse sono 40..50.
+      final stretchPoint = ErrorPoint(
+        kind: null,
+        firstMove: 40,
+        endMove: 50,
+        segmentIndex: 4,
+      );
 
-      expect(classify(state, segments), isEmpty);
+      test('è un errore di esecuzione, senza sapere la parte', () {
+        final segments = [
+          ...segmentsOf(edgeMemo, cornerMemo),
+          const UnrecognizedStretch(start: 40, end: 50),
+        ];
+
+        expect(classify(state, segments), [
+          ErrorHypothesis(ErrorCause.setupExecution, stretchPoint),
+          ErrorHypothesis(ErrorCause.algorithmExecution, stretchPoint),
+        ]);
+      });
+
+      test('il punto non ha il tipo di blocco né la lettera', () {
+        final segments = [
+          ...segmentsOf(edgeMemo, cornerMemo),
+          const UnrecognizedStretch(start: 40, end: 50),
+        ];
+
+        for (final hypothesis in classify(state, segments)) {
+          expect(hypothesis.point.kind, isNull);
+          expect(hypothesis.point.letterIndex, isNull);
+          expect(hypothesis.point.expected, isEmpty);
+          expect(hypothesis.point.observed, isEmpty);
+          expect(hypothesis.point.parityFault, isNull);
+        }
+      });
+
+      test('ogni tratto ha le sue due ipotesi, in ordine di mosse', () {
+        final notation = [
+          '?',
+          for (final letter in edgeMemo) 'e$letter',
+          for (final letter in cornerMemo) 'c$letter',
+          '?',
+        ].join(' ');
+        final solve = solveFrom(notation);
+
+        expect(summary(classify(state, solve.segments, solve.moves)), [
+          'setupExecution null 0..10',
+          'algorithmExecution null 0..10',
+          'setupExecution null 50..60',
+          'algorithmExecution null 50..60',
+        ]);
+      });
+
+      test('si aggiunge alle ipotesi delle lettere sbagliate', () {
+        final notation = [
+          'e$otherEdge',
+          for (final letter in edgeMemo.skip(1)) 'e$letter',
+          for (final letter in cornerMemo) 'c$letter',
+          '?',
+        ].join(' ');
+        final solve = solveFrom(notation);
+
+        expect(summary(classify(state, solve.segments, solve.moves)), [
+          'memo edge 0..10',
+          'recall edge 0..10',
+          'wrongSetup edge 0..10',
+          'setupExecution null 40..50',
+          'algorithmExecution null 40..50',
+        ]);
+      });
     });
 
     group('un tratto non riconosciuto', () {
