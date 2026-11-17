@@ -2,6 +2,7 @@ import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 
 /// I formati con cui un tentativo si scrive nel database: testi corti e
 /// stabili, che si leggono anche aprendo il file con uno strumento per SQLite.
@@ -20,6 +21,9 @@ import 'package:blindsolveit/entities/orientation.dart';
 /// - **Mosse:** la lettera della faccia seguita dal giro, come nella
 ///   notazione: `R`, `R2`, `R'`. Uno scramble è un testo di mosse separate da
 ///   uno spazio, per esempio `R U' F2`; senza mosse il testo è vuoto.
+/// - **Causa scelta dall'utente:** il nome del valore di [ErrorCause], per
+///   esempio `recall` o `parityError`. Una causa nuova si scrive subito, e un
+///   nome che il formato non riconosce non si legge.
 ///
 /// Scrivere è sempre possibile per ciò che il formato conosce; leggere un testo
 /// che il formato non riconosce lancia un [FormatException], perché un dato
@@ -82,6 +86,20 @@ abstract final class AttemptCodec {
       }
     }
     throw FormatException('Orientazione non valida: "$text"', text);
+  }
+
+  /// Il testo di [cause]: il nome del valore, per esempio `wrongSetup`.
+  static String encodeCause(ErrorCause cause) => cause.name;
+
+  /// La causa scritta come [text]. Lancia un [FormatException] se il testo non
+  /// è il nome di nessuna causa.
+  static ErrorCause decodeCause(String text) {
+    for (final cause in ErrorCause.values) {
+      if (cause.name == text) {
+        return cause;
+      }
+    }
+    throw FormatException('Causa sconosciuta: "$text"', text);
   }
 
   /// Il testo di [move]: la lettera della faccia e il giro, per esempio `R2`.

@@ -1,3 +1,7 @@
+import 'package:blindsolveit/entities/block_kind.dart';
+import 'package:blindsolveit/entities/letter_comparison.dart';
+import 'package:blindsolveit/entities/outcome.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 
 abstract final class AppStrings {
@@ -137,6 +141,7 @@ abstract final class AppStrings {
   static const attemptTimeOfficial = 'Tempo ufficiale';
   static const attemptSaved = 'Tentativo salvato.';
   static const attemptNotSaved = 'Tentativo non salvato: errore del database.';
+  static const attemptReview = 'Rivedi la solve';
 
   // Scelta dell'orientamento del cubo (card #68).
   static const attemptOrientationLabel =
@@ -150,4 +155,206 @@ abstract final class AppStrings {
   static const colorOrange = 'arancione';
   static String orientationOption(String top, String front) =>
       '$top in alto, $front davanti';
+
+  /// L'esito di un tentativo, come lo scrivono il risultato, lo storico e la
+  /// revisione.
+  static String outcomeLabel(Outcome outcome) => switch (outcome) {
+    Outcome.success => attemptResultSuccess,
+    Outcome.plusTwo => attemptResultPlusTwo,
+    Outcome.dnf => attemptResultDnf,
+  };
+
+  // Schermata di revisione della solve (card #73)
+  static const reviewTitle = 'Revisione della solve';
+  static const reviewNotFound = 'Solve non trovata nel database.';
+  static const reviewUnavailable =
+      'La revisione non è disponibile: impossibile leggere il database.';
+  static String reviewSavedAt(String date) => 'Salvata il $date';
+
+  // Riproduzione sulla vista 3D
+  static const reviewReplayTitle = 'Riproduzione';
+  static const reviewNoMoves =
+      'Nessuna mossa eseguita: la solve non è cominciata.';
+  static String reviewPosition(int position, int length) =>
+      'Mossa $position di $length';
+  static const reviewPlay = 'Riprodurre';
+  static const reviewPause = 'Mettere in pausa';
+  static const reviewStepBack = 'Mossa precedente';
+  static const reviewStepForward = 'Mossa successiva';
+  static const reviewRestart = "Tornare all'inizio";
+  static const reviewSpeedTitle = 'Velocità';
+
+  /// La velocità di riproduzione: `0,5x`, `1x`, `2x`.
+  static String reviewSpeed(double speed) {
+    if (speed == speed.roundToDouble()) {
+      return '${speed.round()}x';
+    }
+    return '${speed.toString().replaceAll('.', ',')}x';
+  }
+
+  // Mosse per blocco
+  static const reviewMovesTitle = 'Mosse';
+  static const reviewMovesHint =
+      'Toccare un blocco o una mossa per portare la riproduzione a quel punto.';
+  static String reviewBlockEdge(String? letter) =>
+      letter == null ? 'Spigoli' : 'Spigoli: $letter';
+  static String reviewBlockCorner(String? letter) =>
+      letter == null ? 'Angoli' : 'Angoli: $letter';
+  static const reviewBlockParity = 'Parità';
+  static const reviewBlockUnrecognized = 'Mosse non riconosciute';
+  static const reviewBlockShortcut = 'scorciatoia';
+  static String reviewBlockVariant(int variant) => 'variante ${variant + 1}';
+  static String reviewBlockTiming(String start, String duration) =>
+      'Da $start, dura $duration';
+  static const reviewBlockHasError = 'Contiene un errore possibile';
+
+  // Lettere eseguite e attese
+  static const reviewLettersTitle = 'Lettere';
+  static const reviewLettersEdges = 'Spigoli';
+  static const reviewLettersCorners = 'Angoli';
+  static const reviewLettersNone = 'Nessuna lettera';
+  static const reviewLettersAllRight =
+      'Tutte le lettere e la parità sono giuste.';
+
+  /// Il confronto tra una lettera della memo e quella eseguita.
+  static String reviewLetter(
+    LetterEditKind kind,
+    String? expected,
+    String? observed,
+  ) => switch (kind) {
+    LetterEditKind.match => '$expected: giusta',
+    LetterEditKind.substitution => 'Attesa $expected, eseguita $observed',
+    LetterEditKind.unrecognized => 'Attesa $expected, blocco non riconosciuto',
+    LetterEditKind.missing => 'Attesa $expected, non eseguita',
+    LetterEditKind.extra => 'Eseguita $observed, non prevista',
+  };
+
+  /// Se la parità serviva e quante volte è stata eseguita.
+  static String reviewParity({required bool expected, required int performed}) {
+    final when = expected ? 'serviva' : 'non serviva';
+    if (performed == 0) {
+      return 'Parità: $when e non è stata eseguita.';
+    }
+    if (performed == 1) {
+      return 'Parità: $when ed è stata eseguita.';
+    }
+    return 'Parità: $when ed è stata eseguita $performed volte.';
+  }
+
+  // Esito e cause
+  static const reviewDiagnosisTitle = 'Esito e cause';
+  static const reviewSuccessNoErrors = 'Nessun errore: la solve è riuscita.';
+  static String reviewPlusTwoExtra(int count) => count == 1
+      ? "Il cubo era risolto prima dell'ultima mossa: senza la mossa "
+            'evidenziata sarebbe un successo.'
+      : 'Il cubo era risolto $count mosse prima della fine: senza le mosse '
+            'evidenziate sarebbe un successo.';
+  static String reviewPlusTwoMissing(String move) =>
+      'Il cubo era a una mossa dalla soluzione: eseguendo $move dopo '
+      "l'ultima mossa sarebbe un successo.";
+  static const reviewHypothesesHint =
+      'Sono possibilità compatibili con le mosse eseguite, non certezze.';
+  static const reviewUnexplained =
+      'Nessuna delle cause note spiega questo errore: guardare le mosse '
+      'nella riproduzione.';
+
+  /// Il nome di una causa possibile di errore.
+  static String reviewCause(ErrorCause cause) => switch (cause) {
+    ErrorCause.memo => 'Memorizzazione',
+    ErrorCause.forgottenPieces => 'Pezzi dimenticati',
+    ErrorCause.recall => 'Richiamo',
+    ErrorCause.wrongSetup => 'Setup sbagliato',
+    ErrorCause.parityError => 'Parità',
+    ErrorCause.setupExecution => 'Esecuzione del setup',
+    ErrorCause.algorithmExecution => "Esecuzione dell'algoritmo",
+  };
+
+  /// Una riga che spiega una causa.
+  static String reviewCauseHint(ErrorCause cause) => switch (cause) {
+    ErrorCause.memo => 'Una lettera è stata memorizzata sbagliata.',
+    ErrorCause.forgottenPieces =>
+      'Restano pezzi non risolti che le lettere non coprono.',
+    ErrorCause.recall =>
+      "Durante l'esecuzione è stata ricordata una lettera sbagliata, "
+          'anche se la memo era giusta.',
+    ErrorCause.wrongSetup =>
+      "La lettera era giusta, ma è stato eseguito il setup di un'altra.",
+    ErrorCause.parityError =>
+      "L'algoritmo di parità è stato dimenticato, eseguito senza che "
+          'servisse o eseguito nel posto sbagliato.',
+    ErrorCause.setupExecution =>
+      'Le mosse del setup o del suo annullamento non sono quelle di '
+          'nessuna lettera.',
+    ErrorCause.algorithmExecution =>
+      "Le mosse dell'algoritmo sono state eseguite in modo errato: una in "
+          'più, una in meno o una diversa.',
+  };
+
+  /// Dove si verifica un errore: il tipo di blocco, la lettera e che cosa era
+  /// atteso e che cosa è stato eseguito.
+  static String reviewPoint(ErrorPoint point) {
+    final kind = point.kind;
+    if (kind == null) {
+      return 'Tratto di mosse non riconosciuto';
+    }
+    if (kind == BlockKind.parity) {
+      return switch (point.parityFault) {
+        ParityFault.forgotten => 'Algoritmo di parità non eseguito',
+        ParityFault.unneeded =>
+          'Algoritmo di parità eseguito senza che servisse',
+        ParityFault.misplaced =>
+          'Algoritmo di parità eseguito nel posto sbagliato',
+        null => 'Algoritmo di parità',
+      };
+    }
+    final name = kind == BlockKind.edge ? 'Spigoli' : 'Angoli';
+    final index = point.letterIndex;
+    final place = index == null ? name : '$name, lettera ${index + 1}';
+    final expected = point.expected.join(' ');
+    final observed = point.observed.join(' ');
+    final details = [
+      if (expected.isNotEmpty) 'attesa $expected',
+      if (observed.isNotEmpty) 'eseguita $observed',
+    ];
+    return details.isEmpty ? place : '$place (${details.join(', ')})';
+  }
+
+  // Nota dell'utente sulla solve, nella revisione (card #73).
+  static const reviewNoteTitle = 'La tua nota';
+  static const reviewNoteLabel = 'Nota';
+  static const reviewNoteHint = 'Che cosa è successo in questa solve?';
+  static const reviewNoteCauseLabel = 'Causa che ritieni più adatta';
+  static const reviewNoteNoCause = 'Nessuna causa scelta';
+  static const reviewNoteSave = 'Salva la nota';
+  static const reviewNoteSaved = 'Nota salvata.';
+  static const reviewNoteNotSaved = 'Nota non salvata: errore del database.';
+
+  // Storico delle solve (card #73).
+  static const historyEmpty =
+      'Nessuna solve salvata. Le solve del tentativo cronometrato compaiono '
+      'qui, con data, esito e tempi.';
+  static const historyUnavailable =
+      'Lo storico non si può leggere: errore del database.';
+  static const historyHasNote = 'Con nota';
+
+  /// Il titolo di una voce dello storico: l'esito e, se c'è, il tempo
+  /// ufficiale già scritto in [officialTime] (un DNF non ne ha).
+  static String historyTitle(Outcome outcome, String? officialTime) {
+    final label = outcomeLabel(outcome);
+    return officialTime == null ? label : '$label, $officialTime';
+  }
+
+  /// I tempi di una voce dello storico, già scritti.
+  static String historyTimes(String memo, String execution, String total) =>
+      'Memo $memo, esecuzione $execution, totale $total';
+
+  /// La causa scelta dall'utente, nella voce dello storico.
+  static String historyCause(ErrorCause cause) =>
+      'Causa: ${reviewCause(cause)}';
+
+  /// Le mosse di un punto d'errore, contate da 1: `mossa 4` o `mosse 4-9`.
+  static String reviewMoveRange(int firstMove, int endMove) =>
+      endMove - firstMove == 1
+      ? 'mossa ${firstMove + 1}'
+      : 'mosse ${firstMove + 1}-$endMove';
 }

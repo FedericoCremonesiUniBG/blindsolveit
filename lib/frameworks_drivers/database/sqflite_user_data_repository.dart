@@ -2,8 +2,11 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
+import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
@@ -15,9 +18,11 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// ed esito, nei formati di [AttemptCodec]) e una riga in `attempt_moves` per
 /// ogni mossa dell'esecuzione, con la sua posizione e il suo istante. Gli
 /// istanti delle mosse restano quelli del cubo: servono alla conferma dei 40
-/// ms di F9. Le altre operazioni si aggiungono con le card che le usano (vedi
-/// `IUserDataRepository`). Sul telefono si prova solo la connessione vera; la
-/// logica si prova sul computer, con `sqflite_common_ffi`.
+/// ms di F9. La nota dell'utente sta in due colonne della stessa riga (testo
+/// libero e causa scelta). Le altre operazioni si aggiungono con le card che
+/// le usano (vedi `IUserDataRepository`). Sul telefono si prova solo la
+/// connessione vera; la logica si prova sul computer, con
+/// `sqflite_common_ffi`.
 class SqfliteUserDataRepository implements IUserDataRepository {
   /// Crea il deposito sul database [_database], già aperto. Lo chiude
   /// [close].
@@ -110,8 +115,82 @@ class SqfliteUserDataRepository implements IUserDataRepository {
         endedAt: row['ended_at'] as int,
       ),
       outcome: Outcome.values.byName(row['outcome'] as String),
+      note: row['note'] as String,
+      userCause: _decodeCause(row['user_cause'] as String?),
     );
   }
+
+  @override
+  Future<List<AttemptSummary>> loadSummaries() async {
+    // Nessuna riga di `attempt_moves`: l'elenco non ha bisogno delle mosse,
+    // e i tempi si ricavano dai tre istanti della riga del tentativo.
+    final rows = await _database.query(
+      'attempts',
+      columns: [
+        'id',
+        'saved_at',
+        'memo_started_at',
+        'execution_started_at',
+        'ended_at',
+        'outcome',
+        'note',
+        'user_cause',
+      ],
+      orderBy: 'saved_at DESC, id DESC',
+    );
+    return [
+      for (final row in rows)
+        AttemptSummary(
+          id: row['id'] as int,
+          savedAt: DateTime.fromMillisecondsSinceEpoch(
+            row['saved_at'] as int,
+            isUtc: true,
+          ),
+          result: _resultOf(row),
+          note: row['note'] as String,
+          userCause: _decodeCause(row['user_cause'] as String?),
+        ),
+    ];
+  }
+
+  @override
+  Future<bool> saveNote(
+    int id, {
+    required String note,
+    ErrorCause? cause,
+  }) async {
+    final updated = await _database.update(
+      'attempts',
+      {
+        'note': note,
+        'user_cause': cause == null ? null : AttemptCodec.encodeCause(cause),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return updated > 0;
+  }
+
+  /// L'esito e i tempi di una riga di `attempts`, calcolati come fa [Attempt]:
+  /// la memo arriva alla prima mossa (o alla fine, senza mosse) e
+  /// l'esecuzione va dalla prima mossa alla fine.
+  static AttemptResult _resultOf(Map<String, Object?> row) {
+    final memoStart = row['memo_started_at'] as int;
+    final executionStart = row['execution_started_at'] as int?;
+    final end = row['ended_at'] as int;
+    return AttemptResult(
+      outcome: Outcome.values.byName(row['outcome'] as String),
+      memoTime: Duration(milliseconds: (executionStart ?? end) - memoStart),
+      executionTime: executionStart == null
+          ? Duration.zero
+          : Duration(milliseconds: end - executionStart),
+      totalTime: Duration(milliseconds: end - memoStart),
+    );
+  }
+
+  /// La causa scritta in `user_cause`, o `null` se la colonna è vuota.
+  static ErrorCause? _decodeCause(String? text) =>
+      text == null ? null : AttemptCodec.decodeCause(text);
 
   @override
   Future<void> close() async {

@@ -1,0 +1,239 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
+import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
+import 'package:blindsolveit/interface_adapters/presenters/solve_review_presenter.dart';
+
+import '../../fixtures/fake_user_data_repository.dart';
+import '../../fixtures/review_attempts.dart';
+
+void main() {
+  late FakeUserDataRepository repository;
+
+  setUp(() {
+    repository = FakeUserDataRepository();
+  });
+
+  /// Un contenitore con il deposito finto.
+  ProviderContainer newContainer() {
+    return ProviderContainer.test(
+      overrides: [userDataRepositoryProvider.overrideWith((ref) => repository)],
+    );
+  }
+
+  group('savedAttemptProvider', () {
+    test('dà il tentativo salvato con quell id', () async {
+      final saved = reviewSaved(id: 1);
+      repository.saved.add(saved);
+      final container = newContainer();
+      container.listen(savedAttemptProvider(1), (previous, next) {});
+
+      final loaded = await container.read(savedAttemptProvider(1).future);
+
+      expect(loaded, same(saved));
+    });
+
+    test("dà null se nessun tentativo ha quell'id", () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      container.listen(savedAttemptProvider(9), (previous, next) {});
+
+      final loaded = await container.read(savedAttemptProvider(9).future);
+
+      expect(loaded, isNull);
+    });
+
+    test('ogni id ha il suo tentativo', () async {
+      final first = reviewSaved(id: 1);
+      final second = reviewSaved(id: 2);
+      repository.saved.addAll([first, second]);
+      final container = newContainer();
+      container.listen(savedAttemptProvider(1), (previous, next) {});
+      container.listen(savedAttemptProvider(2), (previous, next) {});
+
+      expect(await container.read(savedAttemptProvider(1).future), first);
+      expect(await container.read(savedAttemptProvider(2).future), second);
+    });
+
+    test('quando nessuno lo ascolta si scarta e si rilegge', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      final subscription = container.listen(
+        savedAttemptProvider(1),
+        (previous, next) {},
+      );
+      await container.read(savedAttemptProvider(1).future);
+      final callsBefore = repository.loadCalls;
+
+      subscription.close();
+      await Future<void>.delayed(Duration.zero);
+      container.listen(savedAttemptProvider(1), (previous, next) {});
+      await container.read(savedAttemptProvider(1).future);
+
+      expect(repository.loadCalls, callsBefore + 1);
+    });
+  });
+
+  group('attemptSummariesProvider', () {
+    test('dà i riepiloghi dal più recente al più vecchio', () async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+
+      final summaries = await container.read(attemptSummariesProvider.future);
+
+      expect([for (final summary in summaries) summary.id], [2, 1]);
+    });
+
+    test('porta la nota e la causa di ogni solve', () async {
+      repository.saved.add(
+        reviewSaved(note: 'Una nota', userCause: ErrorCause.recall),
+      );
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+
+      final summaries = await container.read(attemptSummariesProvider.future);
+
+      expect(summaries.single.note, 'Una nota');
+      expect(summaries.single.userCause, ErrorCause.recall);
+    });
+
+    test('senza solve salvate dà un elenco vuoto', () async {
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+
+      final summaries = await container.read(attemptSummariesProvider.future);
+
+      expect(summaries, isEmpty);
+    });
+
+    test('quando nessuno lo ascolta si scarta e si rilegge', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      final subscription = container.listen(
+        attemptSummariesProvider,
+        (previous, next) {},
+      );
+      await container.read(attemptSummariesProvider.future);
+      final callsBefore = repository.loadCalls;
+
+      subscription.close();
+      await Future<void>.delayed(Duration.zero);
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      await container.read(attemptSummariesProvider.future);
+
+      expect(repository.loadCalls, callsBefore + 1);
+    });
+  });
+
+  group('saveNoteProvider', () {
+    test('scrive la nota e la causa e dà true', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+
+      final written = await container.read(saveNoteProvider)(
+        1,
+        note: 'Ho sbagliato B',
+        cause: ErrorCause.memo,
+      );
+
+      expect(written, isTrue);
+      expect(repository.saved.single.note, 'Ho sbagliato B');
+      expect(repository.saved.single.userCause, ErrorCause.memo);
+    });
+
+    test('senza causa scrive solo il testo', () async {
+      repository.saved.add(reviewSaved(id: 1, userCause: ErrorCause.recall));
+      final container = newContainer();
+
+      await container.read(saveNoteProvider)(1, note: 'Solo testo');
+
+      expect(repository.saved.single.note, 'Solo testo');
+      expect(repository.saved.single.userCause, isNull);
+    });
+
+    test('dà false se la solve non esiste', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+
+      final written = await container.read(saveNoteProvider)(9, note: 'No');
+
+      expect(written, isFalse);
+      expect(repository.saved.single.note, isEmpty);
+    });
+
+    test("se il deposito dà errore, l'errore arriva a chi chiama", () async {
+      repository.saved.add(reviewSaved(id: 1));
+      repository.noteFailure = StateError('database non scrivibile');
+      final container = newContainer();
+
+      await expectLater(
+        container.read(saveNoteProvider)(1, note: 'Non scritta'),
+        throwsA(isA<StateError>()),
+      );
+    });
+
+    test('dopo la scrittura lo storico si rilegge con la nota nuova', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      final before = await container.read(attemptSummariesProvider.future);
+      expect(before.single.hasNote, isFalse);
+      final callsBefore = repository.loadCalls;
+
+      await container.read(saveNoteProvider)(1, note: 'Nuova');
+      await Future<void>.delayed(Duration.zero);
+      final after = await container.read(attemptSummariesProvider.future);
+
+      expect(repository.loadCalls, callsBefore + 1);
+      expect(after.single.note, 'Nuova');
+    });
+
+    test('se non scrive nulla lo storico non si rilegge', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      await container.read(attemptSummariesProvider.future);
+      final callsBefore = repository.loadCalls;
+
+      await container.read(saveNoteProvider)(9, note: 'No');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.loadCalls, callsBefore);
+    });
+
+    test('non rilegge la solve aperta nella revisione', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      container.listen(savedAttemptProvider(1), (previous, next) {});
+      await container.read(savedAttemptProvider(1).future);
+      final callsBefore = repository.loadCalls;
+
+      await container.read(saveNoteProvider)(1, note: 'Scritta');
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.loadCalls, callsBefore);
+    });
+  });
+
+  group('solveReviewPresenterProvider', () {
+    test('dà il presenter della revisione', () {
+      final container = newContainer();
+
+      final presenter = container.read(solveReviewPresenterProvider);
+
+      expect(presenter, isA<SolveReviewPresenter>());
+    });
+
+    test('ogni lettura dà lo stesso presenter', () {
+      final container = newContainer();
+
+      final first = container.read(solveReviewPresenterProvider);
+      final second = container.read(solveReviewPresenterProvider);
+
+      expect(second, same(first));
+    });
+  });
+}

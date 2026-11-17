@@ -12,6 +12,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/live_cube_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_view_state.dart';
@@ -31,6 +32,10 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// lo passa all'orchestratore. Non ha collegamenti ad altre sezioni né alla
 /// schermata di connessione: per cominciare un'altra attività bisogna prima
 /// chiudere questa (regola "una sola attività sulle mosse alla volta").
+///
+/// Fa eccezione il pulsante "Rivedi la solve" del risultato, che c'è solo a
+/// tentativo finito e salvato e apre la revisione di quella solve: una
+/// schermata di sola lettura, con una scena 3D sua, che non tocca il cubo.
 class AttemptScreen extends ConsumerWidget {
   const AttemptScreen({super.key});
 
@@ -498,6 +503,7 @@ class _ResultBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final result = state.result;
     final official = result?.officialTime;
+    final savedId = state.savedAttemptId;
     final textTheme = Theme.of(context).textTheme;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.medium),
@@ -532,8 +538,15 @@ class _ResultBody extends StatelessWidget {
           const SizedBox(height: AppSpacing.medium),
           if (state.saveFailed)
             const _Notice(AppStrings.attemptNotSaved)
-          else if (state.savedAttemptId != null)
+          else if (savedId != null) ...[
             const Text(AppStrings.attemptSaved, textAlign: TextAlign.center),
+            const SizedBox(height: AppSpacing.small),
+            OutlinedButton(
+              key: const ValueKey('attempt-review'),
+              onPressed: () => SolveReviewScreen.open(context, savedId),
+              child: const Text(AppStrings.attemptReview),
+            ),
+          ],
           const SizedBox(height: AppSpacing.medium),
           _OrientationPicker(
             selected: state.orientation,
@@ -551,6 +564,9 @@ class _ResultBody extends StatelessWidget {
 }
 
 /// Una riga "etichetta e tempo".
+///
+/// L'etichetta può andare a capo, così con testi grandi la riga non esce
+/// dallo spazio disponibile e il tempo resta sempre visibile.
 class _TimeRow extends StatelessWidget {
   const _TimeRow({required this.label, required this.time, this.style});
 
@@ -563,9 +579,9 @@ class _TimeRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.small / 2),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: style),
+          Expanded(child: Text(label, style: style)),
+          const SizedBox(width: AppSpacing.small),
           Text(formatAttemptTime(time), style: style),
         ],
       ),

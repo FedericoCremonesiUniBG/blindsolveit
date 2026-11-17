@@ -3,11 +3,14 @@ import 'package:sqflite/sqflite.dart';
 
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
+import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/frameworks_drivers/database/sqflite_user_data_repository.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
@@ -147,6 +150,8 @@ void main() {
           'execution_started_at': 2000,
           'ended_at': 5000,
           'outcome': 'success',
+          'note': '',
+          'user_cause': null,
         },
       ]);
     });
@@ -447,6 +452,291 @@ void main() {
 
       await expectLater(
         repository.loadAttempt(id),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
+  });
+
+  group('riepiloghi dei tentativi', () {
+    test('senza tentativi l\'elenco è vuoto', () async {
+      final repository = await _openRepository();
+
+      expect(await repository.loadSummaries(), isEmpty);
+    });
+
+    test('dà id, istante, esito, tempi e nota di un tentativo', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.plusTwo);
+
+      final summaries = await repository.loadSummaries();
+
+      expect(summaries, [
+        AttemptSummary(
+          id: id,
+          savedAt: _fixedNow,
+          result: const AttemptResult(
+            outcome: Outcome.plusTwo,
+            memoTime: Duration(milliseconds: 700),
+            executionTime: Duration(milliseconds: 3000),
+            totalTime: Duration(milliseconds: 3700),
+          ),
+        ),
+      ]);
+      expect(summaries.single.savedAt.isUtc, isTrue);
+    });
+
+    test('senza mosse la memo dura fino alla fine', () async {
+      final repository = await _openRepository();
+      await repository.saveAttempt(_attemptWithoutMoves(), Outcome.dnf);
+
+      final result = (await repository.loadSummaries()).single.result;
+
+      expect(result.memoTime, const Duration(milliseconds: 3700));
+      expect(result.executionTime, Duration.zero);
+      expect(result.totalTime, const Duration(milliseconds: 3700));
+    });
+
+    test('vanno dal più recente al più vecchio', () async {
+      final times = [
+        DateTime.utc(2026, 11, 12, 10),
+        DateTime.utc(2026, 11, 14, 9),
+        DateTime.utc(2026, 11, 13, 18),
+      ];
+      var calls = 0;
+      final repository = (await _open(now: () => times[calls++])).repository;
+      final first = await repository.saveAttempt(_attempt(), Outcome.success);
+      final second = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      final third = await repository.saveAttempt(_attempt(), Outcome.plusTwo);
+
+      final summaries = await repository.loadSummaries();
+
+      expect(
+        [for (final summary in summaries) summary.id],
+        [second, third, first],
+      );
+    });
+
+    test('con lo stesso istante vince l\'id più alto', () async {
+      final repository = await _openRepository();
+      final first = await repository.saveAttempt(_attempt(), Outcome.success);
+      final second = await repository.saveAttempt(_attempt(), Outcome.success);
+      final third = await repository.saveAttempt(_attempt(), Outcome.success);
+
+      final summaries = await repository.loadSummaries();
+
+      expect(
+        [for (final summary in summaries) summary.id],
+        [third, second, first],
+      );
+    });
+
+    test('è uguale al riepilogo del tentativo ritrovato per id', () async {
+      final repository = await _openRepository();
+      final ids = [
+        await repository.saveAttempt(_attempt(), Outcome.success),
+        await repository.saveAttempt(_attemptWithoutMoves(), Outcome.dnf),
+        await repository.saveAttempt(
+          _attempt(moves: _timed('U R F', 2000), endedAt: 9000),
+          Outcome.plusTwo,
+        ),
+      ];
+      await repository.saveNote(ids[1], note: 'Nota', cause: ErrorCause.memo);
+
+      final summaries = {
+        for (final summary in await repository.loadSummaries())
+          summary.id: summary,
+      };
+
+      for (final id in ids) {
+        final saved = await repository.loadAttempt(id);
+        expect(summaries[id], saved!.summary, reason: '#$id');
+      }
+    });
+
+    test('i tempi si ricavano dai tre istanti, senza le mosse', () async {
+      final (:database, :repository) = await _open();
+      await repository.saveAttempt(
+        _attempt(moves: _timed('U R F D L B U R', 2000)),
+        Outcome.success,
+      );
+      await database.delete('attempt_moves');
+
+      final summaries = await repository.loadSummaries();
+
+      expect(summaries, hasLength(1));
+      expect(summaries.single.result.executionTime, const Duration(seconds: 3));
+    });
+
+    test('una causa sconosciuta nel database non si legge', () async {
+      final (:database, :repository) = await _open();
+      await repository.saveAttempt(_attempt(), Outcome.success);
+      await database.update('attempts', {'user_cause': 'altra'});
+
+      await expectLater(repository.loadSummaries(), throwsFormatException);
+    });
+
+    test('dopo la chiusura non si può leggere', () async {
+      final repository = await _openRepository();
+      await repository.close();
+
+      await expectLater(
+        repository.loadSummaries(),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
+  });
+
+  group('note dei tentativi', () {
+    test('un tentativo appena salvato non ha nota né causa', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.success);
+
+      final saved = (await repository.loadAttempt(id))!;
+
+      expect(saved.note, isEmpty);
+      expect(saved.userCause, isNull);
+    });
+
+    test('scrive testo e causa, e si ritrovano nel tentativo', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      final written = await repository.saveNote(
+        id,
+        note: 'Ho scambiato i setup di L e R',
+        cause: ErrorCause.wrongSetup,
+      );
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(written, isTrue);
+      expect(saved.note, 'Ho scambiato i setup di L e R');
+      expect(saved.userCause, ErrorCause.wrongSetup);
+    });
+
+    test('testo e causa si ritrovano anche nel riepilogo', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      await repository.saveNote(id, note: 'Distratto', cause: ErrorCause.memo);
+
+      final summary = (await repository.loadSummaries()).single;
+      expect(summary.note, 'Distratto');
+      expect(summary.userCause, ErrorCause.memo);
+      expect(summary.hasNote, isTrue);
+    });
+
+    test('sostituisce la nota che c\'era', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.saveNote(id, note: 'Prima', cause: ErrorCause.recall);
+
+      await repository.saveNote(id, note: 'Dopo', cause: ErrorCause.memo);
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(saved.note, 'Dopo');
+      expect(saved.userCause, ErrorCause.memo);
+    });
+
+    test('con testo vuoto e senza causa toglie la nota', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.saveNote(id, note: 'Prima', cause: ErrorCause.recall);
+
+      final written = await repository.saveNote(id, note: '');
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(written, isTrue);
+      expect(saved.note, isEmpty);
+      expect(saved.userCause, isNull);
+      expect((await repository.loadSummaries()).single.hasNote, isFalse);
+    });
+
+    test('la causa si può scegliere senza scrivere un testo', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      await repository.saveNote(id, note: '', cause: ErrorCause.parityError);
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(saved.note, isEmpty);
+      expect(saved.userCause, ErrorCause.parityError);
+    });
+
+    test('ogni causa si ritrova uguale', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      for (final cause in ErrorCause.values) {
+        await repository.saveNote(id, note: '', cause: cause);
+
+        final saved = (await repository.loadAttempt(id))!;
+        expect(saved.userCause, cause, reason: cause.name);
+      }
+    });
+
+    test('il testo si scrive com\'è, con spazi, accenti e righe', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      const text = "  Setup di L o di R'?\nPiù attenzione  ";
+
+      await repository.saveNote(id, note: text);
+
+      expect((await repository.loadAttempt(id))!.note, text);
+    });
+
+    test('cambia solo il tentativo dato', () async {
+      final repository = await _openRepository();
+      final first = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      final second = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      await repository.saveNote(first, note: 'Solo la prima');
+
+      expect((await repository.loadAttempt(first))!.note, 'Solo la prima');
+      expect((await repository.loadAttempt(second))!.note, isEmpty);
+    });
+
+    test('non tocca il tentativo, l\'esito e le mosse', () async {
+      final repository = await _openRepository();
+      final moves = _timed("U R' F2 D", 2000);
+      final id = await repository.saveAttempt(
+        _attempt(moves: moves),
+        Outcome.plusTwo,
+      );
+
+      await repository.saveNote(id, note: 'Nota', cause: ErrorCause.recall);
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(saved.outcome, Outcome.plusTwo);
+      expect(saved.savedAt, _fixedNow);
+      expect(saved.attempt.moves, moves);
+      expect(saved.attempt.scramble, readMoves("R U' F2"));
+    });
+
+    test('un id che non esiste dà false e non scrive niente', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      final written = await repository.saveNote(99, note: 'Nessuno');
+
+      expect(written, isFalse);
+      expect((await repository.loadAttempt(id))!.note, isEmpty);
+    });
+
+    test('una causa sconosciuta nel database non si legge', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await database.update('attempts', {'user_cause': 'altra'});
+
+      await expectLater(repository.loadAttempt(id), throwsFormatException);
+    });
+
+    test('dopo la chiusura non si può scrivere', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.close();
+
+      await expectLater(
+        repository.saveNote(id, note: 'Tardi'),
         throwsA(isA<DatabaseException>()),
       );
     });

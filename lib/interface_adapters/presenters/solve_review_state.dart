@@ -1,0 +1,244 @@
+import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/block_kind.dart';
+import 'package:blindsolveit/entities/letter_comparison.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
+
+/// Una mossa dell'esecuzione come la mostra la schermata di revisione.
+final class ReviewMove {
+  const ReviewMove({
+    required this.index,
+    required this.notation,
+    required this.elapsed,
+    this.isFlagged = false,
+  });
+
+  /// Il posto della mossa nell'esecuzione, da 0.
+  final int index;
+
+  /// La mossa nella notazione dell'utente, per esempio `R`, `U'` o `F2`: come
+  /// la scrive chi tiene il cubo nell'orientazione del tentativo.
+  final String notation;
+
+  /// Il tempo dalla prima mossa a questa.
+  final Duration elapsed;
+
+  /// Vero se la mossa sta in un punto d'errore: tra quelli delle ipotesi sulle
+  /// cause o tra le mosse del +2.
+  final bool isFlagged;
+}
+
+/// Un tratto di mosse dell'esecuzione: un blocco di Old Pochmann riconosciuto
+/// (setup, algoritmo e annullamento del setup) o un tratto che non è un
+/// blocco.
+final class ReviewBlock {
+  const ReviewBlock({
+    required this.index,
+    required this.kind,
+    required this.firstMove,
+    required this.endMove,
+    required this.start,
+    required this.duration,
+    this.letter,
+    this.variant = 0,
+    this.isShortcut = false,
+    this.hasError = false,
+  });
+
+  /// Il posto del blocco tra i blocchi della solve, da 0: lo stesso di
+  /// `SolveAnalysis.segments`.
+  final int index;
+
+  /// Il tipo di blocco: spigoli, angoli o parità. Null per un tratto di mosse
+  /// che non è stato riconosciuto come un blocco.
+  final BlockKind? kind;
+
+  /// La lettera del blocco; null per la parità e per un tratto non
+  /// riconosciuto.
+  final String? letter;
+
+  /// Quale variante dell'algoritmo è stata eseguita, da 0: la parità ne ha
+  /// più d'una, e le scorciatoie sono varianti della lettera.
+  final int variant;
+
+  /// Vero se il blocco è una scorciatoia al posto del blocco della lettera
+  /// (in Speffz le J-perm per A e per C).
+  final bool isShortcut;
+
+  /// La prima mossa del blocco: un posto di [SolveReviewState.moves].
+  final int firstMove;
+
+  /// Una dopo l'ultima mossa del blocco.
+  final int endMove;
+
+  /// Il tempo dalla prima mossa dell'esecuzione alla prima mossa del blocco.
+  final Duration start;
+
+  /// Il tempo dalla prima mossa del blocco alla prima del successivo, o alla
+  /// fine dell'esecuzione per l'ultimo blocco: comprende quindi la pausa dopo
+  /// le sue mosse, in cui l'utente ricorda la lettera seguente.
+  final Duration duration;
+
+  /// Vero se almeno una mossa del blocco sta in un punto d'errore.
+  final bool hasError;
+
+  /// Quante mosse ha il blocco.
+  int get moveCount => endMove - firstMove;
+}
+
+/// Una lettera della memo messa a confronto con quella eseguita.
+final class ReviewLetter {
+  const ReviewLetter({
+    required this.kind,
+    this.expected,
+    this.observed,
+    this.segmentIndex,
+    this.firstMove,
+  });
+
+  /// Come la lettera attesa e quella eseguita si corrispondono: uguali,
+  /// scambiate, non riconosciuta, mancante o in più.
+  final LetterEditKind kind;
+
+  /// La lettera che la memo prevedeva in questo posto; null per una lettera in
+  /// più.
+  final String? expected;
+
+  /// La lettera che l'utente ha eseguito; null se manca o se il blocco non è
+  /// stato riconosciuto.
+  final String? observed;
+
+  /// Il posto, tra i blocchi, del blocco che l'utente ha eseguito per questa
+  /// lettera; null se la lettera manca e non c'è niente da vedere.
+  final int? segmentIndex;
+
+  /// La prima mossa di quel blocco, dove la riproduzione può portarsi per
+  /// rivederlo; null come [segmentIndex].
+  final int? firstMove;
+
+  /// Vero se la lettera eseguita non è quella attesa.
+  bool get isDifference => kind != LetterEditKind.match;
+}
+
+/// Le lettere dell'esecuzione messe a confronto con la memo, e la parità.
+final class ReviewLetters {
+  ReviewLetters({
+    required Iterable<ReviewLetter> edges,
+    required Iterable<ReviewLetter> corners,
+    required this.parityExpected,
+    required this.parityPerformed,
+  }) : edges = List<ReviewLetter>.unmodifiable(edges),
+       corners = List<ReviewLetter>.unmodifiable(corners);
+
+  /// Le lettere degli spigoli, nell'ordine della memo: tutte quelle attese e
+  /// quelle eseguite in più.
+  final List<ReviewLetter> edges;
+
+  /// Le lettere degli angoli, come [edges].
+  final List<ReviewLetter> corners;
+
+  /// Vero se la memo degli spigoli ha un numero dispari di lettere, quindi
+  /// serve l'algoritmo di parità.
+  final bool parityExpected;
+
+  /// Quante volte l'utente ha eseguito l'algoritmo di parità.
+  final int parityPerformed;
+
+  /// Vero se la parità è stata eseguita quando serve e non quando non serve.
+  /// Non dice se l'algoritmo è stato eseguito nel posto giusto: per quello ci
+  /// sono le ipotesi sulle cause.
+  bool get parityCorrect => parityPerformed == (parityExpected ? 1 : 0);
+
+  /// Vero se tutte le lettere sono quelle attese e la parità è giusta.
+  bool get isExact =>
+      parityCorrect &&
+      edges.every((letter) => !letter.isDifference) &&
+      corners.every((letter) => !letter.isDifference);
+}
+
+/// Tutto ciò che la schermata di revisione mostra di una solve, in
+/// un'istantanea: l'esito con i tempi, le mosse con i blocchi, le lettere
+/// eseguite e attese, le cause possibili degli errori e la nota dell'utente.
+///
+/// La schermata la costruisce una volta per solve con
+/// `SolveReviewPresenter.review`: la solve salvata non cambia, a parte la nota,
+/// che il deposito riscrive e la schermata rilegge. Per i metodi di cui l'app
+/// non riconosce i blocchi mancano blocchi, lettere e ipotesi
+/// ([hasAnalysis] falso): restano l'esito, i tempi e le mosse.
+final class SolveReviewState {
+  SolveReviewState({
+    required this.id,
+    required this.savedAt,
+    required this.result,
+    required Iterable<ReviewMove> moves,
+    Iterable<ReviewBlock> blocks = const [],
+    this.letters,
+    Iterable<ErrorHypothesis> hypotheses = const [],
+    this.plusTwo,
+    this.isExplained = true,
+    this.note = '',
+    this.userCause,
+  }) : moves = List<ReviewMove>.unmodifiable(moves),
+       blocks = List<ReviewBlock>.unmodifiable(blocks),
+       hypotheses = List<ErrorHypothesis>.unmodifiable(hypotheses);
+
+  /// L'id con cui il deposito ritrova la solve.
+  final int id;
+
+  /// L'istante del salvataggio, in UTC.
+  final DateTime savedAt;
+
+  /// L'esito e i tempi di memo, esecuzione e totale.
+  final AttemptResult result;
+
+  /// Le mosse dell'esecuzione, nell'ordine; vuote se l'esecuzione non è
+  /// cominciata.
+  final List<ReviewMove> moves;
+
+  /// I blocchi in cui l'esecuzione si divide, uno dopo l'altro: coprono tutte
+  /// le mosse. Vuoti senza analisi o senza mosse.
+  final List<ReviewBlock> blocks;
+
+  /// Le lettere eseguite e quelle attese, o null senza analisi.
+  final ReviewLetters? letters;
+
+  /// Le cause possibili degli errori di un DNF, ognuna con il punto della solve
+  /// in cui si verifica; vuote per un successo e per un +2. Le ipotesi sono
+  /// possibilità compatibili con ciò che l'utente ha fatto, non certezze.
+  final List<ErrorHypothesis> hypotheses;
+
+  /// La prova di un +2: le mosse in più o la mossa che manca per risolvere il
+  /// cubo; null per gli altri esiti.
+  final PlusTwoEvidence? plusTwo;
+
+  /// Falso solo per un DNF di cui nessuna causa spiega l'errore: la schermata
+  /// lo dice e lascia all'utente di guardare le mosse.
+  final bool isExplained;
+
+  /// La nota che l'utente ha scritto sulla solve; vuota se non ne ha scritte.
+  final String note;
+
+  /// La causa che l'utente ritiene più adatta, scelta tra tutte; null se non
+  /// ne ha scelta una.
+  final ErrorCause? userCause;
+
+  /// Vero se la solve è stata analizzata: ci sono blocchi e lettere da
+  /// mostrare.
+  bool get hasAnalysis => letters != null;
+
+  /// Le cause delle ipotesi, senza ripetizioni e nell'ordine di [ErrorCause].
+  List<ErrorCause> get causes => [
+    for (final cause in ErrorCause.values)
+      if (hypotheses.any((hypothesis) => hypothesis.cause == cause)) cause,
+  ];
+
+  /// Il posto del blocco che contiene la mossa [moveIndex], o null se nessun
+  /// blocco la contiene (senza analisi, o un posto fuori dalle mosse).
+  int? blockOfMove(int moveIndex) {
+    for (final block in blocks) {
+      if (moveIndex >= block.firstMove && moveIndex < block.endMove) {
+        return block.index;
+      }
+    }
+    return null;
+  }
+}

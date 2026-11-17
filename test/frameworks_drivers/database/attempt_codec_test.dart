@@ -4,6 +4,7 @@ import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
 
 import '../../fixtures/move_text.dart';
@@ -194,6 +195,45 @@ void main() {
       for (final text in ['R U X', 'R  U', ' R U', 'R U ']) {
         expect(
           () => AttemptCodec.decodeMoves(text),
+          throwsFormatException,
+          reason: '"$text"',
+        );
+      }
+    });
+  });
+
+  group('causa scelta dall\'utente', () {
+    test('si scrive con il nome del valore', () {
+      expect(AttemptCodec.encodeCause(ErrorCause.memo), 'memo');
+      expect(AttemptCodec.encodeCause(ErrorCause.parityError), 'parityError');
+      expect(
+        AttemptCodec.encodeCause(ErrorCause.algorithmExecution),
+        'algorithmExecution',
+      );
+    });
+
+    test('ognuna delle sette cause si rilegge uguale', () {
+      expect(ErrorCause.values, hasLength(7));
+      for (final cause in ErrorCause.values) {
+        final text = AttemptCodec.encodeCause(cause);
+
+        expect(AttemptCodec.decodeCause(text), cause, reason: text);
+      }
+    });
+
+    test('i testi delle cause sono tutti diversi', () {
+      final texts = {
+        for (final cause in ErrorCause.values) AttemptCodec.encodeCause(cause),
+      };
+
+      expect(texts, hasLength(ErrorCause.values.length));
+    });
+
+    test('un testo che non è il nome di una causa non si legge', () {
+      const invalid = ['', 'Memo', 'recall ', 'setup', 'parity', 'plusTwo'];
+      for (final text in invalid) {
+        expect(
+          () => AttemptCodec.decodeCause(text),
           throwsFormatException,
           reason: '"$text"',
         );

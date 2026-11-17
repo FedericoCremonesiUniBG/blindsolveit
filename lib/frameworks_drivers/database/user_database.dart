@@ -25,10 +25,13 @@ abstract final class UserDatabase {
   /// Il nome del file del database sul telefono.
   static const String fileName = 'blindsolveit.db';
 
-  /// I passi di migrazione dell'app, nell'ordine. Per ora uno solo, che crea
-  /// lo schema della versione 1.
+  /// I passi di migrazione dell'app, nell'ordine: il primo crea lo schema
+  /// della versione 1, il secondo aggiunge le note dei tentativi (versione 2).
   static final List<UserDatabaseMigration> defaultMigrations =
-      List<UserDatabaseMigration>.unmodifiable([_createVersion1]);
+      List<UserDatabaseMigration>.unmodifiable([
+        _createVersion1,
+        _addNotesVersion2,
+      ]);
 
   /// La versione dello schema dell'app, cioè il numero dei passi di
   /// [defaultMigrations].
@@ -119,5 +122,21 @@ CREATE TABLE attempt_moves (
   timestamp INTEGER NOT NULL,
   PRIMARY KEY (attempt_id, position)
 )''');
+  }
+
+  /// Lo schema della versione 2: la nota dell'utente su ogni tentativo.
+  ///
+  /// `attempts.note`: il testo libero, vuoto se l'utente non ha scritto
+  /// niente; i tentativi già salvati restano con la nota vuota.
+  /// `attempts.user_cause`: la causa che l'utente ritiene più adatta, come
+  /// la scrive `AttemptCodec.encodeCause`, o vuota se non l'ha scelta. Non ha
+  /// un vincolo sui valori ammessi, a differenza di `outcome`: una causa nuova
+  /// nell'app non richiederebbe di rifare la tabella, che SQLite non sa
+  /// modificare sul posto.
+  static Future<void> _addNotesVersion2(Database database) async {
+    await database.execute(
+      "ALTER TABLE attempts ADD COLUMN note TEXT NOT NULL DEFAULT ''",
+    );
+    await database.execute('ALTER TABLE attempts ADD COLUMN user_cause TEXT');
   }
 }

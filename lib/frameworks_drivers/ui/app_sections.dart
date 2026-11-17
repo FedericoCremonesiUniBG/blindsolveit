@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/solve_history_screen.dart';
 
 /// Una sezione dell'app, come la elenca la schermata iniziale.
 ///
@@ -37,7 +38,9 @@ final class AppSection {
 /// Sono tutte quelle del piano, anche quelle delle fasi che devono ancora
 /// venire: le schermate di F6, F7 e F8 si appoggiano a questa struttura, e
 /// ogni card che ne realizza una le dà il suo `builder` qui, senza toccare
-/// la schermata iniziale.
+/// la schermata iniziale. Lo storico delle solve (card #73) apre la revisione
+/// di una solve sopra di sé, e la revisione non ha collegamenti ad altre
+/// sezioni.
 ///
 /// Ogni sezione si apre sopra la schermata iniziale e, per tornare, bisogna
 /// chiuderla: così non si può cominciare una seconda attività sulle mosse (un
@@ -49,8 +52,11 @@ final class AppSection {
 /// collegamento ad altre sezioni. Va rispettata anche dal collegamento alla
 /// schermata di connessione: la schermata del tentativo non deve averlo,
 /// perché da lì "Cubo risolto" cambierebbe lo stato del cubo a tentativo in
-/// corso (nel tentativo è disabilitato, regola di concorrenza 3). I test di
-/// `one_activity_rule_test.dart` fissano la parte di navigazione.
+/// corso (nel tentativo è disabilitato, regola di concorrenza 3). L'unica
+/// schermata che il tentativo apre è la revisione della solve appena salvata,
+/// e solo a tentativo finito: è di sola lettura, ha una scena 3D sua e non
+/// tocca il cubo connesso. I test di `one_activity_rule_test.dart` fissano la
+/// parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
@@ -65,10 +71,11 @@ abstract final class AppSections {
       icon: Icons.timer,
       builder: (_) => const AttemptScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionReview,
       description: AppStrings.sectionReviewHint,
       icon: Icons.history,
+      builder: (_) => const SolveHistoryScreen(),
     ),
     const AppSection(
       title: AppStrings.sectionTranscription,

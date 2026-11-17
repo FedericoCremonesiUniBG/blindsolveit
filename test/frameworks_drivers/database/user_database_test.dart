@@ -37,10 +37,11 @@ Map<String, Object?> _moveRow(
 
 void main() {
   group('schema', () {
-    test('un database nuovo è alla versione 1', () async {
+    test('un database nuovo è alla versione 2', () async {
       final database = await openTestDatabase();
 
-      expect(await database.getVersion(), 1);
+      expect(await database.getVersion(), 2);
+      expect(UserDatabase.version, 2);
     });
 
     test('le tabelle sono i tentativi e le loro mosse', () async {
@@ -122,6 +123,39 @@ void main() {
       }
 
       expect(await database.query('attempts'), isEmpty);
+    });
+
+    test('un tentativo nuovo ha la nota vuota e nessuna causa', () async {
+      final database = await openTestDatabase();
+
+      await database.insert('attempts', _attemptRow());
+
+      final rows = await database.query(
+        'attempts',
+        columns: ['note', 'user_cause'],
+      );
+      expect(rows, [
+        {'note': '', 'user_cause': null},
+      ]);
+    });
+
+    test('la nota è obbligatoria, la causa dell\'utente no', () async {
+      final database = await openTestDatabase();
+
+      await expectLater(
+        database.insert('attempts', _attemptRow({'note': null})),
+        throwsA(isA<DatabaseException>()),
+      );
+      await database.insert(
+        'attempts',
+        _attemptRow({'note': 'Setup sbagliato', 'user_cause': 'wrongSetup'}),
+      );
+      await database.insert('attempts', _attemptRow({'user_cause': null}));
+
+      expect(await database.query('attempts', columns: ['user_cause']), [
+        {'user_cause': 'wrongSetup'},
+        {'user_cause': null},
+      ]);
     });
 
     test('i tre esiti si salvano con il nome di Outcome', () async {
@@ -244,7 +278,7 @@ void main() {
 
       final second = await openTestDatabase(path: path);
 
-      expect(await second.getVersion(), 1);
+      expect(await second.getVersion(), UserDatabase.version);
       expect(await second.query('attempts', columns: ['id', 'scramble']), [
         {'id': 1, 'scramble': "R U R' U'"},
       ]);
@@ -309,6 +343,29 @@ void main() {
         ]);
       },
     );
+
+    test('un database della versione 1 passa alla 2 con i suoi dati', () async {
+      final path = newTestDatabasePath();
+      // Il database com'era sul telefono prima delle note: solo il primo passo.
+      final old = await openTestDatabase(
+        path: path,
+        migrations: [UserDatabase.defaultMigrations.first],
+      );
+      final row = _attemptRow({'outcome': 'dnf'});
+      final id = await old.insert('attempts', row);
+      await old.insert('attempt_moves', _moveRow(id, 0, 'R', 1500));
+      await old.close();
+
+      final upgraded = await openTestDatabase(path: path);
+
+      expect(await upgraded.getVersion(), 2);
+      expect(await upgraded.query('attempts'), [
+        {...row, 'id': id, 'note': '', 'user_cause': null},
+      ]);
+      expect(await upgraded.query('attempt_moves'), [
+        _moveRow(id, 0, 'R', 1500),
+      ]);
+    });
 
     test('con gli stessi passi non se ne esegue nessuno', () async {
       final path = newTestDatabasePath();

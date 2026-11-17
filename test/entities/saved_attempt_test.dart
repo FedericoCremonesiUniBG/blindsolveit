@@ -2,11 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
+import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 
 import '../fixtures/move_text.dart';
@@ -43,6 +46,74 @@ void main() {
       expect(saved.savedAt, savedAt);
       expect(saved.attempt, same(attempt));
       expect(saved.outcome, Outcome.plusTwo);
+    });
+
+    test('senza nota non ha testo né causa', () {
+      final saved = SavedAttempt(
+        id: 7,
+        savedAt: DateTime.utc(2026, 11, 12),
+        attempt: _attempt(),
+        outcome: Outcome.success,
+      );
+
+      expect(saved.note, isEmpty);
+      expect(saved.userCause, isNull);
+    });
+
+    test('conserva la nota e la causa scelta dall\'utente', () {
+      final saved = SavedAttempt(
+        id: 7,
+        savedAt: DateTime.utc(2026, 11, 12),
+        attempt: _attempt(),
+        outcome: Outcome.dnf,
+        note: 'Ho confuso il setup di L',
+        userCause: ErrorCause.wrongSetup,
+      );
+
+      expect(saved.note, 'Ho confuso il setup di L');
+      expect(saved.userCause, ErrorCause.wrongSetup);
+    });
+
+    test("result dà l'esito salvato e i tempi del tentativo", () {
+      final saved = SavedAttempt(
+        id: 7,
+        savedAt: DateTime.utc(2026, 11, 12),
+        attempt: _attempt(),
+        outcome: Outcome.plusTwo,
+      );
+
+      expect(
+        saved.result,
+        const AttemptResult(
+          outcome: Outcome.plusTwo,
+          memoTime: Duration(milliseconds: 700),
+          executionTime: Duration(milliseconds: 3000),
+          totalTime: Duration(milliseconds: 3700),
+        ),
+      );
+    });
+
+    test('summary riporta id, istante, esito con i tempi e nota', () {
+      final savedAt = DateTime.utc(2026, 11, 12, 10, 30);
+      final saved = SavedAttempt(
+        id: 7,
+        savedAt: savedAt,
+        attempt: _attempt(),
+        outcome: Outcome.dnf,
+        note: 'Da rifare',
+        userCause: ErrorCause.recall,
+      );
+
+      expect(
+        saved.summary,
+        AttemptSummary(
+          id: 7,
+          savedAt: savedAt,
+          result: saved.result,
+          note: 'Da rifare',
+          userCause: ErrorCause.recall,
+        ),
+      );
     });
 
     test("toString dice l'id e l'esito", () {

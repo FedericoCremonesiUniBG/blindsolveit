@@ -13,6 +13,7 @@ import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 
@@ -26,6 +27,9 @@ const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
 /// Il selettore dell'orientamento.
 const _pickerKey = ValueKey('attempt-orientation');
+
+/// Il pulsante che apre la revisione della solve appena salvata.
+const _reviewKey = ValueKey('attempt-review');
 
 /// Giallo in alto e verde davanti: la rotazione `z2` rispetto allo standard.
 Orientation _yellowTop() =>
@@ -415,6 +419,112 @@ void main() {
       expect(reasons, [InterruptionReason.leftScreen]);
       expect(wakeLock.isOn, isFalse);
       expect(repository.saved, isEmpty);
+    });
+  });
+
+  group('AttemptScreen: rivedere la solve', () {
+    /// Un tentativo chiuso senza mosse dopo lo scramble: finisce in DNF e,
+    /// se il deposito risponde, viene salvato con l'id 1.
+    Future<void> finishAttempt(WidgetTester tester) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      await tapStart(tester);
+      await userMoves(tester, "R U' F F");
+      nowMs = 5000;
+      await tester.tap(find.text(AppStrings.attemptFinishHint));
+      await refresh(tester);
+      await tester.pump(const Duration(seconds: 2));
+      await refresh(tester);
+    }
+
+    testWidgets('a tentativo salvato il risultato offre di rivedere la solve', (
+      tester,
+    ) async {
+      await finishAttempt(tester);
+
+      expect(find.text(AppStrings.attemptSaved), findsOneWidget);
+      expect(find.byKey(_reviewKey), findsOneWidget);
+      expect(find.text(AppStrings.attemptReview), findsOneWidget);
+    });
+
+    testWidgets("a riposo e durante il tentativo il pulsante non c'è", (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      expect(find.byKey(_reviewKey), findsNothing);
+
+      await tapStart(tester);
+      expect(find.byKey(_reviewKey), findsNothing);
+
+      await userMoves(tester, "R U' F F");
+      expect(find.text(AppStrings.attemptMemo), findsOneWidget);
+      expect(find.byKey(_reviewKey), findsNothing);
+    });
+
+    testWidgets("se il salvataggio fallisce il pulsante non c'è", (
+      tester,
+    ) async {
+      repository.saveFailure = StateError('database non scrivibile');
+
+      await finishAttempt(tester);
+
+      expect(find.text(AppStrings.attemptNotSaved), findsOneWidget);
+      expect(find.byKey(_reviewKey), findsNothing);
+    });
+
+    testWidgets('il pulsante apre la revisione della solve salvata', (
+      tester,
+    ) async {
+      await finishAttempt(tester);
+      expect(find.byType(SolveReviewScreen), findsNothing);
+
+      await tester.ensureVisible(find.byKey(_reviewKey));
+      await tester.tap(find.byKey(_reviewKey));
+      await tester.pumpAndSettle();
+
+      final screen = tester.widget<SolveReviewScreen>(
+        find.byType(SolveReviewScreen),
+      );
+      expect(screen.attemptId, 1);
+      expect(find.text(AppStrings.reviewTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-outcome')), findsOneWidget);
+    });
+
+    testWidgets('chiusa la revisione il risultato è ancora lì', (tester) async {
+      await finishAttempt(tester);
+      await tester.ensureVisible(find.byKey(_reviewKey));
+      await tester.tap(find.byKey(_reviewKey));
+      await tester.pumpAndSettle();
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SolveReviewScreen), findsNothing);
+      expect(find.text(AppStrings.attemptResultDnf), findsOneWidget);
+      expect(find.text(AppStrings.attemptSaved), findsOneWidget);
+      expect(find.byKey(_reviewKey), findsOneWidget);
+      expect(repository.saved, hasLength(1));
+    });
+
+    testWidgets('aprire la revisione non interrompe né fa ricominciare', (
+      tester,
+    ) async {
+      await finishAttempt(tester);
+      final orchestrator = containerOf(tester)
+          .read(sessionOrchestratorProvider)
+          .requireValue;
+      final reasons = collect(orchestrator.interruptions);
+
+      await tester.ensureVisible(find.byKey(_reviewKey));
+      await tester.tap(find.byKey(_reviewKey));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(reasons, isEmpty);
+      expect(find.text(AppStrings.attemptStart), findsOneWidget);
+      expect(repository.saved, hasLength(1));
     });
   });
 }
