@@ -803,4 +803,168 @@ void main() {
       );
     });
   });
+
+  group('CauseClassifier: parità nel posto sbagliato', () {
+    final state = swaps();
+    final edgeMemo = planner.edgeMemo(state);
+    final cornerMemo = planner.cornerMemo(state);
+
+    /// Il tratto, in breve, del blocco dello spigolo e dell'angolo in [index]
+    /// nella memo.
+    String edge(int index) => 'e${edgeMemo[index]}';
+    String corner(int index) => 'c${cornerMemo[index]}';
+
+    /// I tratti di una solve con i sei blocchi di lettere, spigoli e poi angoli
+    /// (o il contrario con [cornersFirst]), e la parità inserita al [place].
+    List<ExecutionSegment> withParityAt(
+      int place, {
+      required bool cornersFirst,
+    }) {
+      final edges = [for (var i = 0; i < 3; i++) edge(i)];
+      final corners = [for (var i = 0; i < 3; i++) corner(i)];
+      final letters = cornersFirst
+          ? [...corners, ...edges]
+          : [...edges, ...corners];
+      letters.insert(place, 'P');
+      return segmentsFrom(letters.join(' '));
+    }
+
+    /// La sola ipotesi di una parità eseguita nel posto sbagliato, nel blocco
+    /// in [index].
+    ErrorHypothesis misplaced(int index) => ErrorHypothesis(
+      ErrorCause.parityError,
+      ErrorPoint(
+        kind: BlockKind.parity,
+        firstMove: 10 * index,
+        endMove: 10 * index + 10,
+        segmentIndex: index,
+        parityFault: ParityFault.misplaced,
+      ),
+    );
+
+    test('lo stato di prova ha tre lettere per tipo e vuole la parità', () {
+      expect(edgeMemo, hasLength(3));
+      expect(cornerMemo, hasLength(3));
+      expect(planner.needsParity(state), isTrue);
+    });
+
+    for (final place in [0, 1, 2, 4, 5, 6]) {
+      test('parità dopo $place blocchi, spigoli prima: posto sbagliato', () {
+        final hypotheses = classify(
+          state,
+          withParityAt(place, cornersFirst: false),
+        );
+
+        expect(hypotheses, [misplaced(place)]);
+        expect(hypotheses.single.point.parityFault, ParityFault.misplaced);
+      });
+    }
+
+    for (final place in [0, 1, 2, 4, 5, 6]) {
+      test('parità dopo $place blocchi, angoli prima: posto sbagliato', () {
+        final hypotheses = classify(
+          state,
+          withParityAt(place, cornersFirst: true),
+        );
+
+        expect(hypotheses, [misplaced(place)]);
+      });
+    }
+
+    test('con gli angoli prima la parità in mezzo non ha ipotesi', () {
+      final segments = withParityAt(3, cornersFirst: true);
+
+      expect(classify(state, segments), isEmpty);
+    });
+
+    test('con gli angoli prima la parità dimenticata sta in mezzo', () {
+      final segments = segmentsFrom(
+        [
+          for (var i = 0; i < 3; i++) corner(i),
+          for (var i = 0; i < 3; i++) edge(i),
+        ].join(' '),
+      );
+
+      final hypotheses = classify(state, segments);
+
+      expect(hypotheses, [
+        ErrorHypothesis(
+          ErrorCause.parityError,
+          ErrorPoint(kind: BlockKind.parity, firstMove: 30, endMove: 30),
+        ),
+      ]);
+      expect(hypotheses.single.point.parityFault, ParityFault.forgotten);
+    });
+
+    test('con due esecuzioni fuori posto la prima è nel posto sbagliato', () {
+      final segments = segmentsFrom(
+        'P ${edge(0)} ${edge(1)} ${edge(2)} '
+        '${corner(0)} ${corner(1)} ${corner(2)} P',
+      );
+
+      final hypotheses = classify(state, segments);
+
+      expect(summary(hypotheses), [
+        'parityError parity 0..10',
+        'parityError parity 70..80',
+      ]);
+      expect(
+        [for (final hypothesis in hypotheses) hypothesis.point.parityFault],
+        [ParityFault.misplaced, ParityFault.unneeded],
+      );
+    });
+
+    test('con due esecuzioni quella in mezzo è giusta, la fuori posto no', () {
+      final segments = segmentsFrom(
+        'P ${edge(0)} ${edge(1)} ${edge(2)} P '
+        '${corner(0)} ${corner(1)} ${corner(2)}',
+      );
+
+      final hypotheses = classify(state, segments);
+
+      expect(summary(hypotheses), ['parityError parity 0..10']);
+      expect(hypotheses.single.point.parityFault, ParityFault.unneeded);
+    });
+
+    test('la parità che non serve è in più, dovunque sia', () {
+      final cycles = threeCycles();
+      final edges = planner.edgeMemo(cycles);
+      final corners = planner.cornerMemo(cycles);
+      final segments = segmentsFrom(
+        'P e${edges[0]} e${edges[1]} c${corners[0]} c${corners[1]}',
+      );
+
+      final hypotheses = classify(cycles, segments);
+
+      expect(planner.needsParity(cycles), isFalse);
+      expect(summary(hypotheses), ['parityError parity 0..10']);
+      expect(hypotheses.single.point.parityFault, ParityFault.unneeded);
+    });
+
+    test('con le lettere degli spigoli sbagliate la causa non è la parità', () {
+      final segments = segmentsFrom(
+        'P ${edge(0)} ${edge(1)} ${corner(0)} ${corner(1)} ${corner(2)}',
+      );
+
+      final hypotheses = classify(state, segments);
+
+      expect(hypothesesWith(hypotheses, ErrorCause.parityError), isEmpty);
+      expect(hypotheses, isNotEmpty);
+    });
+
+    test('senza angoli eseguiti il posto della parità non si giudica', () {
+      for (final notation in [
+        '${edge(0)} ${edge(1)} ${edge(2)} P',
+        'P ${edge(0)} ${edge(1)} ${edge(2)}',
+      ]) {
+        final hypotheses = classify(state, segmentsFrom(notation));
+
+        expect(
+          hypothesesWith(hypotheses, ErrorCause.parityError),
+          isEmpty,
+          reason: notation,
+        );
+      }
+    });
+  });
 }

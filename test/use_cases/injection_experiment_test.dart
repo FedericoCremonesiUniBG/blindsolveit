@@ -72,6 +72,7 @@ void main() {
         InjectionScenario.forgottenCycle,
         InjectionScenario.parityForgotten,
         InjectionScenario.parityUnneeded,
+        InjectionScenario.parityMisplaced,
       };
 
       for (final scenario in exact) {
@@ -89,6 +90,15 @@ void main() {
       );
 
       expect(row.located, greaterThan(0));
+    });
+
+    test('la parità nel posto sbagliato si trova sempre nel suo blocco', () {
+      final row = table.scenarioRows.firstWhere(
+        (row) => row.name == InjectionScenario.parityMisplaced.label,
+      );
+
+      expect(row.located, row.runs);
+      expect(row.averageCauses, 1);
     });
 
     test('le solve senza la causa giusta sono poche e sono davvero tali', () {

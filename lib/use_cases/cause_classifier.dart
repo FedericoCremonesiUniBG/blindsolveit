@@ -22,10 +22,11 @@ import 'package:blindsolveit/use_cases/stretch_diagnoser.dart';
 ///   coperto; se sono una parte di un ciclo, la lettera è stata persa dalla
 ///   memorizzazione o dal richiamo;
 /// - l'algoritmo di parità dimenticato (le lettere degli spigoli sono in
-///   numero dispari e manca) o eseguito senza che serva (sono in numero pari)
-///   è l'**errore sulla parità**, ma solo se il numero delle lettere
-///   eseguite ha la parità giusta: se è sbagliato è colpa delle lettere, e la
-///   parità eseguita o no segue quel numero;
+///   numero dispari e manca), eseguito senza che serva (sono in numero pari)
+///   o eseguito nel posto sbagliato (non in mezzo alle esecuzioni degli
+///   spigoli e degli angoli) è l'**errore sulla parità**, ma solo se il
+///   numero delle lettere eseguite ha la parità giusta: se è sbagliato è
+///   colpa delle lettere, e la parità eseguita o no segue quel numero;
 /// - un tratto non riconosciuto al posto di una lettera attesa è un errore di
 ///   **esecuzione**: [StretchDiagnoser] lo confronta con le mosse della
 ///   lettera attesa e dice se ha sbagliato il setup (o il suo annullamento),
@@ -290,12 +291,17 @@ final class CauseClassifier {
   }
 
   /// Gli errori sulla parità: l'algoritmo che serve e manca, nel posto tra gli
-  /// spigoli e gli angoli, e quelli eseguiti senza che servano, ognuno nel suo
-  /// blocco.
+  /// spigoli e gli angoli, quello che serve ed è eseguito nel posto sbagliato,
+  /// e quelli eseguiti senza che servano, ognuno nel suo blocco.
   ///
   /// Se il numero delle lettere degli spigoli eseguite non ha la parità che
   /// il cubo richiede, è un errore sulle lettere e non sulla parità: l'utente
   /// ha deciso in base alle sue lettere, e il suo errore è già nelle ipotesi.
+  ///
+  /// L'algoritmo giusto è uno solo, e sta in mezzo alle due esecuzioni: dopo
+  /// tutti gli spigoli e prima di tutti gli angoli, o il contrario. Se ci sono
+  /// più esecuzioni si tiene come giusta la prima che sta in mezzo (o la prima
+  /// in assoluto, se nessuna sta in mezzo) e le altre sono in più.
   List<ErrorHypothesis> _hypothesesOfParity(
     LetterComparison letters,
     List<ExecutionSegment> segments,
@@ -305,12 +311,11 @@ final class CauseClassifier {
     if (letters.edges.observed.length.isOdd != needed) {
       return const [];
     }
-    final expectedCount = needed ? 1 : 0;
     final performed = [
       for (var index = 0; index < segments.length; index++)
         if (segments[index] case RecognizedBlock(kind: BlockKind.parity)) index,
     ];
-    if (performed.length < expectedCount) {
+    if (needed && performed.isEmpty) {
       final position = _positionOfParity(letters, segments, moveCount);
       return [
         ErrorHypothesis(
@@ -323,32 +328,75 @@ final class CauseClassifier {
         ),
       ];
     }
+    final kept = !needed
+        ? null
+        : performed.firstWhere(
+            (index) => _isBetween(letters, index),
+            orElse: () => performed.first,
+          );
     return [
-      for (final index in performed.skip(expectedCount))
-        ErrorHypothesis(
-          ErrorCause.parityError,
-          ErrorPoint(
-            kind: BlockKind.parity,
-            firstMove: segments[index].start,
-            endMove: segments[index].end,
-            segmentIndex: index,
-          ),
-        ),
+      for (final index in performed)
+        if (index != kept)
+          _parityHypothesis(segments, index, ParityFault.unneeded)
+        else if (!_isBetween(letters, index))
+          _parityHypothesis(segments, index, ParityFault.misplaced),
     ];
   }
 
-  /// Il posto dell'algoritmo di parità che manca: la fine dell'ultimo
-  /// spigolo, o l'inizio del primo angolo, o la fine delle mosse.
+  /// L'ipotesi di errore sulla parità per il blocco di parità di [segments] in
+  /// [index].
+  ErrorHypothesis _parityHypothesis(
+    List<ExecutionSegment> segments,
+    int index,
+    ParityFault fault,
+  ) => ErrorHypothesis(
+    ErrorCause.parityError,
+    ErrorPoint(
+      kind: BlockKind.parity,
+      firstMove: segments[index].start,
+      endMove: segments[index].end,
+      segmentIndex: index,
+      parityFault: fault,
+    ),
+  );
+
+  /// Vero se il blocco di [segments] in [index] sta in mezzo alle due
+  /// esecuzioni: dopo tutti gli spigoli e prima di tutti gli angoli, o dopo
+  /// tutti gli angoli e prima di tutti gli spigoli. Se mancano gli spigoli o
+  /// gli angoli non c'è un in mezzo da controllare e il posto va bene.
+  bool _isBetween(LetterComparison letters, int index) {
+    final edges = letters.edges.observed;
+    final corners = letters.corners.observed;
+    if (edges.isEmpty || corners.isEmpty) {
+      return true;
+    }
+    return (edges.last.segmentIndex < index &&
+            index < corners.first.segmentIndex) ||
+        (corners.last.segmentIndex < index && index < edges.first.segmentIndex);
+  }
+
+  /// Il posto dell'algoritmo di parità che manca: tra le due esecuzioni, cioè
+  /// la fine dell'ultimo spigolo (o dell'ultimo angolo se gli angoli sono
+  /// eseguiti per primi); senza angoli la fine dell'ultimo spigolo, senza
+  /// spigoli l'inizio del primo angolo, e la fine delle mosse se non c'è
+  /// niente.
   int _positionOfParity(
     LetterComparison letters,
     List<ExecutionSegment> segments,
     int moveCount,
   ) {
-    if (letters.edges.observed.isNotEmpty) {
-      return segments[letters.edges.observed.last.segmentIndex].end;
+    final edges = letters.edges.observed;
+    final corners = letters.corners.observed;
+    if (edges.isNotEmpty &&
+        corners.isNotEmpty &&
+        corners.last.segmentIndex < edges.first.segmentIndex) {
+      return segments[corners.last.segmentIndex].end;
     }
-    if (letters.corners.observed.isNotEmpty) {
-      return segments[letters.corners.observed.first.segmentIndex].start;
+    if (edges.isNotEmpty) {
+      return segments[edges.last.segmentIndex].end;
+    }
+    if (corners.isNotEmpty) {
+      return segments[corners.first.segmentIndex].start;
     }
     return moveCount;
   }

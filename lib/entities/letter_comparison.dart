@@ -273,7 +273,9 @@ final class LetterComparison {
   /// riuscito tra gli spigoli e gli angoli.
   final List<int> unassigned;
 
-  /// Vero se la parità c'è quando serve e non c'è quando non serve.
+  /// Vero se la parità c'è quando serve e non c'è quando non serve. Conta i
+  /// blocchi di parità e non guarda dove sono: il posto, che deve essere in
+  /// mezzo alle due esecuzioni, lo controlla il classificatore delle cause.
   bool get parityCorrect => parityPerformed == (parityExpected ? 1 : 0);
 
   /// Vero se le lettere degli spigoli e degli angoli sono due memo plausibili

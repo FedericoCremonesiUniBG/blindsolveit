@@ -130,6 +130,7 @@ final class ErrorInjector {
       InjectionScenario.forgottenCycle => _forgottenCycle(plan),
       InjectionScenario.parityForgotten => _forgottenParity(plan),
       InjectionScenario.parityUnneeded => _unneededParity(plan),
+      InjectionScenario.parityMisplaced => _misplacedParity(plan),
       InjectionScenario.setupWrongMove => _damaged(
         plan,
         _Damage.wrong,
@@ -425,6 +426,30 @@ final class ErrorInjector {
       from: position,
       to: position + 1,
       description: "Parità: l'algoritmo è eseguito e non serve",
+    );
+  }
+
+  /// La parità che serve ed è eseguita nel posto sbagliato: il suo blocco si
+  /// sposta in un posto a caso tra i blocchi delle lettere, tranne quello
+  /// giusto, in mezzo agli spigoli e agli angoli.
+  _Draft? _misplacedParity(_Plan plan) {
+    if (!plan.hasParity || plan.cornerMemo.isEmpty) {
+      return null;
+    }
+    final right = plan.edgeMemo.length;
+    final letters = [...plan.blocks]..removeAt(right);
+    final places = [
+      for (var place = 0; place <= letters.length; place++)
+        if (place != right) place,
+    ];
+    final position = places[_random.nextInt(places.length)];
+    final blocks = [...letters]..insert(position, plan.blocks[right]);
+    return _Draft(
+      blocks: blocks,
+      kind: BlockKind.parity,
+      from: position,
+      to: position + 1,
+      description: "Parità: l'algoritmo è eseguito nel posto sbagliato",
     );
   }
 

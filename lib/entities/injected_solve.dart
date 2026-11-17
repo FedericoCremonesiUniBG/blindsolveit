@@ -40,6 +40,13 @@ enum InjectionScenario {
   /// L'algoritmo di parità si esegue e non serve.
   parityUnneeded(ErrorCause.parityError, 'parità eseguita senza bisogno'),
 
+  /// L'algoritmo di parità serve e si esegue, ma non in mezzo alle esecuzioni
+  /// degli spigoli e degli angoli.
+  parityMisplaced(
+    ErrorCause.parityError,
+    'parità eseguita nel posto sbagliato',
+  ),
+
   /// Una mossa del setup o del suo annullamento è sbagliata.
   setupWrongMove(ErrorCause.setupExecution, 'setup: mossa sbagliata'),
 

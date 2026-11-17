@@ -51,6 +51,16 @@ void main() {
     });
   });
 
+  group('ParityFault', () {
+    test('ha i tre modi di sbagliare con la parità, nel loro ordine', () {
+      expect(ParityFault.values, [
+        ParityFault.forgotten,
+        ParityFault.unneeded,
+        ParityFault.misplaced,
+      ]);
+    });
+  });
+
   group('ErrorPoint', () {
     test('conserva il tipo, le mosse e le lettere', () {
       final point = _point();
@@ -97,6 +107,53 @@ void main() {
 
       expect(forgotten.parityFault, ParityFault.forgotten);
       expect(unneeded.parityFault, ParityFault.unneeded);
+    });
+
+    test('la parità nel posto sbagliato ha il blocco e un errore dato', () {
+      final misplaced = ErrorPoint(
+        kind: BlockKind.parity,
+        firstMove: 10,
+        endMove: 20,
+        segmentIndex: 1,
+        parityFault: ParityFault.misplaced,
+      );
+      final unneeded = ErrorPoint(
+        kind: BlockKind.parity,
+        firstMove: 10,
+        endMove: 20,
+        segmentIndex: 1,
+      );
+
+      expect(misplaced.parityFault, ParityFault.misplaced);
+      expect(unneeded.parityFault, ParityFault.unneeded);
+      expect(misplaced, isNot(unneeded));
+      expect(misplaced.hashCode, isNot(unneeded.hashCode));
+      expect(misplaced.toString(), contains('misplaced'));
+    });
+
+    test('due punti di parità con lo stesso errore dato sono uguali', () {
+      ErrorPoint point() => ErrorPoint(
+        kind: BlockKind.parity,
+        firstMove: 10,
+        endMove: 20,
+        segmentIndex: 1,
+        parityFault: ParityFault.misplaced,
+      );
+
+      expect(point(), point());
+      expect(point().hashCode, point().hashCode);
+    });
+
+    test("l'errore di parità si dà solo ai punti di parità", () {
+      expect(
+        () => ErrorPoint(
+          kind: BlockKind.edge,
+          firstMove: 0,
+          endMove: 0,
+          parityFault: ParityFault.misplaced,
+        ),
+        throwsA(isA<AssertionError>()),
+      );
     });
 
     test('gli altri tipi di blocco non hanno un errore di parità', () {

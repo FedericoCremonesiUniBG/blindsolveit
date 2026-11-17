@@ -30,8 +30,10 @@ enum ErrorCause {
 
   /// Errore sull'algoritmo di parità: l'utente si dimentica di eseguirlo
   /// quando ha memorizzato un numero dispari di lettere degli spigoli, oppure
-  /// lo esegue quando non serve, con un numero pari. Se il numero delle
-  /// lettere è già sbagliato la causa sono le lettere, non la parità.
+  /// lo esegue quando non serve, con un numero pari, oppure lo esegue in un
+  /// momento sbagliato, non in mezzo alle due esecuzioni (spigoli e angoli).
+  /// Se il numero delle lettere è già sbagliato la causa sono le lettere, non
+  /// la parità.
   parityError,
 
   /// Esecuzione del setup o del suo annullamento: le mosse non sono quelle di
@@ -44,14 +46,18 @@ enum ErrorCause {
   algorithmExecution,
 }
 
-/// Come si sbaglia con l'algoritmo di parità: manca, o è eseguito senza che
-/// serva.
+/// Come si sbaglia con l'algoritmo di parità: manca, è eseguito senza che
+/// serva, o è eseguito nel posto sbagliato.
 enum ParityFault {
   /// L'algoritmo serve e non è stato eseguito.
   forgotten,
 
   /// L'algoritmo è stato eseguito e non serviva.
   unneeded,
+
+  /// L'algoritmo serviva ed è stato eseguito, ma non in mezzo alle due
+  /// esecuzioni, quella degli spigoli e quella degli angoli.
+  misplaced,
 }
 
 /// Il punto della solve in cui si verifica un errore: il tipo di blocco, il
@@ -77,13 +83,19 @@ final class ErrorPoint {
     required this.endMove,
     this.letterIndex,
     this.segmentIndex,
+    ParityFault? parityFault,
     Iterable<String> expected = const [],
     Iterable<String> observed = const [],
-  }) : expected = List<String>.unmodifiable(expected),
+  }) : _parityFault = parityFault,
+       expected = List<String>.unmodifiable(expected),
        observed = List<String>.unmodifiable(observed),
        assert(
          firstMove >= 0 && endMove >= firstMove,
          'Le mosse del punto non sono in ordine',
+       ),
+       assert(
+         parityFault == null || kind == BlockKind.parity,
+         "L'errore di parità è solo dei punti di parità",
        );
 
   /// Il tipo di blocco: spigoli, angoli o parità. Null per un tratto non
@@ -106,6 +118,10 @@ final class ErrorPoint {
   /// o null se manca (una lettera mancante, la parità dimenticata).
   final int? segmentIndex;
 
+  /// L'errore di parità dato alla nascita del punto, o null se lo si ricava
+  /// dal [segmentIndex].
+  final ParityFault? _parityFault;
+
   /// Le lettere attese in questo punto: una per una lettera sbagliata, più
   /// d'una per una serie di lettere mancanti, nessuna per le mosse in più.
   final List<String> expected;
@@ -117,14 +133,19 @@ final class ErrorPoint {
   /// Quante mosse ha il punto.
   int get moveCount => endMove - firstMove;
 
-  /// Per un punto di parità, se l'algoritmo manca (nessun blocco) o è stato
-  /// eseguito senza che servisse (il suo blocco in [segmentIndex]). Null per
-  /// gli altri tipi di blocco.
+  /// Per un punto di parità, se l'algoritmo manca (nessun blocco), è stato
+  /// eseguito senza che servisse o nel posto sbagliato (il suo blocco in
+  /// [segmentIndex] in tutti e due i casi). Null per gli altri tipi di blocco.
+  ///
+  /// Se alla nascita del punto non è stato dato, si ricava dal
+  /// [segmentIndex]: senza blocco l'algoritmo manca, con un blocco non
+  /// serviva. Il posto sbagliato va quindi sempre indicato.
   ParityFault? get parityFault {
     if (kind != BlockKind.parity) {
       return null;
     }
-    return segmentIndex == null ? ParityFault.forgotten : ParityFault.unneeded;
+    return _parityFault ??
+        (segmentIndex == null ? ParityFault.forgotten : ParityFault.unneeded);
   }
 
   @override
@@ -135,6 +156,7 @@ final class ErrorPoint {
       other.endMove == endMove &&
       other.letterIndex == letterIndex &&
       other.segmentIndex == segmentIndex &&
+      other.parityFault == parityFault &&
       _sameLetters(other.expected, expected) &&
       _sameLetters(other.observed, observed);
 
@@ -145,6 +167,7 @@ final class ErrorPoint {
     endMove,
     letterIndex,
     segmentIndex,
+    parityFault,
     Object.hashAll(expected),
     Object.hashAll(observed),
   );
@@ -153,6 +176,7 @@ final class ErrorPoint {
   String toString() =>
       'ErrorPoint(${kind?.name ?? 'no kind'}, moves $firstMove..$endMove'
       '${letterIndex == null ? '' : ', letter #$letterIndex'}'
+      '${parityFault == null ? '' : ', ${parityFault!.name}'}'
       '${expected.isEmpty ? '' : ', expected $expected'}'
       '${observed.isEmpty ? '' : ', observed $observed'})';
 }

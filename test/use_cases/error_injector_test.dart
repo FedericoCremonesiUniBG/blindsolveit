@@ -8,6 +8,7 @@ import 'package:blindsolveit/entities/injected_solve.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/outcome.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
 import 'package:blindsolveit/use_cases/error_injector.dart';
 import 'package:blindsolveit/use_cases/solution_planner.dart';
@@ -262,6 +263,43 @@ void main() {
       expect(solve.moves, hasLength(clean.length + parityMoves));
     });
 
+    test('la parità nel posto sbagliato si sposta, non si toglie', () {
+      var injected = 0;
+      for (var seed = 0; seed < 20; seed++) {
+        final injector = ErrorInjector(random: Random(seed));
+        final solve = injector.injectInto(
+          parityScramble,
+          InjectionScenario.parityMisplaced,
+        );
+        if (solve == null) {
+          continue;
+        }
+        final clean = injector.cleanSolve(parityScramble);
+        injected++;
+
+        expect(solve.kind, BlockKind.parity);
+        expect(solve.letter, isNull);
+        expect(solve.firstMove, isNot(edgeMoves), reason: solve.description);
+        expect(solve.endMove - solve.firstMove, parityMoves);
+        expect(solve.moves, hasLength(clean.length));
+      }
+      expect(injected, greaterThan(0));
+    });
+
+    test('la parità spostata cade in posti diversi, mai in quello giusto', () {
+      final places = <int>{};
+      for (var seed = 0; seed < 200; seed++) {
+        final solve = ErrorInjector(random: Random(seed))
+            .injectInto(parityScramble, InjectionScenario.parityMisplaced);
+        if (solve != null) {
+          places.add(solve.firstMove);
+        }
+      }
+
+      expect(places.length, greaterThan(1));
+      expect(places, isNot(contains(edgeMoves)));
+    });
+
     test("la parità dimenticata non c'è se la solve non la richiede", () {
       final injector = ErrorInjector(random: Random(1));
 
@@ -276,6 +314,15 @@ void main() {
 
       expect(
         injector.injectInto(parityScramble, InjectionScenario.parityUnneeded),
+        isNull,
+      );
+    });
+
+    test("la parità spostata non c'è se la solve non la richiede", () {
+      final injector = ErrorInjector(random: Random(1));
+
+      expect(
+        injector.injectInto(plainScramble, InjectionScenario.parityMisplaced),
         isNull,
       );
     });
@@ -335,6 +382,55 @@ void main() {
     });
   });
 
+  group('ErrorInjector: parità e SolveAnalyzer', () {
+    final expectedFaults = {
+      InjectionScenario.parityForgotten: ParityFault.forgotten,
+      InjectionScenario.parityUnneeded: ParityFault.unneeded,
+      InjectionScenario.parityMisplaced: ParityFault.misplaced,
+    };
+
+    /// I punti delle ipotesi di errore sulla parità per la [solve].
+    List<ErrorPoint> parityPoints(ErrorInjector injector, InjectedSolve solve) {
+      final diagnosis = const SolveAnalyzer()
+          .analyze(solve.toAttempt(injector.preferences))
+          .diagnosis!;
+      return [
+        for (final hypothesis in diagnosis.hypotheses)
+          if (hypothesis.cause == ErrorCause.parityError) hypothesis.point,
+      ];
+    }
+
+    for (final entry in expectedFaults.entries) {
+      test('${entry.key.name}: ${entry.value.name} è il suo errore', () {
+        final injector = ErrorInjector(random: Random(entry.key.index + 50));
+
+        for (var run = 0; run < 10; run++) {
+          final solve = injector.inject(entry.key);
+          final points = parityPoints(injector, solve);
+
+          expect(points, hasLength(1), reason: solve.description);
+          expect(points.single.parityFault, entry.value);
+        }
+      });
+    }
+
+    test('la parità nel posto sbagliato è trovata nel suo blocco', () {
+      final injector = ErrorInjector(random: Random(77));
+
+      for (var run = 0; run < 10; run++) {
+        final solve = injector.inject(InjectionScenario.parityMisplaced);
+        final point = parityPoints(injector, solve).single;
+
+        expect(
+          (point.firstMove, point.endMove),
+          (solve.firstMove, solve.endMove),
+          reason: solve.description,
+        );
+        expect(solve.isLocatedBy(point), isTrue);
+      }
+    });
+  });
+
   group('ErrorInjector: con SolveAnalyzer', () {
     // Per le lettere e la parità le mosse del blocco o la sua assenza sono
     // quelle di una solve corretta con qualche blocco in meno, in più o
@@ -347,6 +443,7 @@ void main() {
       InjectionScenario.forgottenCycle,
       InjectionScenario.parityForgotten,
       InjectionScenario.parityUnneeded,
+      InjectionScenario.parityMisplaced,
     ]) {
       test('${scenario.name}: la causa è tra le ipotesi', () {
         final injector = ErrorInjector(random: Random(scenario.index + 100));
