@@ -1,4 +1,5 @@
 import 'package:blindsolveit/entities/block_kind.dart';
+import 'package:blindsolveit/entities/block_split.dart' show BlockPart;
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
@@ -209,8 +210,9 @@ abstract final class AppStrings {
   static const reviewBlockHasError = 'Contiene un errore possibile';
 
   // Lettere eseguite e attese
-  static const reviewLettersTitle = 'Lettere';
+  static const reviewLettersTitle = 'Lettere e parità';
   static const reviewLettersEdges = 'Spigoli';
+  static const reviewLettersParity = 'Parità';
   static const reviewLettersCorners = 'Angoli';
   static const reviewLettersNone = 'Nessuna lettera';
   static const reviewLettersAllRight =
@@ -229,16 +231,20 @@ abstract final class AppStrings {
     LetterEditKind.extra => 'Eseguita $observed, non prevista',
   };
 
-  /// Se la parità serviva e quante volte è stata eseguita.
-  static String reviewParity({required bool expected, required int performed}) {
-    final when = expected ? 'serviva' : 'non serviva';
+  /// Se la parità serviva e quante volte è stata eseguita, sotto il suo
+  /// titolo "Parità".
+  static String reviewParityStatus({
+    required bool expected,
+    required int performed,
+  }) {
+    final when = expected ? 'Serviva' : 'Non serviva';
     if (performed == 0) {
-      return 'Parità: $when e non è stata eseguita.';
+      return '$when e non è stata eseguita.';
     }
     if (performed == 1) {
-      return 'Parità: $when ed è stata eseguita.';
+      return '$when ed è stata eseguita.';
     }
-    return 'Parità: $when ed è stata eseguita $performed volte.';
+    return '$when ed è stata eseguita $performed volte.';
   }
 
   // Esito e cause
@@ -351,6 +357,43 @@ abstract final class AppStrings {
   /// La causa scelta dall'utente, nella voce dello storico.
   static String historyCause(ErrorCause cause) =>
       'Causa: ${reviewCause(cause)}';
+
+  // Miglioramenti della revisione, fuori da card e milestone: scramble, parti
+  // dei blocchi, copia negli appunti ed eliminazione di una solve.
+  static const reviewScrambleTitle = 'Scramble';
+  static const reviewPartSetup = 'Setup';
+  static const reviewPartAlgorithm = 'Algoritmo';
+  static const reviewPartUndo = 'Undo setup';
+
+  /// Il nome di una parte di un blocco.
+  static String reviewPart(BlockPart part) => switch (part) {
+    BlockPart.setup => reviewPartSetup,
+    BlockPart.algorithm => reviewPartAlgorithm,
+    BlockPart.undo => reviewPartUndo,
+  };
+
+  static const reviewCopyScramble = 'Copiare lo scramble';
+  static const reviewCopyMoves = 'Copiare le mosse eseguite';
+  static const reviewCopySection = 'Copiare questa sezione';
+  static const reviewCopyAll = 'Copia intera solve';
+  static const reviewCopied = 'Copiato negli appunti.';
+
+  /// Una riga del testo copiato: l'etichetta, i due punti e il valore.
+  static String reviewShareLine(String label, String value) => '$label: $value';
+  static const reviewShareOrientation = 'Orientamento';
+  static const reviewShareOutcome = 'Esito';
+  static const reviewShareTimes = 'Tempi';
+  static const reviewShareMoves = 'Mosse eseguite';
+
+  static const deleteAttempt = 'Eliminare la solve';
+  static const deleteAttemptButton = 'Elimina la solve';
+  static const deleteConfirmTitle = 'Eliminare la solve?';
+  static const deleteConfirmBody =
+      'La solve, con le sue mosse e la sua nota, sarà eliminata per sempre.';
+  static const deleteConfirm = 'Elimina';
+  static const deleteCancel = 'Annulla';
+  static const deleteDone = 'Solve eliminata.';
+  static const deleteFailed = 'Solve non eliminata: errore del database.';
 
   /// Le mosse di un punto d'errore, contate da 1: `mossa 4` o `mosse 4-9`.
   static String reviewMoveRange(int firstMove, int endMove) =>

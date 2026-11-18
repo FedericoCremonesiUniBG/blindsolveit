@@ -1,3 +1,4 @@
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
 import 'package:blindsolveit/entities/solve_analysis.dart';
@@ -73,6 +74,9 @@ final class SolveReviewPresenter {
             start: elapsedAt(analysis.segments[index].start),
             end: elapsedAt(analysis.segments[index].end),
             hasError: overlaps(analysis.segments[index]),
+            split: index < analysis.splits.length
+                ? analysis.splits[index]
+                : null,
           ),
       ],
       letters: letters == null
@@ -82,13 +86,27 @@ final class SolveReviewPresenter {
               corners: _lettersOf(letters.corners, analysis.segments),
               parityExpected: letters.parityExpected,
               parityPerformed: letters.parityPerformed,
+              parityFirstMove: _firstParityMove(analysis.segments),
             ),
       hypotheses: hypotheses,
       plusTwo: plusTwo,
       isExplained: diagnosis?.isExplained ?? true,
       note: saved.note,
       userCause: saved.userCause,
+      scramble: saved.attempt.scramble.join(' '),
+      orientation: saved.attempt.preferences.orientation,
     );
+  }
+
+  /// La prima mossa della prima parità riconosciuta, o null se non ce ne
+  /// sono.
+  int? _firstParityMove(List<ExecutionSegment> segments) {
+    for (final segment in segments) {
+      if (segment is RecognizedBlock && segment.kind == BlockKind.parity) {
+        return segment.start;
+      }
+    }
+    return null;
   }
 
   ReviewBlock _block(
@@ -97,6 +115,7 @@ final class SolveReviewPresenter {
     required Duration start,
     required Duration end,
     required bool hasError,
+    required BlockSplit? split,
   }) {
     return switch (segment) {
       RecognizedBlock(
@@ -116,6 +135,7 @@ final class SolveReviewPresenter {
           start: start,
           duration: end - start,
           hasError: hasError,
+          parts: _partsOf(segment, split),
         ),
       UnrecognizedStretch() => ReviewBlock(
         index: index,
@@ -127,6 +147,26 @@ final class SolveReviewPresenter {
         hasError: hasError,
       ),
     };
+  }
+
+  /// Le parti di un blocco riconosciuto, una dopo l'altra, senza quelle che
+  /// non hanno mosse. Vuote senza la divisione del blocco.
+  List<ReviewBlockPart> _partsOf(ExecutionSegment segment, BlockSplit? split) {
+    if (split == null) {
+      return const [];
+    }
+    final parts = <ReviewBlockPart>[];
+    var first = segment.start;
+    for (final part in BlockPart.values) {
+      final count = split.countOf(part);
+      if (count > 0) {
+        parts.add(
+          ReviewBlockPart(part: part, firstMove: first, endMove: first + count),
+        );
+      }
+      first += count;
+    }
+    return parts;
   }
 
   /// Le lettere di [comparison], una per passo dell'allineamento con la memo.

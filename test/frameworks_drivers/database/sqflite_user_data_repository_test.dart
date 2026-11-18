@@ -741,4 +741,112 @@ void main() {
       );
     });
   });
+
+  group('eliminazione dei tentativi', () {
+    test('toglie il tentativo, che poi non si ritrova', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      final deleted = await repository.deleteAttempt(id);
+
+      expect(deleted, isTrue);
+      expect(await repository.loadAttempt(id), isNull);
+    });
+
+    test('non compare più tra i riepiloghi', () async {
+      final repository = await _openRepository();
+      final first = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      final second = await repository.saveAttempt(_attempt(), Outcome.success);
+
+      await repository.deleteAttempt(first);
+
+      final summaries = await repository.loadSummaries();
+      expect([for (final summary in summaries) summary.id], [second]);
+    });
+
+    test('toglie la riga e anche le mosse, con la nota e la causa', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.saveNote(id, note: 'Nota', cause: ErrorCause.recall);
+
+      await repository.deleteAttempt(id);
+
+      expect(await _count(database, 'attempts'), 0);
+      expect(await _count(database, 'attempt_moves'), 0);
+    });
+
+    test('lascia intatti gli altri tentativi e le loro mosse', () async {
+      final (:database, :repository) = await _open();
+      final first = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      final moves = _timed("U R' F2", 2000);
+      final second = await repository.saveAttempt(
+        _attempt(moves: moves),
+        Outcome.plusTwo,
+      );
+      await repository.saveNote(second, note: 'Resta', cause: ErrorCause.memo);
+
+      await repository.deleteAttempt(first);
+
+      final saved = (await repository.loadAttempt(second))!;
+      expect(saved.outcome, Outcome.plusTwo);
+      expect(saved.attempt.moves, moves);
+      expect(saved.note, 'Resta');
+      expect(saved.userCause, ErrorCause.memo);
+      expect(await _count(database, 'attempts'), 1);
+      expect(await _count(database, 'attempt_moves'), 3);
+    });
+
+    test('un tentativo senza mosse si toglie lo stesso', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(
+        _attemptWithoutMoves(),
+        Outcome.dnf,
+      );
+
+      expect(await repository.deleteAttempt(id), isTrue);
+      expect(await repository.loadAttempt(id), isNull);
+    });
+
+    test('un id che non esiste dà false e non toglie niente', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      final deleted = await repository.deleteAttempt(99);
+
+      expect(deleted, isFalse);
+      expect(await repository.loadAttempt(id), isNotNull);
+      expect(await _count(database, 'attempts'), 1);
+    });
+
+    test('si toglie una volta sola: la seconda dà false', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      expect(await repository.deleteAttempt(id), isTrue);
+      expect(await repository.deleteAttempt(id), isFalse);
+    });
+
+    test('un id già usato non torna a essere dato', () async {
+      final repository = await _openRepository();
+      await repository.saveAttempt(_attempt(), Outcome.dnf);
+      final last = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.deleteAttempt(last);
+
+      final next = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      expect(next, isNot(last));
+      expect(next, greaterThan(last));
+    });
+
+    test('dopo la chiusura non si può togliere', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await repository.close();
+
+      await expectLater(
+        repository.deleteAttempt(id),
+        throwsA(isA<DatabaseException>()),
+      );
+    });
+  });
 }

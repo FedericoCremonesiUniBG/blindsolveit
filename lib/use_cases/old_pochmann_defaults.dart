@@ -83,10 +83,12 @@ const defaultCornerAlgorithm = "R U' R' U' R U R' F' R U R' U' R' F R";
 /// Gli algoritmi di parità, il primo è quello predefinito (Ra-perm). Tutti
 /// scambiano gli angoli UBR e URF e gli spigoli UB e UL, cioè proprio le due
 /// coppie che T-perm e Y-perm ridotta lasciano scambiate quando le lettere
-/// sono in numero dispari.
+/// sono in numero dispari. Il terzo è quello che esegue Federico: 18 mosse,
+/// con lo stesso effetto degli altri due.
 const defaultParityAlgorithms = <String>[
   "R U' R' U' R U R D R' U' R D' R' U2 R' U'",
   "R U R' F' R U2 R' U2 R' F R U R U2 R' U'",
+  "R U' R' U' R U R' U R' D' R U' R' D R2 U R' U'",
 ];
 
 /// Gli algoritmi che scambiano il buffer degli spigoli direttamente con uno

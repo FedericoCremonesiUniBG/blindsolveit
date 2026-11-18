@@ -75,6 +75,9 @@ const _yPerm = "R U' R' U' R U R' F' R U R' U' R' F R";
 const _raPerm = "R U' R' U' R U R D R' U' R D' R' U2 R' U'";
 const _raPermOther = "R U R' F' R U2 R' U2 R' F R U R U2 R' U'";
 
+/// L'algoritmo di parità di Federico: 18 mosse, con l'effetto della Ra-perm.
+const _federicoParity = "R U' R' U' R U R' U R' D' R U' R' D R2 U R' U'";
+
 /// La Jb-perm: scambia il buffer con lo spigolo C senza setup, con lo stesso
 /// effetto fisso della T-perm. Le due Ja-perm fanno lo stesso con lo spigolo A.
 const _jbPerm = "R U R' F' R U R' U' R' F R2 U' R' U'";
@@ -202,10 +205,11 @@ void main() {
       expect(_manager().parityAlgorithm, SetupAlgorithm.parse(_raPerm));
     });
 
-    test('gli algoritmi di parità sono la Ra-perm e un\'altra, in ordine', () {
+    test("gli algoritmi di parità sono due Ra-perm e quella di Federico", () {
       expect(_manager().parityAlgorithms, [
         SetupAlgorithm.parse(_raPerm),
         SetupAlgorithm.parse(_raPermOther),
+        SetupAlgorithm.parse(_federicoParity),
       ]);
       expect(_manager().parityAlgorithms.first, _manager().parityAlgorithm);
     });

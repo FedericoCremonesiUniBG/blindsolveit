@@ -239,8 +239,9 @@ void main() {
 
     test('la parità scambia le due coppie lasciate da T-perm e Y-perm', () {
       // Gli angoli sono quelli che scambia la T-perm, gli spigoli quelli che
-      // scambia la Y-perm ridotta.
-      expect(manager.parityAlgorithms, hasLength(2));
+      // scambia la Y-perm ridotta. Gli algoritmi sono tre: le due Ra-perm
+      // predefinite e quello di Federico.
+      expect(manager.parityAlgorithms, hasLength(3));
       for (final algorithm in manager.parityAlgorithms) {
         final effect = _effectOf(algorithm);
         expect(effect.end, standard, reason: '$algorithm');

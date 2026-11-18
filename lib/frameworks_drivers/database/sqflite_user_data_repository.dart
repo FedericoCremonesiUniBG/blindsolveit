@@ -171,6 +171,18 @@ class SqfliteUserDataRepository implements IUserDataRepository {
     return updated > 0;
   }
 
+  @override
+  Future<bool> deleteAttempt(int id) async {
+    // Le righe di `attempt_moves` vanno via da sole: la chiave esterna ha
+    // `ON DELETE CASCADE` e le chiavi esterne sono attive (`onConfigure`).
+    final deleted = await _database.delete(
+      'attempts',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+    return deleted > 0;
+  }
+
   /// L'esito e i tempi di una riga di `attempts`, calcolati come fa [Attempt]:
   /// la memo arriva alla prima mossa (o alla fine, senza mosse) e
   /// l'esecuzione va dalla prima mossa alla fine.

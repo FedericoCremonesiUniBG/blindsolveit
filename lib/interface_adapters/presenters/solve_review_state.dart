@@ -1,7 +1,11 @@
 import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/block_kind.dart';
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+
+export 'package:blindsolveit/entities/block_split.dart' show BlockPart;
 
 /// Una mossa dell'esecuzione come la mostra la schermata di revisione.
 final class ReviewMove {
@@ -27,6 +31,28 @@ final class ReviewMove {
   final bool isFlagged;
 }
 
+/// Una parte di un blocco riconosciuto: le sue mosse di setup, di algoritmo o
+/// di annullamento del setup.
+final class ReviewBlockPart {
+  const ReviewBlockPart({
+    required this.part,
+    required this.firstMove,
+    required this.endMove,
+  });
+
+  /// Se sono le mosse del setup, dell'algoritmo o dell'annullamento.
+  final BlockPart part;
+
+  /// La prima mossa della parte: un posto di [SolveReviewState.moves].
+  final int firstMove;
+
+  /// Una dopo l'ultima mossa della parte.
+  final int endMove;
+
+  /// Quante mosse ha la parte: sempre almeno una.
+  int get moveCount => endMove - firstMove;
+}
+
 /// Un tratto di mosse dell'esecuzione: un blocco di Old Pochmann riconosciuto
 /// (setup, algoritmo e annullamento del setup) o un tratto che non è un
 /// blocco.
@@ -42,6 +68,7 @@ final class ReviewBlock {
     this.variant = 0,
     this.isShortcut = false,
     this.hasError = false,
+    this.parts = const [],
   });
 
   /// Il posto del blocco tra i blocchi della solve, da 0: lo stesso di
@@ -69,6 +96,12 @@ final class ReviewBlock {
 
   /// Una dopo l'ultima mossa del blocco.
   final int endMove;
+
+  /// Le parti del blocco, nell'ordine: setup, algoritmo e annullamento del
+  /// setup, senza quelle che non hanno mosse (una scorciatoia o la parità non
+  /// hanno setup). Vuote per un tratto non riconosciuto, che non ha parti.
+  /// Le parti coprono tutte le mosse del blocco, una dopo l'altra.
+  final List<ReviewBlockPart> parts;
 
   /// Il tempo dalla prima mossa dell'esecuzione alla prima mossa del blocco.
   final Duration start;
@@ -126,6 +159,7 @@ final class ReviewLetters {
     required Iterable<ReviewLetter> corners,
     required this.parityExpected,
     required this.parityPerformed,
+    this.parityFirstMove,
   }) : edges = List<ReviewLetter>.unmodifiable(edges),
        corners = List<ReviewLetter>.unmodifiable(corners);
 
@@ -142,6 +176,10 @@ final class ReviewLetters {
 
   /// Quante volte l'utente ha eseguito l'algoritmo di parità.
   final int parityPerformed;
+
+  /// La prima mossa della prima parità eseguita: un posto di
+  /// [SolveReviewState.moves]. Null se la parità non è stata eseguita.
+  final int? parityFirstMove;
 
   /// Vero se la parità è stata eseguita quando serve e non quando non serve.
   /// Non dice se l'algoritmo è stato eseguito nel posto giusto: per quello ci
@@ -177,6 +215,8 @@ final class SolveReviewState {
     this.isExplained = true,
     this.note = '',
     this.userCause,
+    this.scramble = '',
+    this.orientation = Orientation.standard,
   }) : moves = List<ReviewMove>.unmodifiable(moves),
        blocks = List<ReviewBlock>.unmodifiable(blocks),
        hypotheses = List<ErrorHypothesis>.unmodifiable(hypotheses);
@@ -220,6 +260,14 @@ final class SolveReviewState {
   /// La causa che l'utente ritiene più adatta, scelta tra tutte; null se non
   /// ne ha scelta una.
   final ErrorCause? userCause;
+
+  /// Lo scramble in notazione, le mosse separate da uno spazio, con il bianco
+  /// in alto e il verde davanti: come lo ha eseguito l'utente.
+  final String scramble;
+
+  /// Come l'utente teneva il cubo da memo ed esecuzione. Le [moves] sono
+  /// scritte per questo orientamento, lo scramble no.
+  final Orientation orientation;
 
   /// Vero se la solve è stata analizzata: ci sono blocchi e lettere da
   /// mostrare.

@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
 import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/delete_attempt_flow.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_analysis_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_moves_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_note_editor.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_note_state.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_replay_panel.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_scramble_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_text.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_message.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
@@ -20,19 +27,28 @@ import 'package:blindsolveit/interface_adapters/presenters/solve_replay.dart';
 import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 
 /// La schermata di revisione di una solve salvata: l'esito con i tempi, la
-/// riproduzione mossa per mossa sulla vista 3D, le mosse divise per blocco, le
-/// lettere eseguite e quelle attese e le cause possibili degli errori.
+/// riproduzione mossa per mossa sulla vista 3D, lo scramble e, a scelta, una
+/// di tre sezioni: le mosse divise per blocco, le lettere eseguite e quelle
+/// attese con la parità, l'esito spiegato con le cause possibili degli errori
+/// e la nota dell'utente.
 ///
 /// Legge la solve dal deposito ([savedAttemptProvider]) e ne costruisce la
 /// revisione una volta sola con il `SolveReviewPresenter`. Il cubo della
 /// riproduzione è una scena privata della schermata, che non tocca la vista del
 /// cubo connesso, e la riproduzione si ferma quando la schermata si chiude.
 ///
-/// In fondo c'è la nota dell'utente ([ReviewNoteEditor]): è l'unica cosa che la
+/// Sotto l'esito ci sono due pulsanti: uno copia negli appunti la solve intera
+/// (per condividerla) e uno la elimina dal deposito, dopo una conferma, e
+/// chiude la schermata. Sotto lo scramble i pulsanti di [ReviewSectionSelector]
+/// scelgono quale sezione vedere; si parte dalla prima. Nella sezione
+/// dell'esito, subito sotto il titolo, c'è la causa che l'utente ritiene più
+/// adatta ([ReviewCauseField], non per una solve riuscita) e in fondo la sua
+/// nota ([ReviewNoteEditor]). Nota e eliminazione sono le sole cose che la
 /// schermata scrive nel deposito.
 ///
-/// Non ha collegamenti ad altre sezioni: si apre sopra quella da cui viene
-/// (lo storico o il risultato di un tentativo) e per tornare bisogna chiuderla.
+/// Non ha collegamenti ad altre sezioni dell'app: si apre sopra quella da cui
+/// viene (lo storico o il risultato di un tentativo) e per tornare bisogna
+/// chiuderla.
 class SolveReviewScreen extends ConsumerWidget {
   const SolveReviewScreen({required this.attemptId, super.key});
 
@@ -83,6 +99,9 @@ class _ReviewViewState extends ConsumerState<_ReviewView> {
   late final Cube3DRenderer _renderer;
   late final Cube3DPresenter _presenter;
   late final ReplayPlayer _player;
+  late final ReviewNoteState _note;
+  late final List<ReviewSection> _sections;
+  late ReviewSection _section;
 
   @override
   void initState() {
@@ -91,44 +110,131 @@ class _ReviewViewState extends ConsumerState<_ReviewView> {
     _renderer = Cube3DRenderer();
     _presenter = Cube3DPresenter(_renderer);
     _player = ReplayPlayer(SolveReplay(_presenter, widget.saved.attempt));
+    _note = ReviewNoteState(
+      attemptId: widget.saved.id,
+      note: _review.note,
+      cause: _review.userCause,
+      canHaveCause: _review.result.outcome != Outcome.success,
+      saveNote: (id, {required note, cause}) =>
+          ref.read(saveNoteProvider)(id, note: note, cause: cause),
+    );
+    // Le sezioni che la solve ha: senza mosse (una solve mai cominciata) o
+    // senza lettere (nessuna analisi) quella sezione manca.
+    _sections = [
+      if (_review.moves.isNotEmpty) ReviewSection.moves,
+      if (_review.letters != null) ReviewSection.letters,
+      ReviewSection.outcome,
+    ];
+    _section = _sections.first;
   }
 
   @override
   void dispose() {
+    _note.dispose();
     _player.dispose();
     _renderer.dispose();
     super.dispose();
   }
 
+  /// Elimina la solve, se l'utente conferma, e chiude la schermata.
+  Future<void> _delete() async {
+    final deleted = await deleteAttemptAfterConfirm(
+      context,
+      ref,
+      widget.saved.id,
+    );
+    if (deleted && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  /// La sezione scelta, con la sua vista.
+  Widget _sectionView() {
+    final review = _review;
+    final letters = review.letters;
+    return switch (_section) {
+      ReviewSection.moves => ReviewMovesView(review: review, player: _player),
+      ReviewSection.letters =>
+        letters == null
+            ? const SizedBox.shrink()
+            : ReviewLettersView(letters: letters, onShow: _player.goTo),
+      ReviewSection.outcome => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ReviewDiagnosisView(
+            review: review,
+            onShow: _player.goTo,
+            header: _note.canHaveCause ? ReviewCauseField(state: _note) : null,
+          ),
+          const SizedBox(height: AppSpacing.large),
+          ReviewNoteEditor(state: _note),
+        ],
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final review = _review;
-    final letters = review.letters;
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.medium),
       children: [
         _Header(review: review),
+        const SizedBox(height: AppSpacing.small),
+        _Actions(
+          onCopyAll: () => copyToClipboard(context, reviewSolveText(review)),
+          onDelete: _delete,
+        ),
         const SizedBox(height: AppSpacing.large),
         ReviewReplayPanel(
           renderer: _renderer,
           presenter: _presenter,
           player: _player,
         ),
-        if (review.moves.isNotEmpty) ...[
+        if (review.scramble.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.large),
-          ReviewMovesView(review: review, player: _player),
+          ReviewScrambleView(scramble: review.scramble),
         ],
-        if (letters != null) ...[
+        if (_sections.length > 1) ...[
           const SizedBox(height: AppSpacing.large),
-          ReviewLettersView(letters: letters, onShow: _player.goTo),
+          ReviewSectionSelector(
+            sections: _sections,
+            selected: _section,
+            onSelected: (section) => setState(() => _section = section),
+          ),
         ],
-        const SizedBox(height: AppSpacing.large),
-        ReviewDiagnosisView(review: review, onShow: _player.goTo),
-        const SizedBox(height: AppSpacing.large),
-        ReviewNoteEditor(
-          attemptId: widget.saved.id,
-          note: review.note,
-          cause: review.userCause,
+        const SizedBox(height: AppSpacing.medium),
+        _sectionView(),
+      ],
+    );
+  }
+}
+
+/// I due pulsanti sotto l'esito: copiare la solve intera negli appunti ed
+/// eliminarla.
+class _Actions extends StatelessWidget {
+  const _Actions({required this.onCopyAll, required this.onDelete});
+
+  final VoidCallback onCopyAll;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: WrapAlignment.center,
+      spacing: AppSpacing.small,
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('review-copy-all'),
+          onPressed: onCopyAll,
+          icon: const Icon(Icons.copy_all),
+          label: const Text(AppStrings.reviewCopyAll),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('review-delete'),
+          onPressed: onDelete,
+          icon: const Icon(Icons.delete_outline),
+          label: const Text(AppStrings.deleteAttemptButton),
         ),
       ],
     );

@@ -5,6 +5,7 @@ import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/delete_attempt_flow.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_message.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
@@ -13,7 +14,8 @@ import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart'
 
 /// Lo storico delle solve salvate: un elenco dalla più recente alla più
 /// vecchia, con la data, l'esito, i tempi e la nota di ognuna. Il tocco su una
-/// voce apre la revisione di quella solve.
+/// voce apre la revisione di quella solve, l'icona del cestino la elimina dopo
+/// una conferma.
 ///
 /// Legge solo i riepiloghi ([attemptSummariesProvider]), senza le mosse. Non ha
 /// collegamenti ad altre sezioni: si apre dalla schermata iniziale e per
@@ -62,13 +64,13 @@ class _HistoryList extends StatelessWidget {
 
 /// Una solve dell'elenco: l'esito con il tempo ufficiale, la data, i tempi di
 /// memo, esecuzione e totale e, se ci sono, la causa scelta e la nota.
-class _HistoryEntry extends StatelessWidget {
+class _HistoryEntry extends ConsumerWidget {
   const _HistoryEntry({required this.summary});
 
   final AttemptSummary summary;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final result = summary.result;
     final official = result.officialTime;
     final cause = summary.userCause;
@@ -98,13 +100,24 @@ class _HistoryEntry extends StatelessWidget {
               Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
         ),
-        trailing: summary.hasNote
-            ? Icon(
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (summary.hasNote)
+              Icon(
                 Icons.sticky_note_2_outlined,
                 key: ValueKey('history-note-${summary.id}'),
                 semanticLabel: AppStrings.historyHasNote,
-              )
-            : null,
+              ),
+            IconButton(
+              key: ValueKey('history-delete-${summary.id}'),
+              icon: const Icon(Icons.delete_outline),
+              tooltip: AppStrings.deleteAttempt,
+              onPressed: () =>
+                  deleteAttemptAfterConfirm(context, ref, summary.id),
+            ),
+          ],
+        ),
         onTap: () => SolveReviewScreen.open(context, summary.id),
       ),
     );

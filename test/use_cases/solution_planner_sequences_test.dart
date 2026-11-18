@@ -282,7 +282,7 @@ void main() {
         _cubeMoves(yellow.first),
         "L D' L' D' L D L U L' D' L U' L' D2 L' D'",
       );
-      expect(_cubeMoves(red.last), "D R D' F' D R2 D' R2 D' F D R D R2 D' R'");
+      expect(_cubeMoves(red[1]), "D R D' F' D R2 D' R2 D' F D R D R2 D' R'");
     });
   });
 
@@ -428,10 +428,10 @@ void main() {
   });
 
   group('parità', () {
-    test('ci sono due algoritmi e il primo è quello predefinito', () {
+    test('ci sono tre algoritmi e il primo è quello predefinito', () {
       final sequences = _planner().paritySequences();
 
-      expect(sequences, hasLength(2));
+      expect(sequences, hasLength(3));
       expect(SetupAlgorithm(sequences.first.written), manager.parityAlgorithm);
     });
 

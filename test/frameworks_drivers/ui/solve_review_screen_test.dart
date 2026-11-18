@@ -6,11 +6,18 @@ import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_analysis_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_moves_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_replay_panel.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_text.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/solve_review_presenter.dart';
+import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 
+import '../../fixtures/fake_clipboard.dart';
 import '../../fixtures/fake_user_data_repository.dart';
 import '../../fixtures/review_attempts.dart';
 
@@ -20,6 +27,9 @@ const _forwardKey = ValueKey('review-forward');
 const _noteFieldKey = ValueKey('review-note-field');
 const _noteCauseKey = ValueKey('review-note-cause');
 const _noteSaveKey = ValueKey('review-note-save');
+const _deleteKey = ValueKey('review-delete');
+const _deleteConfirmKey = ValueKey('delete-confirm');
+const _deleteCancelKey = ValueKey('delete-cancel');
 
 /// Una schermata da cui si apre la revisione della solve 1, per provare
 /// l'apertura e il ritorno.
@@ -75,6 +85,20 @@ void main() {
 
   String positionText(WidgetTester tester) =>
       tester.widget<Text>(find.byKey(_positionKey)).data!;
+
+  Finder sectionButton(ReviewSection section) =>
+      find.byKey(ValueKey('review-section-${section.name}'));
+
+  /// Sceglie la sezione da vedere con il suo pulsante.
+  Future<void> chooseSection(WidgetTester tester, ReviewSection section) async {
+    await tester.tap(sectionButton(section));
+    await tester.pump();
+  }
+
+  /// Il testo [text] dentro la vista di tipo [view], per non confonderlo con
+  /// quello del pulsante della sezione.
+  Finder textIn(Type view, String text) =>
+      find.descendant(of: find.byType(view), matching: find.text(text));
 
   group('SolveReviewScreen: lettura', () {
     testWidgets("mostra l'attesa finché legge", (tester) async {
@@ -233,7 +257,10 @@ void main() {
 
       await showScreen(tester);
 
-      expect(find.text(AppStrings.reviewMovesTitle), findsOneWidget);
+      expect(
+        textIn(ReviewMovesView, AppStrings.reviewMovesTitle),
+        findsOneWidget,
+      );
       for (var index = 0; index < 4; index++) {
         expect(
           find.byKey(ValueKey('review-move-$index')),
@@ -277,8 +304,12 @@ void main() {
       expect(const SolveReviewPresenter().review(saved).hasAnalysis, isTrue);
 
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.letters);
 
-      expect(find.text(AppStrings.reviewLettersTitle), findsOneWidget);
+      expect(
+        textIn(ReviewLettersView, AppStrings.reviewLettersTitle),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('review-parity')), findsOneWidget);
     });
 
@@ -289,8 +320,12 @@ void main() {
       expect(review.hypotheses, isNotEmpty);
 
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
-      expect(find.text(AppStrings.reviewDiagnosisTitle), findsOneWidget);
+      expect(
+        textIn(ReviewDiagnosisView, AppStrings.reviewDiagnosisTitle),
+        findsOneWidget,
+      );
       expect(find.text(AppStrings.reviewHypothesesHint), findsOneWidget);
       expect(find.byKey(const ValueKey('review-hypothesis-0')), findsOneWidget);
     });
@@ -307,6 +342,7 @@ void main() {
       expect(index, isNonNegative);
       final firstMove = review.hypotheses[index].point.firstMove;
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
       await tester.tap(find.byKey(ValueKey('review-hypothesis-$index')));
       await tester.pumpAndSettle();
@@ -318,9 +354,408 @@ void main() {
       repository.saved.add(reviewSaved(outcome: Outcome.success));
 
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
       expect(find.text(AppStrings.reviewSuccessNoErrors), findsOneWidget);
       expect(find.text(AppStrings.reviewHypothesesHint), findsNothing);
+    });
+  });
+
+  group('SolveReviewScreen: sezioni', () {
+    double top(WidgetTester tester, Finder finder) =>
+        tester.getTopLeft(finder).dy;
+
+    bool isChosen(WidgetTester tester, ReviewSection section) =>
+        tester.widget<ChoiceChip>(sectionButton(section)).selected;
+
+    /// Le viste delle tre sezioni che sono sullo schermo.
+    ({bool moves, bool letters, bool outcome}) shown() => (
+      moves: find.byType(ReviewMovesView).evaluate().isNotEmpty,
+      letters: find.byType(ReviewLettersView).evaluate().isNotEmpty,
+      outcome: find.byType(ReviewDiagnosisView).evaluate().isNotEmpty,
+    );
+
+    testWidgets('ha un pulsante per ognuna delle tre sezioni', (tester) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      for (final section in ReviewSection.values) {
+        expect(
+          find.descendant(
+            of: sectionButton(section),
+            matching: find.text(section.label),
+          ),
+          findsOneWidget,
+          reason: '$section',
+        );
+      }
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+    });
+
+    testWidgets('si parte dalle mosse e le altre sezioni non si vedono', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      expect(shown(), (moves: true, letters: false, outcome: false));
+      expect(find.byKey(_noteFieldKey), findsNothing);
+      expect(isChosen(tester, ReviewSection.moves), isTrue);
+      expect(isChosen(tester, ReviewSection.letters), isFalse);
+      expect(isChosen(tester, ReviewSection.outcome), isFalse);
+    });
+
+    testWidgets('i pulsanti stanno dopo lo scramble e prima della sezione', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      final scramble = find.byKey(const ValueKey('review-scramble'));
+      final moves = find.byType(ReviewMovesView);
+      for (final section in ReviewSection.values) {
+        final button = sectionButton(section);
+        expect(
+          tester.getBottomLeft(scramble).dy,
+          lessThanOrEqualTo(top(tester, button)),
+          reason: '$section dopo lo scramble',
+        );
+        expect(
+          tester.getBottomLeft(button).dy,
+          lessThanOrEqualTo(top(tester, moves)),
+          reason: '$section prima della sezione',
+        );
+      }
+    });
+
+    testWidgets('scegliere le lettere mostra solo le lettere', (tester) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+
+      await chooseSection(tester, ReviewSection.letters);
+
+      expect(shown(), (moves: false, letters: true, outcome: false));
+      expect(find.byKey(_noteFieldKey), findsNothing);
+      expect(isChosen(tester, ReviewSection.letters), isTrue);
+      expect(isChosen(tester, ReviewSection.moves), isFalse);
+    });
+
+    testWidgets('scegliere esito e cause mostra la diagnosi e la nota', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+
+      await chooseSection(tester, ReviewSection.outcome);
+
+      expect(shown(), (moves: false, letters: false, outcome: true));
+      expect(find.byKey(_noteFieldKey), findsOneWidget);
+      expect(isChosen(tester, ReviewSection.outcome), isTrue);
+    });
+
+    testWidgets('si può tornare a una sezione già vista', (tester) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+
+      await chooseSection(tester, ReviewSection.letters);
+      await chooseSection(tester, ReviewSection.outcome);
+      await chooseSection(tester, ReviewSection.moves);
+
+      expect(shown(), (moves: true, letters: false, outcome: false));
+    });
+
+    testWidgets('scegliere la sezione già scelta non cambia niente', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+
+      await chooseSection(tester, ReviewSection.moves);
+
+      expect(shown(), (moves: true, letters: false, outcome: false));
+    });
+
+    testWidgets('esito, tempi, riproduzione e scramble restano sempre', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+
+      for (final section in ReviewSection.values) {
+        await chooseSection(tester, section);
+
+        expect(find.byKey(const ValueKey('review-outcome')), findsOneWidget);
+        expect(find.byType(ReviewReplayPanel), findsOneWidget);
+        expect(find.byKey(const ValueKey('review-scramble')), findsOneWidget);
+        expect(find.byKey(const ValueKey('review-copy-all')), findsOneWidget);
+      }
+    });
+
+    testWidgets('cambiare sezione non rilegge la solve né ferma il lettore', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+      await tester.tap(find.byKey(_forwardKey));
+      await tester.pumpAndSettle();
+      final loadsBefore = repository.loadCalls;
+
+      await chooseSection(tester, ReviewSection.letters);
+      await chooseSection(tester, ReviewSection.outcome);
+      await chooseSection(tester, ReviewSection.moves);
+
+      expect(repository.loadCalls, loadsBefore);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(positionText(tester), AppStrings.reviewPosition(1, 4));
+    });
+
+    testWidgets("la riproduzione si sposta anche da un'altra sezione", (
+      tester,
+    ) async {
+      final saved = reviewSaved(outcome: Outcome.dnf);
+      repository.saved.add(saved);
+      final review = const SolveReviewPresenter().review(saved);
+      final index = review.hypotheses.indexWhere(
+        (hypothesis) => hypothesis.point.moveCount > 0,
+      );
+      expect(index, isNonNegative);
+      await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
+
+      await tester.tap(find.byKey(ValueKey('review-hypothesis-$index')));
+      await tester.pumpAndSettle();
+      await chooseSection(tester, ReviewSection.moves);
+
+      final firstMove = review.hypotheses[index].point.firstMove;
+      expect(positionText(tester), AppStrings.reviewPosition(firstMove, 4));
+    });
+
+    testWidgets('senza mosse manca il pulsante delle mosse', (tester) async {
+      final saved = reviewSaved(attempt: reviewAttempt(moves: ''));
+      repository.saved.add(saved);
+      final review = const SolveReviewPresenter().review(saved);
+      expect(review.moves, isEmpty);
+      expect(review.letters, isNotNull);
+
+      await showScreen(tester);
+
+      expect(sectionButton(ReviewSection.moves), findsNothing);
+      expect(sectionButton(ReviewSection.letters), findsOneWidget);
+      expect(sectionButton(ReviewSection.outcome), findsOneWidget);
+    });
+
+    testWidgets('senza mosse si parte dalle lettere', (tester) async {
+      repository.saved.add(reviewSaved(attempt: reviewAttempt(moves: '')));
+
+      await showScreen(tester);
+
+      expect(shown(), (moves: false, letters: true, outcome: false));
+      expect(isChosen(tester, ReviewSection.letters), isTrue);
+
+      await chooseSection(tester, ReviewSection.outcome);
+
+      expect(shown(), (moves: false, letters: false, outcome: true));
+      expect(find.byKey(_noteFieldKey), findsOneWidget);
+    });
+  });
+
+  group('SolveReviewScreen: esito, causa e nota', () {
+    double top(WidgetTester tester, Finder finder) =>
+        tester.getTopLeft(finder).dy;
+
+    /// Sceglie [cause] nell'elenco delle cause, come farebbe l'utente.
+    Future<void> chooseCause(WidgetTester tester, ErrorCause? cause) async {
+      final dropdown = tester.widget<DropdownButton<ErrorCause?>>(
+        find.byKey(_noteCauseKey),
+      );
+      dropdown.onChanged!(cause);
+      await tester.pump();
+    }
+
+    Future<void> showOutcome(WidgetTester tester) async {
+      await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
+    }
+
+    testWidgets('la causa sta subito sotto il titolo e la nota in fondo', (
+      tester,
+    ) async {
+      final saved = reviewSaved(outcome: Outcome.dnf);
+      repository.saved.add(saved);
+      expect(const SolveReviewPresenter().review(saved).hypotheses, isNotEmpty);
+
+      await showOutcome(tester);
+
+      final title = textIn(
+        ReviewDiagnosisView,
+        AppStrings.reviewDiagnosisTitle,
+      );
+      final cause = find.byKey(_noteCauseKey);
+      final hint = find.text(AppStrings.reviewHypothesesHint);
+      final card = find.byKey(const ValueKey('review-hypothesis-0'));
+      final note = find.byKey(_noteFieldKey);
+      final save = find.byKey(_noteSaveKey);
+      expect(top(tester, title), lessThan(top(tester, cause)));
+      expect(top(tester, cause), lessThan(top(tester, hint)));
+      expect(top(tester, hint), lessThan(top(tester, card)));
+      expect(top(tester, card), lessThan(top(tester, note)));
+      expect(top(tester, note), lessThan(top(tester, save)));
+    });
+
+    testWidgets('un +2 ha la scelta della causa', (tester) async {
+      repository.saved.add(reviewSaved(outcome: Outcome.plusTwo));
+
+      await showOutcome(tester);
+
+      expect(find.byKey(_noteCauseKey), findsOneWidget);
+      expect(find.byKey(_noteFieldKey), findsOneWidget);
+    });
+
+    testWidgets('un successo non ha la scelta della causa, ma ha la nota', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved(outcome: Outcome.success));
+
+      await showOutcome(tester);
+
+      expect(find.byKey(_noteCauseKey), findsNothing);
+      expect(find.text(AppStrings.reviewNoteCauseLabel), findsNothing);
+      expect(find.text(AppStrings.reviewSuccessNoErrors), findsOneWidget);
+      expect(find.byKey(_noteFieldKey), findsOneWidget);
+      expect(find.byKey(_noteSaveKey), findsOneWidget);
+    });
+
+    testWidgets('la nota di un successo si salva, senza causa', (tester) async {
+      repository.saved.add(reviewSaved(outcome: Outcome.success));
+      await showOutcome(tester);
+
+      await tester.enterText(find.byKey(_noteFieldKey), 'Tutto liscio');
+      await tester.pump();
+      await tester.tap(find.byKey(_noteSaveKey));
+      await tester.pump();
+      await tester.pump();
+
+      final saved = repository.saved.single;
+      expect(saved.note, 'Tutto liscio');
+      expect(saved.userCause, isNull);
+    });
+
+    testWidgets('una causa vecchia su un successo non si vede e si toglie', (
+      tester,
+    ) async {
+      repository.saved.add(
+        reviewSaved(
+          outcome: Outcome.success,
+          note: 'Vecchia',
+          userCause: ErrorCause.recall,
+        ),
+      );
+      await showOutcome(tester);
+      expect(find.byKey(_noteCauseKey), findsNothing);
+      expect(
+        tester.widget<FilledButton>(find.byKey(_noteSaveKey)).onPressed,
+        isNull,
+      );
+
+      await tester.enterText(find.byKey(_noteFieldKey), 'Nuova');
+      await tester.pump();
+      await tester.tap(find.byKey(_noteSaveKey));
+      await tester.pump();
+      await tester.pump();
+
+      final saved = repository.saved.single;
+      expect(saved.note, 'Nuova');
+      expect(saved.userCause, isNull);
+    });
+
+    testWidgets('la causa scelta si salva con la nota', (tester) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+
+      await chooseCause(tester, ErrorCause.parityError);
+      await tester.enterText(find.byKey(_noteFieldKey), 'Parità dimenticata');
+      await tester.pump();
+      await tester.tap(find.byKey(_noteSaveKey));
+      await tester.pump();
+      await tester.pump();
+
+      final saved = repository.saved.single;
+      expect(saved.note, 'Parità dimenticata');
+      expect(saved.userCause, ErrorCause.parityError);
+      expect(repository.noteCalls, 1);
+    });
+
+    testWidgets('scegliere solo la causa accende il salvataggio', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+      FilledButton save() =>
+          tester.widget<FilledButton>(find.byKey(_noteSaveKey));
+      expect(save().onPressed, isNull);
+
+      await chooseCause(tester, ErrorCause.memo);
+
+      expect(save().onPressed, isNotNull);
+    });
+
+    testWidgets('la nota scritta e non salvata resta cambiando sezione', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+      await tester.enterText(find.byKey(_noteFieldKey), 'Non ancora salvata');
+      await tester.pump();
+
+      await chooseSection(tester, ReviewSection.moves);
+      expect(find.byKey(_noteFieldKey), findsNothing);
+      await chooseSection(tester, ReviewSection.outcome);
+
+      expect(
+        tester.widget<TextField>(find.byKey(_noteFieldKey)).controller!.text,
+        'Non ancora salvata',
+      );
+      expect(
+        tester.widget<FilledButton>(find.byKey(_noteSaveKey)).onPressed,
+        isNotNull,
+      );
+      expect(repository.noteCalls, 0);
+    });
+
+    testWidgets('la causa scelta e non salvata resta cambiando sezione', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+      await chooseCause(tester, ErrorCause.wrongSetup);
+
+      await chooseSection(tester, ReviewSection.letters);
+      await chooseSection(tester, ReviewSection.outcome);
+
+      final dropdown = tester.widget<DropdownButton<ErrorCause?>>(
+        find.byKey(_noteCauseKey),
+      );
+      expect(dropdown.value, ErrorCause.wrongSetup);
+    });
+
+    testWidgets('dopo il salvataggio la riga resta cambiando sezione', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+      await tester.enterText(find.byKey(_noteFieldKey), 'Salvata');
+      await tester.pump();
+      await tester.tap(find.byKey(_noteSaveKey));
+      await tester.pump();
+      await tester.pump();
+
+      await chooseSection(tester, ReviewSection.moves);
+      await chooseSection(tester, ReviewSection.outcome);
+
+      expect(find.text(AppStrings.reviewNoteSaved), findsOneWidget);
     });
   });
 
@@ -334,6 +769,7 @@ void main() {
       repository.saved.add(reviewSaved());
 
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
       expect(find.text(AppStrings.reviewNoteTitle), findsOneWidget);
       expect(fieldText(tester), isEmpty);
@@ -349,6 +785,7 @@ void main() {
       );
 
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
       expect(fieldText(tester), 'Mi sono confuso');
       final cause = tester.widget<DropdownButton<ErrorCause?>>(
@@ -364,6 +801,7 @@ void main() {
           ..add(reviewSaved(outcome: outcome));
 
         await showScreen(tester);
+        await chooseSection(tester, ReviewSection.outcome);
 
         expect(find.byKey(_noteFieldKey), findsOneWidget, reason: '$outcome');
         await tester.pumpWidget(const SizedBox());
@@ -373,6 +811,7 @@ void main() {
     testWidgets('salva la nota della solve aperta', (tester) async {
       repository.saved.add(reviewSaved());
       await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
 
       await tester.enterText(find.byKey(_noteFieldKey), 'Parità dimenticata');
       await tester.pump();
@@ -391,6 +830,7 @@ void main() {
       await showScreen(tester);
       await tester.tap(find.byKey(_forwardKey));
       await tester.pumpAndSettle();
+      await chooseSection(tester, ReviewSection.outcome);
       final loadsBefore = repository.loadCalls;
 
       await tester.enterText(find.byKey(_noteFieldKey), 'Una nota');
@@ -450,6 +890,213 @@ void main() {
 
       expect(find.byType(SolveReviewScreen), findsNothing);
       expect(find.text('Apri'), findsOneWidget);
+    });
+  });
+
+  group('SolveReviewScreen: scramble', () {
+    testWidgets('lo mostra sotto la vista e prima delle mosse', (tester) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      expect(find.text(AppStrings.reviewScrambleTitle), findsOneWidget);
+      expect(find.text(reviewScramble), findsOneWidget);
+      double top(Finder finder) => tester.getTopLeft(finder).dy;
+      final panelBottom = tester.getBottomLeft(find.byType(ReviewReplayPanel));
+      final scrambleTitle = find.text(AppStrings.reviewScrambleTitle);
+      expect(panelBottom.dy, lessThanOrEqualTo(top(scrambleTitle)));
+      expect(
+        top(find.text(reviewScramble)),
+        lessThan(top(find.byType(ReviewMovesView))),
+      );
+    });
+
+    testWidgets('senza scramble la sezione manca', (tester) async {
+      repository.saved.add(reviewSaved(attempt: reviewAttempt(scramble: '')));
+
+      await showScreen(tester);
+
+      expect(find.text(AppStrings.reviewScrambleTitle), findsNothing);
+      expect(find.byKey(const ValueKey('review-scramble')), findsNothing);
+      expect(find.byType(ReviewMovesView), findsOneWidget);
+    });
+  });
+
+  group('SolveReviewScreen: copia', () {
+    late FakeClipboard clipboard;
+
+    setUp(() {
+      clipboard = FakeClipboard();
+    });
+
+    Future<void> openAndCopy(
+      WidgetTester tester,
+      String key, {
+      ReviewSection? section,
+    }) async {
+      final saved = reviewSaved();
+      repository.saved.add(saved);
+      clipboard.install(tester);
+      await showScreen(tester);
+      if (section != null) {
+        await chooseSection(tester, section);
+      }
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pump();
+    }
+
+    SolveReviewState review() =>
+        const SolveReviewPresenter().review(reviewSaved());
+
+    testWidgets('copia lo scramble', (tester) async {
+      await openAndCopy(tester, 'review-copy-scramble');
+
+      expect(clipboard.copied, [reviewScramble]);
+    });
+
+    testWidgets('copia le mosse eseguite', (tester) async {
+      await openAndCopy(tester, 'review-copy-moves');
+
+      expect(clipboard.copied, [reviewMovesText(review())]);
+      expect(clipboard.copied.single, reviewMoves);
+    });
+
+    testWidgets('copia ogni blocco di mosse', (tester) async {
+      await openAndCopy(tester, 'review-copy-block-0');
+
+      final state = review();
+      expect(clipboard.copied, [reviewBlockText(state, state.blocks.first)]);
+    });
+
+    testWidgets('copia ogni sezione delle lettere', (tester) async {
+      final letters = review().letters!;
+      await openAndCopy(
+        tester,
+        'review-edge-copy',
+        section: ReviewSection.letters,
+      );
+      await tester.tap(find.byKey(const ValueKey('review-copy-parity')));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('review-corner-copy')));
+      await tester.pump();
+
+      expect(clipboard.copied, [
+        reviewLetterSectionText(AppStrings.reviewLettersEdges, letters.edges),
+        reviewParityText(letters),
+        reviewLetterSectionText(
+          AppStrings.reviewLettersCorners,
+          letters.corners,
+        ),
+      ]);
+    });
+
+    testWidgets('copia la solve intera', (tester) async {
+      await openAndCopy(tester, 'review-copy-all');
+
+      final text = clipboard.copied.single;
+      expect(text, reviewSolveText(review()));
+      expect(text, startsWith('Scramble: $reviewScramble\n'));
+      expect(text, contains('Mosse eseguite: $reviewMoves'));
+      expect(text, contains('Lettere e parità'));
+      expect(find.text(AppStrings.reviewCopied), findsOneWidget);
+    });
+
+    testWidgets('il pulsante della solve intera sta sotto i tempi', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      final button = find.byKey(const ValueKey('review-copy-all'));
+      expect(find.text(AppStrings.reviewCopyAll), findsOneWidget);
+      expect(
+        tester.getTopLeft(button).dy,
+        greaterThan(
+          tester.getBottomLeft(find.text(AppStrings.attemptTimeTotal)).dy,
+        ),
+      );
+      expect(
+        tester.getBottomLeft(button).dy,
+        lessThanOrEqualTo(tester.getTopLeft(find.byType(ReviewReplayPanel)).dy),
+      );
+    });
+  });
+
+  group('SolveReviewScreen: eliminazione', () {
+    Future<void> openFromOpener(WidgetTester tester) async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+      await showScreen(tester, home: const _Opener(), settle: false);
+      await tester.tap(find.text('Apri'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ha il pulsante per eliminare la solve', (tester) async {
+      repository.saved.add(reviewSaved());
+
+      await showScreen(tester);
+
+      expect(find.byKey(_deleteKey), findsOneWidget);
+      expect(find.text(AppStrings.deleteAttemptButton), findsOneWidget);
+    });
+
+    testWidgets('chiede conferma prima di eliminare', (tester) async {
+      await openFromOpener(tester);
+
+      await tester.tap(find.byKey(_deleteKey));
+      await tester.pumpAndSettle();
+
+      expect(find.text(AppStrings.deleteConfirmTitle), findsOneWidget);
+      expect(repository.deleteCalls, 0);
+      expect(find.byType(SolveReviewScreen), findsOneWidget);
+    });
+
+    testWidgets('annullando la solve resta e la schermata anche', (
+      tester,
+    ) async {
+      await openFromOpener(tester);
+      await tester.tap(find.byKey(_deleteKey));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(_deleteCancelKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.saved, hasLength(2));
+      expect(repository.deleteCalls, 0);
+      expect(find.byType(SolveReviewScreen), findsOneWidget);
+      expect(find.text(AppStrings.deleteDone), findsNothing);
+    });
+
+    testWidgets('confermando elimina la solve e chiude la schermata', (
+      tester,
+    ) async {
+      await openFromOpener(tester);
+      await tester.tap(find.byKey(_deleteKey));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect([for (final item in repository.saved) item.id], [2]);
+      expect(find.byType(SolveReviewScreen), findsNothing);
+      expect(find.text('Apri'), findsOneWidget);
+      expect(find.text(AppStrings.deleteDone), findsOneWidget);
+    });
+
+    testWidgets('con un errore del database la schermata resta aperta', (
+      tester,
+    ) async {
+      repository.deleteFailure = StateError('database non scrivibile');
+      await openFromOpener(tester);
+      await tester.tap(find.byKey(_deleteKey));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.saved, hasLength(2));
+      expect(find.byType(SolveReviewScreen), findsOneWidget);
+      expect(find.text(AppStrings.deleteFailed), findsOneWidget);
     });
   });
 }

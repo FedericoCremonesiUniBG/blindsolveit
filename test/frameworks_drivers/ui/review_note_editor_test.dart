@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_note_editor.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_note_state.dart';
 
 import '../../fixtures/fake_user_data_repository.dart';
 import '../../fixtures/review_attempts.dart';
@@ -16,6 +18,62 @@ const _fieldKey = ValueKey('review-note-field');
 const _causeKey = ValueKey('review-note-cause');
 const _saveKey = ValueKey('review-note-save');
 const _statusKey = ValueKey('review-note-status');
+
+const _toggleKey = ValueKey('toggle-editor');
+
+/// Chi tiene lo stato della nota, come fa la schermata di revisione: la scelta
+/// della causa e il campo della nota sono due widget che lo condividono. Il
+/// pulsante [_toggleKey] toglie e rimette il campo della nota, come quando si
+/// cambia sezione.
+class _Editor extends ConsumerStatefulWidget {
+  const _Editor({this.note = '', this.cause, this.canHaveCause = true});
+
+  final String note;
+  final ErrorCause? cause;
+  final bool canHaveCause;
+
+  @override
+  ConsumerState<_Editor> createState() => _EditorState();
+}
+
+class _EditorState extends ConsumerState<_Editor> {
+  late final ReviewNoteState _state;
+  bool _showNote = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _state = ReviewNoteState(
+      attemptId: 1,
+      note: widget.note,
+      cause: widget.cause,
+      canHaveCause: widget.canHaveCause,
+      saveNote: (id, {required note, cause}) =>
+          ref.read(saveNoteProvider)(id, note: note, cause: cause),
+    );
+  }
+
+  @override
+  void dispose() {
+    _state.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        ReviewCauseField(state: _state),
+        TextButton(
+          key: _toggleKey,
+          onPressed: () => setState(() => _showNote = !_showNote),
+          child: const Text('Cambia sezione'),
+        ),
+        if (_showNote) ReviewNoteEditor(state: _state),
+      ],
+    );
+  }
+}
 
 void main() {
   late FakeUserDataRepository repository;
@@ -30,6 +88,7 @@ void main() {
     WidgetTester tester, {
     String note = '',
     ErrorCause? cause,
+    bool canHaveCause = true,
   }) async {
     await tester.binding.setSurfaceSize(const Size(400, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -42,7 +101,11 @@ void main() {
         child: MaterialApp(
           home: Scaffold(
             body: SingleChildScrollView(
-              child: ReviewNoteEditor(attemptId: 1, note: note, cause: cause),
+              child: _Editor(
+                note: note,
+                cause: cause,
+                canHaveCause: canHaveCause,
+              ),
             ),
           ),
         ),
@@ -68,13 +131,7 @@ void main() {
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const Scaffold(
-                      body: SingleChildScrollView(
-                        child: ReviewNoteEditor(
-                          attemptId: 1,
-                          note: '',
-                          cause: null,
-                        ),
-                      ),
+                      body: SingleChildScrollView(child: _Editor()),
                     ),
                   ),
                 ),
@@ -101,6 +158,12 @@ void main() {
       find.byKey(_causeKey),
     );
     dropdown.onChanged!(cause);
+    await tester.pump();
+  }
+
+  /// Toglie e rimette il campo della nota, come cambiare sezione.
+  Future<void> toggleNote(WidgetTester tester) async {
+    await tester.tap(find.byKey(_toggleKey));
     await tester.pump();
   }
 
@@ -293,6 +356,105 @@ void main() {
 
       expect(saveButton(tester).onPressed, isNull);
       expect(find.byKey(_statusKey), findsOneWidget);
+    });
+  });
+
+  group('ReviewNoteEditor: solve riuscita senza causa', () {
+    testWidgets('non offre la scelta della causa, ma la nota sì', (
+      tester,
+    ) async {
+      await showEditor(tester, canHaveCause: false);
+
+      expect(find.byKey(_causeKey), findsNothing);
+      expect(find.text(AppStrings.reviewNoteCauseLabel), findsNothing);
+      expect(find.byKey(_fieldKey), findsOneWidget);
+      expect(find.byKey(_saveKey), findsOneWidget);
+    });
+
+    testWidgets('una causa già salvata non accende il pulsante', (
+      tester,
+    ) async {
+      await showEditor(
+        tester,
+        note: 'Riuscita',
+        cause: ErrorCause.recall,
+        canHaveCause: false,
+      );
+
+      expect(saveButton(tester).onPressed, isNull);
+    });
+
+    testWidgets('salvando la nota la causa vecchia si toglie', (tester) async {
+      repository.saved
+        ..clear()
+        ..add(reviewSaved(note: 'Riuscita', userCause: ErrorCause.recall));
+      await showEditor(
+        tester,
+        note: 'Riuscita',
+        cause: ErrorCause.recall,
+        canHaveCause: false,
+      );
+      await write(tester, 'Riuscita bene');
+
+      await save(tester);
+
+      final saved = repository.saved.single;
+      expect(saved.note, 'Riuscita bene');
+      expect(saved.userCause, isNull);
+    });
+  });
+
+  group('ReviewNoteEditor: cambio di sezione', () {
+    testWidgets('togliere e rimettere il campo tiene il testo scritto', (
+      tester,
+    ) async {
+      await showEditor(tester);
+      await write(tester, 'Non ancora salvata');
+
+      await toggleNote(tester);
+      expect(find.byKey(_fieldKey), findsNothing);
+      await toggleNote(tester);
+
+      expect(fieldText(tester), 'Non ancora salvata');
+      expect(saveButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('una causa scelta con il campo tolto si salva lo stesso', (
+      tester,
+    ) async {
+      await showEditor(tester);
+      await toggleNote(tester);
+      await choose(tester, ErrorCause.recall);
+
+      await toggleNote(tester);
+      await save(tester);
+
+      expect(repository.saved.single.userCause, ErrorCause.recall);
+    });
+
+    testWidgets('la riga del salvataggio resta dopo averlo rimesso', (
+      tester,
+    ) async {
+      await showEditor(tester);
+      await write(tester, 'Salvata');
+      await save(tester);
+
+      await toggleNote(tester);
+      await toggleNote(tester);
+
+      expect(find.byKey(_statusKey), findsOneWidget);
+    });
+
+    testWidgets('scegliere la causa spegne la riga del salvataggio', (
+      tester,
+    ) async {
+      await showEditor(tester);
+      await write(tester, 'Salvata');
+      await save(tester);
+
+      await choose(tester, ErrorCause.memo);
+
+      expect(find.byKey(_statusKey), findsNothing);
     });
   });
 

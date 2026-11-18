@@ -24,6 +24,11 @@ Finder _noteIcon(int id) => find.byKey(ValueKey('history-note-$id'));
 
 const _noteFieldKey = ValueKey('review-note-field');
 const _noteSaveKey = ValueKey('review-note-save');
+const _outcomeSectionKey = ValueKey('review-section-outcome');
+const _deleteConfirmKey = ValueKey('delete-confirm');
+const _deleteCancelKey = ValueKey('delete-cancel');
+
+Finder _deleteIcon(int id) => find.byKey(ValueKey('history-delete-$id'));
 
 void main() {
   late FakeUserDataRepository repository;
@@ -240,6 +245,126 @@ void main() {
     });
   });
 
+  group('SolveHistoryScreen: eliminazione', () {
+    /// Lo storico con le solve 1, 2 e 3 e la conferma aperta per la solve [id].
+    Future<void> askToDelete(WidgetTester tester, int id) async {
+      repository.saved.addAll([
+        reviewSaved(id: 1),
+        reviewSaved(id: 2),
+        reviewSaved(id: 3),
+      ]);
+      await showScreen(tester);
+      await tester.tap(_deleteIcon(id));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ogni voce ha il suo cestino con la descrizione', (
+      tester,
+    ) async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+
+      await showScreen(tester);
+
+      for (final id in [1, 2]) {
+        final button = tester.widget<IconButton>(_deleteIcon(id));
+        expect(button.tooltip, AppStrings.deleteAttempt);
+      }
+      expect(find.byIcon(Icons.delete_outline), findsNWidgets(2));
+    });
+
+    testWidgets("la voce con una nota ha l'icona della nota e il cestino", (
+      tester,
+    ) async {
+      repository.saved.addAll([
+        reviewSaved(id: 1, note: 'Parità dimenticata'),
+        reviewSaved(id: 2),
+      ]);
+
+      await showScreen(tester);
+
+      expect(_noteIcon(1), findsOneWidget);
+      expect(_deleteIcon(1), findsOneWidget);
+      expect(_noteIcon(2), findsNothing);
+      expect(_deleteIcon(2), findsOneWidget);
+    });
+
+    testWidgets('chiede conferma e non apre la revisione', (tester) async {
+      await askToDelete(tester, 2);
+
+      expect(find.text(AppStrings.deleteConfirmTitle), findsOneWidget);
+      expect(repository.deleteCalls, 0);
+      expect(find.byType(SolveReviewScreen), findsNothing);
+    });
+
+    testWidgets('annullando tutte le voci restano', (tester) async {
+      await askToDelete(tester, 2);
+
+      await tester.tap(find.byKey(_deleteCancelKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.deleteCalls, 0);
+      expect(_item(1), findsOneWidget);
+      expect(_item(2), findsOneWidget);
+      expect(_item(3), findsOneWidget);
+      expect(find.text(AppStrings.deleteDone), findsNothing);
+    });
+
+    testWidgets('confermando la voce sparisce e le altre restano', (
+      tester,
+    ) async {
+      await askToDelete(tester, 2);
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect([for (final item in repository.saved) item.id], [1, 3]);
+      expect(_item(2), findsNothing);
+      expect(_item(1), findsOneWidget);
+      expect(_item(3), findsOneWidget);
+      expect(find.text(AppStrings.deleteDone), findsOneWidget);
+    });
+
+    testWidgets("dopo l'eliminazione l'elenco si rilegge dal deposito", (
+      tester,
+    ) async {
+      await askToDelete(tester, 1);
+      expect(repository.loadCalls, 1);
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.loadCalls, 2);
+    });
+
+    testWidgets("eliminando l'ultima solve l'elenco è vuoto", (tester) async {
+      repository.saved.add(reviewSaved());
+      await showScreen(tester);
+      await tester.tap(_deleteIcon(1));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.saved, isEmpty);
+      expect(find.text(AppStrings.historyEmpty), findsOneWidget);
+      expect(find.byType(ListTile), findsNothing);
+    });
+
+    testWidgets('con un errore del database la voce resta e lo dice', (
+      tester,
+    ) async {
+      repository.deleteFailure = StateError('database non scrivibile');
+      await askToDelete(tester, 3);
+
+      await tester.tap(find.byKey(_deleteConfirmKey));
+      await tester.pumpAndSettle();
+
+      expect(repository.saved, hasLength(3));
+      expect(_item(3), findsOneWidget);
+      expect(find.text(AppStrings.deleteFailed), findsOneWidget);
+    });
+  });
+
   group('SolveHistoryScreen: apertura della revisione', () {
     testWidgets('il tocco su una voce apre la revisione di quella solve', (
       tester,
@@ -279,6 +404,8 @@ void main() {
       expect(_noteIcon(1), findsNothing);
       await tester.tap(_item(1));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_outcomeSectionKey));
+      await tester.pumpAndSettle();
 
       await tester.enterText(find.byKey(_noteFieldKey), 'Ho dubitato su B');
       await tester.pump();
@@ -297,6 +424,8 @@ void main() {
       await showScreen(tester);
       await tester.tap(_item(1));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_outcomeSectionKey));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(_noteFieldKey), 'Da rivedere');
       await tester.pump();
       await tester.tap(find.byKey(_noteSaveKey));
@@ -305,6 +434,8 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(_item(1));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(_outcomeSectionKey));
       await tester.pumpAndSettle();
 
       final field = tester.widget<TextField>(find.byKey(_noteFieldKey));

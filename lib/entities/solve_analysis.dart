@@ -1,6 +1,7 @@
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/block_kind.dart';
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
@@ -183,13 +184,20 @@ final class SolveAnalysis {
     required this.result,
     required Iterable<AnalyzedMove> moves,
     Iterable<ExecutionSegment> segments = const [],
+    Iterable<BlockSplit?> splits = const [],
     this.letters,
     this.diagnosis,
   }) : moves = List<AnalyzedMove>.unmodifiable(moves),
-       segments = List<ExecutionSegment>.unmodifiable(segments) {
+       segments = List<ExecutionSegment>.unmodifiable(segments),
+       splits = List<BlockSplit?>.unmodifiable(splits) {
     assert(
       _coversAll(this.segments, this.moves.length),
       "I tratti devono coprire tutte le mosse, uno dopo l'altro",
+    );
+    assert(
+      _splitsFit(this.segments, this.splits),
+      'Le divisioni devono essere una per tratto, e solo dei blocchi '
+      'riconosciuti, con tante mosse quante ne ha il blocco',
     );
   }
 
@@ -210,6 +218,11 @@ final class SolveAnalysis {
   /// del tentativo non è Old Pochmann.
   final List<ExecutionSegment> segments;
 
+  /// Come si dividono le mosse di ogni blocco in setup, algoritmo e
+  /// annullamento del setup: una voce per ogni tratto di [segments], null per
+  /// i tratti non riconosciuti. Vuota se non ci sono tratti.
+  final List<BlockSplit?> splits;
+
   /// Le lettere eseguite, ricavate dai blocchi riconosciuti, e il loro
   /// confronto con le memo plausibili dello stato di partenza: spigoli,
   /// angoli e parità. Con nessuna mossa ci sono lo stesso, con tutte le lettere
@@ -224,6 +237,29 @@ final class SolveAnalysis {
 
   /// Vero se [segments] è vuota oppure comincia dalla prima mossa, finisce
   /// dopo l'ultima e non ha buchi.
+  static bool _splitsFit(
+    List<ExecutionSegment> segments,
+    List<BlockSplit?> splits,
+  ) {
+    if (splits.isEmpty) {
+      return true;
+    }
+    if (splits.length != segments.length) {
+      return false;
+    }
+    for (var index = 0; index < segments.length; index++) {
+      final split = splits[index];
+      if (split == null) {
+        continue;
+      }
+      final segment = segments[index];
+      if (segment is! RecognizedBlock || split.total != segment.length) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   static bool _coversAll(List<ExecutionSegment> segments, int moveCount) {
     if (segments.isEmpty) {
       return true;

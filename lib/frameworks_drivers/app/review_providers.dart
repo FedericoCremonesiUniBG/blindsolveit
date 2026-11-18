@@ -58,3 +58,21 @@ final saveNoteProvider = Provider<SaveNote>((ref) {
     return written;
   };
 });
+
+/// Toglie dal deposito la solve con l'id dato, con le sue mosse e la sua
+/// nota. Dà `true` se la solve esisteva ed è stata tolta e `false` se non
+/// esisteva già più; se il database dà errore, l'errore arriva a chi chiama.
+typedef DeleteAttempt = Future<bool> Function(int id);
+
+/// Chi toglie una solve dal deposito. Dopo una eliminazione riuscita, e anche
+/// se la solve non c'era più, fa rileggere lo storico, così l'elenco non la
+/// mostra. Non tocca la revisione aperta: chi elimina dalla revisione la
+/// chiude, e chi elimina dallo storico non ne ha una aperta.
+final deleteAttemptProvider = Provider<DeleteAttempt>((ref) {
+  return (int id) async {
+    final repository = await ref.read(userDataRepositoryProvider.future);
+    final deleted = await repository.deleteAttempt(id);
+    ref.invalidate(attemptSummariesProvider);
+    return deleted;
+  };
+});

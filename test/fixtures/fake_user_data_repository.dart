@@ -15,7 +15,8 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// [saveCalls]. Anche la lettura può fallire, con [loadFailure] (vale per
 /// `loadAttempt` e per `loadSummaries`, e conta in [loadCalls]) e la scrittura
 /// della nota, con [noteFailure]; quest'ultima può restare in attesa con
-/// [noteGate].
+/// [noteGate]. Lo stesso per l'eliminazione di un tentativo, con
+/// [deleteFailure] e [deleteGate]. Gli id non si riusano, come nel database.
 class FakeUserDataRepository implements IUserDataRepository {
   /// L'istante di salvataggio che il deposito finto dà a ogni tentativo.
   static final DateTime savedAt = DateTime.utc(2026, 11, 12, 10);
@@ -40,6 +41,13 @@ class FakeUserDataRepository implements IUserDataRepository {
   /// Se non è null, `saveNote` aspetta che il test lo completi.
   Completer<void>? noteGate;
 
+  /// Se non è null, `deleteAttempt` lancia questo errore (dopo l'attesa di
+  /// [deleteGate], se c'è).
+  Object? deleteFailure;
+
+  /// Se non è null, `deleteAttempt` aspetta che il test lo completi.
+  Completer<void>? deleteGate;
+
   /// Quante volte è stato chiamato `saveAttempt`, anche con errore.
   int saveCalls = 0;
 
@@ -50,8 +58,13 @@ class FakeUserDataRepository implements IUserDataRepository {
   /// Quante volte è stato chiamato `saveNote`, anche con errore.
   int noteCalls = 0;
 
+  /// Quante volte è stato chiamato `deleteAttempt`, anche con errore.
+  int deleteCalls = 0;
+
   /// Vero dopo `close`.
   bool isClosed = false;
+
+  int _lastId = 0;
 
   @override
   Future<int> saveAttempt(Attempt attempt, Outcome outcome) async {
@@ -64,7 +77,7 @@ class FakeUserDataRepository implements IUserDataRepository {
     if (failure != null) {
       throw failure;
     }
-    final id = saved.length + 1;
+    final id = ++_lastId;
     saved.add(
       SavedAttempt(
         id: id,
@@ -125,6 +138,22 @@ class FakeUserDataRepository implements IUserDataRepository {
       }
     }
     return false;
+  }
+
+  @override
+  Future<bool> deleteAttempt(int id) async {
+    deleteCalls++;
+    final gate = deleteGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final failure = deleteFailure;
+    if (failure != null) {
+      throw failure;
+    }
+    final before = saved.length;
+    saved.removeWhere((item) => item.id == id);
+    return saved.length < before;
   }
 
   void _throwIfLoadFails() {

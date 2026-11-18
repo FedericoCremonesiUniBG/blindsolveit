@@ -10,7 +10,10 @@ final class BlockPattern {
     this.letter,
     this.variant = 0,
     this.isShortcut = false,
-  });
+    this.setupLength = 0,
+    this.undoLength = 0,
+  }) : assert(setupLength >= 0, 'Il setup ha un numero negativo di mosse'),
+       assert(undoLength >= 0, "L'annullamento ha un numero negativo di mosse");
 
   /// Se è un blocco di spigoli, di angoli o la parità.
   final BlockKind kind;
@@ -27,6 +30,17 @@ final class BlockPattern {
   /// Le mosse del blocco nella forma del cubo, come le dà `MoveSequence`:
   /// setup, algoritmo e annullamento del setup, senza semplificazioni.
   final List<Move> moves;
+
+  /// Quante delle prime [moves] sono il setup. Zero per le scorciatoie e per
+  /// la parità, che non ne hanno.
+  final int setupLength;
+
+  /// Quante delle ultime [moves] sono l'annullamento del setup.
+  final int undoLength;
+
+  /// Quante [moves] sono l'algoritmo, tra il setup e il suo annullamento.
+  /// Setup e annullamento insieme non superano mai le [moves].
+  int get algorithmLength => moves.length - setupLength - undoLength;
 }
 
 /// Divide le mosse osservate dell'esecuzione in blocchi di Old Pochmann e in

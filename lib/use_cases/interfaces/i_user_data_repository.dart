@@ -52,6 +52,14 @@ abstract interface class IUserDataRepository {
   /// non esiste nessun tentativo con quell'id.
   Future<bool> saveNote(int id, {required String note, ErrorCause? cause});
 
+  /// Toglie dal deposito il tentativo con l'[id], con le sue mosse, la sua
+  /// nota e la sua causa. Non si può annullare.
+  ///
+  /// Gli altri tentativi non cambiano, e gli id già usati non tornano a
+  /// essere dati. Dà `true` se il tentativo esisteva ed è stato tolto,
+  /// `false` se non esiste nessun tentativo con quell'id.
+  Future<bool> deleteAttempt(int id);
+
   /// Chiude il deposito e libera le sue risorse. Si può chiamare più volte;
   /// dopo la chiusura le altre operazioni non si possono più usare.
   Future<void> close();

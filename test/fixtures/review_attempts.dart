@@ -26,18 +26,19 @@ List<int> reviewTimestamps(int count) => [
     index < 4 ? const [2000, 2100, 2900, 12000][index] : 12000 + 100 * index,
 ];
 
-/// Un tentativo con lo scramble di prova, le mosse [moves] e il cubo tenuto
-/// come dice [orientation]. La memo comincia a 1300 e il tentativo finisce
-/// mezzo secondo dopo l'ultima mossa. Senza mosse l'esecuzione non è mai
-/// cominciata.
+/// Un tentativo con lo scramble [scramble] (quello di prova se non è dato), le
+/// mosse [moves] e il cubo tenuto come dice [orientation]. La memo comincia a
+/// 1300 e il tentativo finisce mezzo secondo dopo l'ultima mossa. Senza mosse
+/// l'esecuzione non è mai cominciata.
 Attempt reviewAttempt({
   String moves = reviewMoves,
+  String scramble = reviewScramble,
   Orientation orientation = Orientation.standard,
 }) {
   final list = readMoves(moves);
   final timestamps = reviewTimestamps(list.length);
   return Attempt(
-    scramble: readMoves(reviewScramble),
+    scramble: readMoves(scramble),
     preferences: AttemptPreferences(
       method: Method.oldPochmann,
       scheme: LetterScheme.speffz,

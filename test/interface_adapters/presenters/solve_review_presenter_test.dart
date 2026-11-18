@@ -375,6 +375,163 @@ void main() {
     });
   });
 
+  group('SolveReviewPresenter: scramble e orientamento', () {
+    test('lo scramble è in notazione, le mosse separate da uno spazio', () {
+      final review = reviewBlocks(blocks);
+
+      expect(review.scramble, _flatScrambleB);
+    });
+
+    test('senza mosse nello scramble il testo è vuoto', () {
+      final attempt = _attemptOf(const [], const [], Orientation.standard);
+
+      expect(presenter.review(_saved(attempt)).scramble, isEmpty);
+    });
+
+    test("l'orientamento è quello con cui il cubo era tenuto", () {
+      final held = Orientation.all.firstWhere(
+        (orientation) =>
+            orientation.top == Face.down && orientation.front == Face.front,
+      );
+      final observed = _stream(_plannedBlocks(_planner(held), state));
+
+      final review = presenter.review(_saved(attemptOf(observed, held)));
+
+      expect(review.orientation, held);
+      expect(reviewBlocks(blocks).orientation, Orientation.standard);
+    });
+
+    test("lo scramble non cambia con l'orientamento", () {
+      final held = Orientation.all.firstWhere(
+        (orientation) =>
+            orientation.top == Face.down && orientation.front == Face.front,
+      );
+      final observed = _stream(_plannedBlocks(_planner(held), state));
+
+      final review = presenter.review(_saved(attemptOf(observed, held)));
+
+      expect(review.scramble, _flatScrambleB);
+    });
+  });
+
+  group('SolveReviewPresenter: parti dei blocchi', () {
+    test("le parti coprono le mosse del blocco, una dopo l'altra", () {
+      final review = reviewBlocks(blocks);
+
+      for (final block in review.blocks) {
+        final parts = block.parts;
+        expect(parts, isNotEmpty, reason: '#${block.index}');
+        expect(parts.first.firstMove, block.firstMove);
+        expect(parts.last.endMove, block.endMove);
+        for (var index = 1; index < parts.length; index++) {
+          expect(parts[index].firstMove, parts[index - 1].endMove);
+        }
+        expect(parts.every((part) => part.moveCount > 0), isTrue);
+      }
+    });
+
+    test("sono quelle della divisione dell'analisi, senza le vuote", () {
+      final attempt = attemptOf(_stream(blocks));
+
+      final review = presenter.review(_saved(attempt));
+
+      final analysis = analyzer.analyze(attempt);
+      for (final block in review.blocks) {
+        final split = analysis.splits[block.index]!;
+        expect(
+          [for (final part in block.parts) (part.part, part.moveCount)],
+          [
+            for (final part in BlockPart.values)
+              if (split.countOf(part) > 0) (part, split.countOf(part)),
+          ],
+          reason: '#${block.index}',
+        );
+      }
+    });
+
+    test('un blocco con setup ha setup, algoritmo e annullamento', () {
+      final review = reviewBlocks([_edge(planner, other)]);
+
+      expect(
+        [for (final part in review.blocks.single.parts) part.part],
+        [BlockPart.setup, BlockPart.algorithm, BlockPart.undo],
+      );
+    });
+
+    test('il setup e il suo annullamento hanno lo stesso numero di mosse', () {
+      final review = reviewBlocks([_edge(planner, other)]);
+
+      final parts = review.blocks.single.parts;
+      expect(parts.first.moveCount, parts.last.moveCount);
+    });
+
+    test("la parità ha solo l'algoritmo", () {
+      final needing = readMoves(_flatScrambleA);
+      final needingBlocks = _plannedBlocks(
+        planner,
+        CubeState.solved.applyAll(needing),
+      );
+      final attempt = _attemptOf(
+        needing,
+        _stream(needingBlocks),
+        Orientation.standard,
+      );
+
+      final review = presenter.review(_saved(attempt));
+
+      final parity = review.blocks.singleWhere(
+        (block) => block.kind == BlockKind.parity,
+      );
+      expect(parity.parts, hasLength(1));
+      expect(parity.parts.single.part, BlockPart.algorithm);
+      expect(parity.parts.single.firstMove, parity.firstMove);
+      expect(parity.parts.single.endMove, parity.endMove);
+    });
+
+    test('un tratto non riconosciuto non ha parti', () {
+      final review = presenter.review(_saved(attemptOf(readMoves("U R U'"))));
+
+      expect(review.blocks.single.kind, isNull);
+      expect(review.blocks.single.parts, isEmpty);
+    });
+  });
+
+  group('SolveReviewPresenter: parità eseguita', () {
+    test('è la prima mossa del blocco della parità', () {
+      final needing = readMoves(_flatScrambleA);
+      final needingBlocks = _plannedBlocks(
+        planner,
+        CubeState.solved.applyAll(needing),
+      );
+      final attempt = _attemptOf(
+        needing,
+        _stream(needingBlocks),
+        Orientation.standard,
+      );
+
+      final review = presenter.review(_saved(attempt));
+
+      final parity = review.blocks.singleWhere(
+        (block) => block.kind == BlockKind.parity,
+      );
+      expect(review.letters!.parityPerformed, 1);
+      expect(review.letters!.parityFirstMove, parity.firstMove);
+    });
+
+    test("senza la parità eseguita non c'è", () {
+      final review = reviewBlocks(blocks);
+
+      expect(review.letters!.parityPerformed, 0);
+      expect(review.letters!.parityFirstMove, isNull);
+    });
+
+    test("senza mosse non c'è", () {
+      final review = presenter.review(_saved(attemptOf(const [])));
+
+      expect(review.letters!.parityFirstMove, isNull);
+    });
+  });
+
   group('SolveReviewPresenter: lettere', () {
     test('una solve come da memo ha tutte le lettere giuste', () {
       final letters = reviewBlocks(blocks).letters!;

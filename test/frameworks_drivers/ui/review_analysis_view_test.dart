@@ -12,6 +12,8 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_analysis_view.dart';
 import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 
+import '../../fixtures/fake_clipboard.dart';
+
 /// Un esito con l'esito [outcome] e tempi qualunque.
 AttemptResult _result(Outcome outcome) => AttemptResult(
   outcome: outcome,
@@ -46,7 +48,11 @@ ReviewLetter _match(String letter, {int? firstMove}) => ReviewLetter(
 
 /// Delle lettere di prova: per gli spigoli una giusta, una sbagliata (con il
 /// blocco), una mancante e una in più; per gli angoli una non riconosciuta.
-ReviewLetters _letters({bool parityExpected = false, int parityPerformed = 0}) {
+ReviewLetters _letters({
+  bool parityExpected = false,
+  int parityPerformed = 0,
+  int? parityFirstMove,
+}) {
   return ReviewLetters(
     edges: [
       _match('A', firstMove: 0),
@@ -70,6 +76,7 @@ ReviewLetters _letters({bool parityExpected = false, int parityPerformed = 0}) {
     ],
     parityExpected: parityExpected,
     parityPerformed: parityPerformed,
+    parityFirstMove: parityFirstMove,
   );
 }
 
@@ -96,11 +103,13 @@ void main() {
       Theme.of(tester.element(find.byType(type))).colorScheme;
 
   group('ReviewLettersView', () {
-    testWidgets('mostra il titolo e i due elenchi', (tester) async {
+    testWidgets('mostra il titolo e le tre sezioni', (tester) async {
       await show(tester, ReviewLettersView(letters: _letters()));
 
+      expect(find.text('Lettere e parità'), findsOneWidget);
       expect(find.text(AppStrings.reviewLettersTitle), findsOneWidget);
       expect(find.text(AppStrings.reviewLettersEdges), findsOneWidget);
+      expect(find.text(AppStrings.reviewLettersParity), findsOneWidget);
       expect(find.text(AppStrings.reviewLettersCorners), findsOneWidget);
     });
 
@@ -226,7 +235,7 @@ void main() {
         performed: 1,
       );
 
-      expect(text, 'Parità: serviva ed è stata eseguita.');
+      expect(text, 'Serviva ed è stata eseguita.');
       expect(icon, Icons.check);
     });
 
@@ -237,7 +246,7 @@ void main() {
         performed: 0,
       );
 
-      expect(text, 'Parità: serviva e non è stata eseguita.');
+      expect(text, 'Serviva e non è stata eseguita.');
       expect(icon, Icons.close);
     });
 
@@ -248,7 +257,7 @@ void main() {
         performed: 0,
       );
 
-      expect(text, 'Parità: non serviva e non è stata eseguita.');
+      expect(text, 'Non serviva e non è stata eseguita.');
       expect(icon, Icons.check);
     });
 
@@ -259,7 +268,7 @@ void main() {
         performed: 1,
       );
 
-      expect(text, 'Parità: non serviva ed è stata eseguita.');
+      expect(text, 'Non serviva ed è stata eseguita.');
       expect(icon, Icons.close);
     });
 
@@ -270,8 +279,169 @@ void main() {
         performed: 2,
       );
 
-      expect(text, 'Parità: serviva ed è stata eseguita 2 volte.');
+      expect(text, 'Serviva ed è stata eseguita 2 volte.');
       expect(icon, Icons.close);
+    });
+  });
+
+  group('ReviewLettersView: sezioni', () {
+    testWidgets('stanno in ordine: spigoli, parità, angoli', (tester) async {
+      await show(tester, ReviewLettersView(letters: _letters()));
+
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+
+      expect(
+        top(AppStrings.reviewLettersEdges),
+        lessThan(top(AppStrings.reviewLettersParity)),
+      );
+      expect(
+        top(AppStrings.reviewLettersParity),
+        lessThan(top(AppStrings.reviewLettersCorners)),
+      );
+    });
+
+    testWidgets('la parità sta dopo gli spigoli e prima degli angoli', (
+      tester,
+    ) async {
+      await show(tester, ReviewLettersView(letters: _letters()));
+
+      double top(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+
+      expect(top('review-edge-3'), lessThan(top('review-parity')));
+      expect(top('review-parity'), lessThan(top('review-corner-0')));
+    });
+
+    testWidgets('il titolo della parità è come quelli di spigoli e angoli', (
+      tester,
+    ) async {
+      await show(tester, ReviewLettersView(letters: _letters()));
+
+      TextStyle? styleOf(String title) =>
+          tester.widget<Text>(find.text(title)).style;
+
+      expect(styleOf(AppStrings.reviewLettersParity), isNotNull);
+      expect(
+        styleOf(AppStrings.reviewLettersParity),
+        styleOf(AppStrings.reviewLettersEdges),
+      );
+      expect(
+        styleOf(AppStrings.reviewLettersParity),
+        styleOf(AppStrings.reviewLettersCorners),
+      );
+    });
+
+    testWidgets('la parità sbagliata è in evidenza, quella giusta no', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        ReviewLettersView(
+          letters: _letters(parityExpected: true, parityPerformed: 0),
+        ),
+      );
+      final colors = colorsOf(tester, ReviewLettersView);
+
+      final wrong = tester.widget<ListTile>(
+        find.byKey(const ValueKey('review-parity')),
+      );
+      final text = wrong.title! as Text;
+
+      expect(text.style?.color, colors.error);
+      expect(text.style?.fontWeight, FontWeight.bold);
+
+      await show(
+        tester,
+        ReviewLettersView(
+          letters: _letters(parityExpected: true, parityPerformed: 1),
+        ),
+      );
+      final right = tester.widget<ListTile>(
+        find.byKey(const ValueKey('review-parity')),
+      );
+
+      expect((right.title! as Text).style, isNull);
+    });
+  });
+
+  group('ReviewLettersView: copia', () {
+    late FakeClipboard clipboard;
+
+    setUp(() {
+      clipboard = FakeClipboard();
+    });
+
+    Future<void> showAndCopy(
+      WidgetTester tester,
+      ReviewLetters letters,
+      String key,
+    ) async {
+      clipboard.install(tester);
+      await show(tester, ReviewLettersView(letters: letters));
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pump();
+    }
+
+    testWidgets('ogni sezione ha la sua icona di copia', (tester) async {
+      await show(tester, ReviewLettersView(letters: _letters()));
+
+      expect(find.byKey(const ValueKey('review-edge-copy')), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-copy-parity')), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-corner-copy')), findsOneWidget);
+      expect(find.byIcon(Icons.copy), findsNWidgets(3));
+    });
+
+    testWidgets('gli spigoli si copiano con il loro titolo', (tester) async {
+      await showAndCopy(tester, _letters(), 'review-edge-copy');
+
+      expect(clipboard.copied, [
+        'Spigoli\nA: giusta\nAttesa B, eseguita D\nAttesa C, non eseguita\n'
+            'Eseguita E, non prevista',
+      ]);
+    });
+
+    testWidgets('gli angoli si copiano con il loro titolo', (tester) async {
+      await showAndCopy(tester, _letters(), 'review-corner-copy');
+
+      expect(clipboard.copied, ['Angoli\nAttesa F, blocco non riconosciuto']);
+    });
+
+    testWidgets('la parità si copia con il suo titolo', (tester) async {
+      await showAndCopy(
+        tester,
+        _letters(parityExpected: true, parityPerformed: 1),
+        'review-copy-parity',
+      );
+
+      expect(clipboard.copied, ['Parità\nServiva ed è stata eseguita.']);
+    });
+
+    testWidgets('una sezione senza lettere si copia lo stesso', (tester) async {
+      final letters = ReviewLetters(
+        edges: const [],
+        corners: const [],
+        parityExpected: false,
+        parityPerformed: 0,
+      );
+
+      await showAndCopy(tester, letters, 'review-corner-copy');
+
+      expect(clipboard.copied, ['Angoli\nNessuna lettera']);
+    });
+
+    testWidgets('copiare non porta la riproduzione da nessuna parte', (
+      tester,
+    ) async {
+      final shown = <int>[];
+      clipboard.install(tester);
+      await show(
+        tester,
+        ReviewLettersView(letters: _letters(), onShow: shown.add),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('review-edge-copy')));
+      await tester.pump();
+
+      expect(shown, isEmpty);
     });
   });
 
@@ -307,6 +477,43 @@ void main() {
 
       expect(missing.onTap, isNull);
       expect(unrecognized.onTap, isNull);
+    });
+
+    testWidgets('la parità eseguita porta la riproduzione al suo blocco', (
+      tester,
+    ) async {
+      final shown = <int>[];
+      await show(
+        tester,
+        ReviewLettersView(
+          letters: _letters(
+            parityExpected: true,
+            parityPerformed: 1,
+            parityFirstMove: 20,
+          ),
+          onShow: shown.add,
+        ),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('review-parity')));
+
+      expect(shown, [20]);
+    });
+
+    testWidgets('la parità non eseguita non si può toccare', (tester) async {
+      await show(
+        tester,
+        ReviewLettersView(
+          letters: _letters(parityExpected: true),
+          onShow: (_) {},
+        ),
+      );
+
+      final tile = tester.widget<ListTile>(
+        find.byKey(const ValueKey('review-parity')),
+      );
+
+      expect(tile.onTap, isNull);
     });
 
     testWidgets('senza chi ascolta nessuna lettera si può toccare', (
@@ -396,6 +603,79 @@ void main() {
       await show(tester, ReviewDiagnosisView(review: _review(Outcome.plusTwo)));
 
       expect(find.text(AppStrings.reviewDiagnosisTitle), findsNothing);
+    });
+  });
+
+  group('ReviewDiagnosisView: spazio sotto il titolo', () {
+    const headerKey = ValueKey('diagnosis-header');
+    const header = SizedBox(key: headerKey, height: 20, child: Text('Causa'));
+
+    ErrorHypothesis recall() => ErrorHypothesis(
+      ErrorCause.recall,
+      ErrorPoint(
+        kind: BlockKind.edge,
+        firstMove: 2,
+        endMove: 5,
+        letterIndex: 1,
+        expected: const ['B'],
+        observed: const ['D'],
+      ),
+    );
+
+    double top(WidgetTester tester, Finder finder) =>
+        tester.getTopLeft(finder).dy;
+
+    testWidgets('sta subito sotto il titolo e prima delle cause', (
+      tester,
+    ) async {
+      final review = _review(Outcome.dnf, hypotheses: [recall()]);
+
+      await show(tester, ReviewDiagnosisView(review: review, header: header));
+
+      final title = find.text(AppStrings.reviewDiagnosisTitle);
+      final hint = find.text(AppStrings.reviewHypothesesHint);
+      final card = find.byKey(const ValueKey('review-hypothesis-0'));
+      expect(top(tester, title), lessThan(top(tester, find.byKey(headerKey))));
+      expect(top(tester, find.byKey(headerKey)), lessThan(top(tester, hint)));
+      expect(top(tester, hint), lessThan(top(tester, card)));
+    });
+
+    testWidgets('con un successo sta tra il titolo e la riga che lo dice', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        ReviewDiagnosisView(review: _review(Outcome.success), header: header),
+      );
+
+      final title = find.text(AppStrings.reviewDiagnosisTitle);
+      final success = find.text(AppStrings.reviewSuccessNoErrors);
+      expect(top(tester, title), lessThan(top(tester, find.byKey(headerKey))));
+      expect(
+        top(tester, find.byKey(headerKey)),
+        lessThan(top(tester, success)),
+      );
+    });
+
+    testWidgets('con lo spazio anche senza cause si vede il titolo', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        ReviewDiagnosisView(review: _review(Outcome.plusTwo), header: header),
+      );
+
+      expect(find.text(AppStrings.reviewDiagnosisTitle), findsOneWidget);
+      expect(find.byKey(headerKey), findsOneWidget);
+    });
+
+    testWidgets("senza lo spazio non c'è niente in più", (tester) async {
+      final review = _review(Outcome.dnf, hypotheses: [recall()]);
+
+      await show(tester, ReviewDiagnosisView(review: review));
+
+      expect(find.byKey(headerKey), findsNothing);
+      expect(find.text(AppStrings.reviewHypothesesHint), findsOneWidget);
     });
   });
 

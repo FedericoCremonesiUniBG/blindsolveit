@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/method.dart';
@@ -383,6 +384,77 @@ void main() {
       );
 
       expect(analysis.toString(), 'SolveAnalysis(dnf, 2 mosse)');
+    });
+  });
+
+  group('SolveAnalysis: divisioni dei blocchi', () {
+    final moves = [_move(index: 0), _move(index: 1), _move(index: 2)];
+
+    SolveAnalysis analysisWith(
+      List<ExecutionSegment> segments,
+      List<BlockSplit?> splits,
+    ) => SolveAnalysis(
+      attempt: _attempt(),
+      result: _result,
+      moves: moves,
+      segments: segments,
+      splits: splits,
+    );
+
+    test('senza divisioni la lista è vuota', () {
+      final analysis = SolveAnalysis(
+        attempt: _attempt(),
+        result: _result,
+        moves: moves,
+        segments: [_block(0, 3)],
+      );
+
+      expect(analysis.splits, isEmpty);
+    });
+
+    test('ogni tratto ha la sua divisione, o null se non è un blocco', () {
+      final analysis = analysisWith(
+        [_block(0, 2), _stretch(2, 3)],
+        const [BlockSplit(setup: 1, algorithm: 1, undo: 0), null],
+      );
+
+      expect(analysis.splits, [
+        const BlockSplit(setup: 1, algorithm: 1, undo: 0),
+        null,
+      ]);
+    });
+
+    test('la lista delle divisioni non si può modificare', () {
+      final analysis = analysisWith(
+        [_block(0, 3)],
+        const [BlockSplit(setup: 1, algorithm: 1, undo: 1)],
+      );
+
+      expect(() => analysis.splits.add(null), throwsUnsupportedError);
+    });
+
+    test('le divisioni vanno una per tratto, con le mosse del tratto', () {
+      final wrong = <(List<ExecutionSegment>, List<BlockSplit?>)>[
+        // Una divisione di meno.
+        (
+          [_block(0, 2), _block(2, 3)],
+          const [BlockSplit(setup: 0, algorithm: 2, undo: 0)],
+        ),
+        // Un tratto non riconosciuto con una divisione.
+        ([_stretch(0, 3)], const [BlockSplit(setup: 0, algorithm: 3, undo: 0)]),
+        // Una divisione con più mosse del blocco.
+        ([_block(0, 3)], const [BlockSplit(setup: 1, algorithm: 3, undo: 0)]),
+        // Una divisione con meno mosse del blocco.
+        ([_block(0, 3)], const [BlockSplit(setup: 1, algorithm: 1, undo: 0)]),
+      ];
+
+      for (final (segments, splits) in wrong) {
+        expect(
+          () => analysisWith(segments, splits),
+          throwsA(isA<AssertionError>()),
+          reason: '$splits',
+        );
+      }
     });
   });
 }

@@ -98,13 +98,23 @@ void main() {
 
     test('la parità dice se serviva e quante volte è stata eseguita', () {
       String parity(bool expected, int performed) =>
-          AppStrings.reviewParity(expected: expected, performed: performed);
+          AppStrings.reviewParityStatus(
+            expected: expected,
+            performed: performed,
+          );
 
-      expect(parity(true, 1), 'Parità: serviva ed è stata eseguita.');
-      expect(parity(true, 0), 'Parità: serviva e non è stata eseguita.');
-      expect(parity(false, 0), 'Parità: non serviva e non è stata eseguita.');
-      expect(parity(false, 1), 'Parità: non serviva ed è stata eseguita.');
-      expect(parity(true, 3), 'Parità: serviva ed è stata eseguita 3 volte.');
+      expect(parity(true, 1), 'Serviva ed è stata eseguita.');
+      expect(parity(true, 0), 'Serviva e non è stata eseguita.');
+      expect(parity(false, 0), 'Non serviva e non è stata eseguita.');
+      expect(parity(false, 1), 'Non serviva ed è stata eseguita.');
+      expect(parity(true, 3), 'Serviva ed è stata eseguita 3 volte.');
+    });
+
+    test('il blocco delle lettere ha il titolo con la parità', () {
+      expect(AppStrings.reviewLettersTitle, 'Lettere e parità');
+      expect(AppStrings.reviewLettersEdges, 'Spigoli');
+      expect(AppStrings.reviewLettersParity, 'Parità');
+      expect(AppStrings.reviewLettersCorners, 'Angoli');
     });
   });
 

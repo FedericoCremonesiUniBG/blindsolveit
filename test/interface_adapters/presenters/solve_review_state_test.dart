@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/block_kind.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
@@ -76,6 +77,60 @@ void main() {
       expect(block.hasError, isFalse);
       expect(block.letter, isNull);
     });
+
+    test('senza parti la lista è vuota', () {
+      expect(_block(0, 0, 4).parts, isEmpty);
+    });
+
+    test("conserva le sue parti nell'ordine dato", () {
+      final parts = [
+        const ReviewBlockPart(part: BlockPart.setup, firstMove: 0, endMove: 2),
+        const ReviewBlockPart(
+          part: BlockPart.algorithm,
+          firstMove: 2,
+          endMove: 8,
+        ),
+        const ReviewBlockPart(part: BlockPart.undo, firstMove: 8, endMove: 10),
+      ];
+      final block = ReviewBlock(
+        index: 0,
+        kind: BlockKind.edge,
+        firstMove: 0,
+        endMove: 10,
+        start: Duration.zero,
+        duration: const Duration(seconds: 1),
+        parts: parts,
+      );
+
+      expect(
+        [for (final part in block.parts) part.part],
+        [BlockPart.setup, BlockPart.algorithm, BlockPart.undo],
+      );
+    });
+  });
+
+  group('ReviewBlockPart', () {
+    test('conserva la parte e il tratto di mosse', () {
+      const part = ReviewBlockPart(
+        part: BlockPart.algorithm,
+        firstMove: 3,
+        endMove: 17,
+      );
+
+      expect(part.part, BlockPart.algorithm);
+      expect(part.firstMove, 3);
+      expect(part.endMove, 17);
+    });
+
+    test('moveCount conta le mosse della parte', () {
+      const part = ReviewBlockPart(
+        part: BlockPart.setup,
+        firstMove: 4,
+        endMove: 6,
+      );
+
+      expect(part.moveCount, 2);
+    });
   });
 
   group('ReviewLetter', () {
@@ -141,6 +196,22 @@ void main() {
       expect(letters(parityPerformed: 1).isExact, isFalse);
     });
 
+    test("senza la parità eseguita la prima mossa non c'è", () {
+      expect(letters().parityFirstMove, isNull);
+    });
+
+    test('conserva la prima mossa della parità eseguita', () {
+      final item = ReviewLetters(
+        edges: const [],
+        corners: const [],
+        parityExpected: true,
+        parityPerformed: 1,
+        parityFirstMove: 12,
+      );
+
+      expect(item.parityFirstMove, 12);
+    });
+
     test('le liste di lettere non si possono modificare', () {
       final item = letters();
 
@@ -177,6 +248,31 @@ void main() {
         ErrorCause.recall,
         ErrorCause.setupExecution,
       ]);
+    });
+
+    test('senza scramble né orientamento sono vuoto e standard', () {
+      final state = _state();
+
+      expect(state.scramble, isEmpty);
+      expect(state.orientation, Orientation.standard);
+    });
+
+    test("conserva lo scramble e l'orientamento dati", () {
+      final held = Orientation.all.firstWhere(
+        (orientation) => orientation != Orientation.standard,
+      );
+
+      final state = SolveReviewState(
+        id: 3,
+        savedAt: DateTime.utc(2026, 11, 12),
+        result: _result,
+        moves: const [],
+        scramble: "R U' F2",
+        orientation: held,
+      );
+
+      expect(state.scramble, "R U' F2");
+      expect(state.orientation, held);
     });
 
     test('senza ipotesi non ci sono cause', () {

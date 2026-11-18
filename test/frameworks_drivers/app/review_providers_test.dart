@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
@@ -215,6 +216,111 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       expect(repository.loadCalls, callsBefore);
+    });
+  });
+
+  group('deleteAttemptProvider', () {
+    test('toglie la solve dal deposito e dà true', () async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+      final container = newContainer();
+
+      final deleted = await container.read(deleteAttemptProvider)(1);
+
+      expect(deleted, isTrue);
+      expect([for (final item in repository.saved) item.id], [2]);
+      expect(repository.deleteCalls, 1);
+    });
+
+    test('dà false se la solve non esiste e non toglie niente', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+
+      final deleted = await container.read(deleteAttemptProvider)(9);
+
+      expect(deleted, isFalse);
+      expect(repository.saved, hasLength(1));
+    });
+
+    test("se il deposito dà errore, l'errore arriva a chi chiama", () async {
+      repository.saved.add(reviewSaved(id: 1));
+      repository.deleteFailure = StateError('database non scrivibile');
+      final container = newContainer();
+
+      await expectLater(
+        container.read(deleteAttemptProvider)(1),
+        throwsA(isA<StateError>()),
+      );
+      expect(repository.saved, hasLength(1));
+    });
+
+    test("dopo l'eliminazione lo storico si rilegge senza la solve", () async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      final before = await container.read(attemptSummariesProvider.future);
+      expect(before, hasLength(2));
+      final callsBefore = repository.loadCalls;
+
+      await container.read(deleteAttemptProvider)(2);
+      await Future<void>.delayed(Duration.zero);
+      final after = await container.read(attemptSummariesProvider.future);
+
+      expect(repository.loadCalls, callsBefore + 1);
+      expect([for (final summary in after) summary.id], [1]);
+    });
+
+    test("lo storico si rilegge anche se la solve non c'era più", () async {
+      repository.saved.add(reviewSaved(id: 1));
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      await container.read(attemptSummariesProvider.future);
+      final callsBefore = repository.loadCalls;
+
+      await container.read(deleteAttemptProvider)(9);
+      await Future<void>.delayed(Duration.zero);
+      await container.read(attemptSummariesProvider.future);
+
+      expect(repository.loadCalls, callsBefore + 1);
+    });
+
+    test('se il deposito dà errore lo storico non si rilegge', () async {
+      repository.saved.add(reviewSaved(id: 1));
+      repository.deleteFailure = StateError('database non scrivibile');
+      final container = newContainer();
+      container.listen(attemptSummariesProvider, (previous, next) {});
+      await container.read(attemptSummariesProvider.future);
+      final callsBefore = repository.loadCalls;
+
+      await expectLater(
+        container.read(deleteAttemptProvider)(1),
+        throwsA(isA<StateError>()),
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.loadCalls, callsBefore);
+    });
+
+    test('non rilegge la solve aperta nella revisione', () async {
+      repository.saved.addAll([reviewSaved(id: 1), reviewSaved(id: 2)]);
+      final container = newContainer();
+      container.listen(savedAttemptProvider(1), (previous, next) {});
+      await container.read(savedAttemptProvider(1).future);
+      final callsBefore = repository.loadCalls;
+
+      await container.read(deleteAttemptProvider)(2);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repository.loadCalls, callsBefore);
+    });
+
+    test('un id tolto non si riassegna a una solve nuova', () async {
+      final container = newContainer();
+      final first = await repository.saveAttempt(reviewAttempt(), Outcome.dnf);
+      await container.read(deleteAttemptProvider)(first);
+
+      final second = await repository.saveAttempt(reviewAttempt(), Outcome.dnf);
+
+      expect(second, isNot(first));
     });
   });
 
