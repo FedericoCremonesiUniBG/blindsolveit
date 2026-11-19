@@ -23,7 +23,7 @@ void main() {
       ]);
     });
 
-    test('per ora sono disponibili cubo, tentativo e storico', () {
+    test('sono disponibili cubo, tentativo, storico e trascrizione', () {
       // Ogni card che realizza una sezione la rende disponibile e aggiorna
       // questo elenco.
       final available = [
@@ -35,6 +35,7 @@ void main() {
         AppStrings.sectionCube,
         AppStrings.sectionAttempt,
         AppStrings.sectionReview,
+        AppStrings.sectionTranscription,
       ]);
     });
 

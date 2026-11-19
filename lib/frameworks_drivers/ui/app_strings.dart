@@ -4,6 +4,8 @@ import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
+import 'package:blindsolveit/use_cases/move_transcription_service.dart'
+    show RewriteResult;
 
 abstract final class AppStrings {
   static const appTitle = 'BlindSolveIT';
@@ -400,4 +402,64 @@ abstract final class AppStrings {
       endMove - firstMove == 1
       ? 'mossa ${firstMove + 1}'
       : 'mosse ${firstMove + 1}-$endMove';
+
+  // Tastiera della notazione (card #74)
+  static const notationLabel = 'Mosse';
+  static const notationBackspace = "Cancellare l'ultimo carattere";
+  static const notationClear = 'Cancellare tutto';
+  static const notationKeyWide = 'Mossa wide: la faccia e lo strato accanto';
+  static const notationKeyPrime = 'Apostrofo: giro antiorario';
+  static const notationKeyTwice = 'Mezzo giro';
+  static const notationKeyThrice = 'Tre quarti di giro';
+
+  // Schermata della trascrizione delle mosse (card #74)
+  static const transcriptionIdleHint =
+      'Scegliere come si tiene il cubo, toccare il pulsante ed eseguire le '
+      'mosse sul cubo: compaiono scritte in notazione, pronte da copiare.';
+  static const transcriptionOrientationLabel =
+      'Come si tiene il cubo durante la trascrizione (le mosse si scrivono '
+      'con il nome della faccia che si vede: U in alto, R a destra)';
+  static const transcriptionStart = 'Iniziare la trascrizione';
+  static const transcriptionCubeNotConnected =
+      'Cubo non connesso: connettere il cubo dalla schermata iniziale per '
+      'iniziare la trascrizione.';
+  static const transcriptionRecording = 'Trascrizione in corso';
+  static const transcriptionWaiting =
+      'Eseguire le mosse sul cubo: compariranno qui.';
+  static const transcriptionFinish = 'Finire la trascrizione';
+  static const transcriptionFinished = 'Trascrizione finita';
+  static const transcriptionEmpty = 'Nessuna mossa trascritta.';
+  static const transcriptionCopy = 'Copiare la trascrizione';
+  static const transcriptionStopped =
+      'Il cubo si è disconnesso: la trascrizione si è chiusa con le mosse '
+      'arrivate fin lì.';
+  static const transcriptionRewriteHint =
+      'Per scrivere le mosse in un altro modo (wide, strati centrali, '
+      'rotazioni), cambiare il testo con la tastiera e toccare "Applicare la '
+      'scrittura": il testo nuovo deve fare sul cubo le stesse mosse.';
+  static const transcriptionKeyboardLabel = 'Scrittura da applicare';
+  static const transcriptionRewrite = 'Applicare la scrittura';
+  static const transcriptionRewriteAccepted = 'Trascrizione riscritta.';
+  static const transcriptionRewriteNotEquivalent =
+      'La scrittura non fa le stesse mosse del cubo: la trascrizione non è '
+      'cambiata.';
+  static const transcriptionRewriteInvalid =
+      'Il testo contiene qualcosa che non è una mossa: la trascrizione non è '
+      'cambiata.';
+  static const transcriptionNew = 'Nuova trascrizione';
+
+  /// Il numero di mosse della trascrizione: `1 mossa`, `0 mosse`, `5 mosse`.
+  static String transcriptionMoveCount(int count) =>
+      count == 1 ? '1 mossa' : '$count mosse';
+
+  /// Il testo che dice come è andata una riscrittura, o `null` se non c'è
+  /// niente da dire: a trascrizione non finita la riscrittura non si offre,
+  /// quindi quell'esito non arriva mai alla schermata.
+  static String? transcriptionRewriteResult(RewriteResult result) =>
+      switch (result) {
+        RewriteResult.accepted => transcriptionRewriteAccepted,
+        RewriteResult.notEquivalent => transcriptionRewriteNotEquivalent,
+        RewriteResult.invalidNotation => transcriptionRewriteInvalid,
+        RewriteResult.notFinished => null,
+      };
 }

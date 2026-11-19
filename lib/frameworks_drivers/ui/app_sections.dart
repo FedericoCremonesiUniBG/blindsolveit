@@ -4,6 +4,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_history_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/transcription_screen.dart';
 
 /// Una sezione dell'app, come la elenca la schermata iniziale.
 ///
@@ -55,8 +56,11 @@ final class AppSection {
 /// corso (nel tentativo è disabilitato, regola di concorrenza 3). L'unica
 /// schermata che il tentativo apre è la revisione della solve appena salvata,
 /// e solo a tentativo finito: è di sola lettura, ha una scena 3D sua e non
-/// tocca il cubo connesso. I test di `one_activity_rule_test.dart` fissano la
-/// parte di navigazione.
+/// tocca il cubo connesso. La trascrizione delle mosse (card #74) è
+/// un'attività come il tentativo: la sua schermata non ha collegamenti ad
+/// altre sezioni, né alla schermata di connessione, e uscire toglie la
+/// trascrizione in corso. I test di `one_activity_rule_test.dart` e di
+/// `transcription_screen_test.dart` fissano la parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
@@ -77,10 +81,11 @@ abstract final class AppSections {
       icon: Icons.history,
       builder: (_) => const SolveHistoryScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionTranscription,
       description: AppStrings.sectionTranscriptionHint,
       icon: Icons.edit_note,
+      builder: (_) => const TranscriptionScreen(),
     ),
     const AppSection(
       title: AppStrings.sectionAlgorithms,
