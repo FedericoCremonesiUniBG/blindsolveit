@@ -22,8 +22,9 @@ import 'package:blindsolveit/use_cases/solve_analyzer.dart';
 /// memo non sa dove l'utente le ha perse.
 final class SolveReviewPresenter {
   /// Crea il presenter. [analyzer] è l'analizzatore da usare: quello di
-  /// default riconosce i blocchi con le setup moves predefinite, le stesse
-  /// finché le preferenze salvate non le conterranno (F8).
+  /// default riconosce i blocchi con le setup moves e gli algoritmi salvati
+  /// nelle preferenze di ogni tentativo, o con quelli di default per i
+  /// tentativi salvati prima della F8.
   const SolveReviewPresenter({this.analyzer = const SolveAnalyzer()});
 
   final SolveAnalyzer analyzer;

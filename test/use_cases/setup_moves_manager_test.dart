@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/setup_algorithm.dart';
+import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/written_move.dart';
+import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 
 import '../fixtures/move_text.dart';
@@ -261,6 +263,95 @@ void main() {
         expect(withScheme.edgeSetup(letter), _manager().edgeSetup(letter));
         expect(withScheme.cornerSetup(letter), _manager().cornerSetup(letter));
       }
+    });
+  });
+
+  group("SetupMovesManager: dati dell'utente", () {
+    SetupAlgorithm alg(String notation) => SetupAlgorithm.parse(notation);
+
+    test('senza dati si usano quelli di default', () {
+      expect(_manager().data, defaultSetupMovesData);
+    });
+
+    test('i dati di default hanno tutte le voci del metodo', () {
+      // 22 setup di spigoli, 21 di angoli, 3 scorciatoie (due per A, una per
+      // C), 2 algoritmi di scambio e 3 di parità.
+      expect(defaultSetupMovesData.entries, hasLength(51));
+      expect(
+        defaultSetupMovesData.algorithmOf(const SetupMovesEntry.edgeSetup('A')),
+        alg(defaultEdgeSetups['A']!),
+      );
+      expect(
+        defaultSetupMovesData.algorithmOf(
+          const SetupMovesEntry.parityAlgorithm(2),
+        ),
+        alg(defaultParityAlgorithms[2]),
+      );
+    });
+
+    test('il gestore dà i dati con cui è costruito', () {
+      final data = defaultSetupMovesData.replaced(
+        const SetupMovesEntry.edgeSetup('K'),
+        alg('L2 D'),
+      );
+
+      expect(SetupMovesManager(data: data).data, data);
+    });
+
+    test('un setup di spigolo cambiato si legge, gli altri no', () {
+      final data = defaultSetupMovesData.replaced(
+        const SetupMovesEntry.edgeSetup('K'),
+        alg('L2 D'),
+      );
+      final manager = SetupMovesManager(data: data);
+
+      expect(manager.edgeSetup('K'), alg('L2 D'));
+      expect(manager.edgeSetup('L'), _manager().edgeSetup('L'));
+      expect(manager.cornerSetup('K'), _manager().cornerSetup('K'));
+    });
+
+    test('un setup di angolo cambiato si legge, gli altri no', () {
+      final data = defaultSetupMovesData.replaced(
+        const SetupMovesEntry.cornerSetup('G'),
+        alg("F' D D'"),
+      );
+      final manager = SetupMovesManager(data: data);
+
+      expect(manager.cornerSetup('G'), alg("F' D D'"));
+      expect(manager.cornerSetup('H'), _manager().cornerSetup('H'));
+      expect(manager.edgeSetup('G'), _manager().edgeSetup('G'));
+    });
+
+    test('gli algoritmi cambiati si leggono', () {
+      final data = defaultSetupMovesData
+          .replaced(const SetupMovesEntry.edgeAlgorithm(), alg('R U R'))
+          .replaced(const SetupMovesEntry.cornerAlgorithm(), alg('F R F'))
+          .replaced(const SetupMovesEntry.parityAlgorithm(1), alg('R U2 R'))
+          .replaced(const SetupMovesEntry.edgeShortcut('C', 0), alg('U R U'));
+      final manager = SetupMovesManager(data: data);
+
+      expect(manager.edgeAlgorithm, alg('R U R'));
+      expect(manager.cornerAlgorithm, alg('F R F'));
+      expect(manager.parityAlgorithms[1], alg('R U2 R'));
+      expect(manager.parityAlgorithms[0], _manager().parityAlgorithm);
+      expect(manager.edgeShortcuts('C'), [alg('U R U')]);
+      expect(manager.edgeShortcuts('A'), _manager().edgeShortcuts('A'));
+    });
+
+    test('lo schema Speffz dato legge le lettere dei dati', () {
+      // I dati si salvano con le lettere di Speffz; il gestore le cerca per
+      // sticker, quindi con lo schema di Speffz la lettera dà il setup dei
+      // dati.
+      final data = defaultSetupMovesData.replaced(
+        const SetupMovesEntry.edgeSetup('X'),
+        alg("L2 L' L"),
+      );
+      final manager = SetupMovesManager(
+        scheme: LetterScheme.speffz,
+        data: data,
+      );
+
+      expect(manager.edgeSetup('X'), alg("L2 L' L"));
     });
   });
 }

@@ -26,11 +26,14 @@ abstract final class UserDatabase {
   static const String fileName = 'blindsolveit.db';
 
   /// I passi di migrazione dell'app, nell'ordine: il primo crea lo schema
-  /// della versione 1, il secondo aggiunge le note dei tentativi (versione 2).
+  /// della versione 1, il secondo aggiunge le note dei tentativi (versione 2),
+  /// il terzo le preferenze salvate e le setup moves dei tentativi (versione
+  /// 3).
   static final List<UserDatabaseMigration> defaultMigrations =
       List<UserDatabaseMigration>.unmodifiable([
         _createVersion1,
         _addNotesVersion2,
+        _addPreferencesVersion3,
       ]);
 
   /// La versione dello schema dell'app, cioè il numero dei passi di
@@ -138,5 +141,28 @@ CREATE TABLE attempt_moves (
       "ALTER TABLE attempts ADD COLUMN note TEXT NOT NULL DEFAULT ''",
     );
     await database.execute('ALTER TABLE attempts ADD COLUMN user_cause TEXT');
+  }
+
+  /// Lo schema della versione 3: le preferenze salvate dell'utente e le setup
+  /// moves e gli algoritmi dei tentativi.
+  ///
+  /// `user_preferences`: una riga per ogni dato salvato, con la `key` e il
+  /// `value` come testo. Le chiavi sono `method`, `letter_scheme` e
+  /// `orientation`, nei formati di `AttemptCodec`, e `setup_moves`, nel
+  /// formato di `SetupMovesCodec`: le preferenze e le setup moves sono due
+  /// categorie, e l'esportazione lavora per categoria. Una chiave assente
+  /// vale il valore di default.
+  ///
+  /// `attempts.setup_moves`: la copia delle setup moves e degli algoritmi con
+  /// cui il tentativo è stato fatto, nel formato di `SetupMovesCodec`. È null
+  /// per i tentativi salvati prima della versione 3, che contano come fatti
+  /// con i dati di default di Old Pochmann.
+  static Future<void> _addPreferencesVersion3(Database database) async {
+    await database.execute('ALTER TABLE attempts ADD COLUMN setup_moves TEXT');
+    await database.execute('''
+CREATE TABLE user_preferences (
+  key TEXT PRIMARY KEY NOT NULL,
+  value TEXT NOT NULL
+)''');
   }
 }

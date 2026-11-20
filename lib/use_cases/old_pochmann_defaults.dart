@@ -3,7 +3,10 @@
 /// (`WrittenMove`), con le mosse wide dove servono.
 ///
 /// Sono i dati che `SetupMovesManager` dà finché l'utente non ne salva di
-/// suoi.
+/// suoi, e che i tentativi salvati prima della F8 usano per la revisione
+/// (`AttemptPreferences.setupMoves` è null). Le costanti sono testi in
+/// notazione; [defaultSetupMovesData] li dà già letti, nella forma in cui
+/// l'utente li modifica e li salva.
 /// Le setup moves vengono da Federico (05/11/2026). Ogni setup è stata
 /// verificata con un modello fisico del cubo in Python, indipendente dal
 /// codice: il setup porta lo sticker della lettera nel bersaglio (D per gli
@@ -18,6 +21,9 @@
 /// buffer con se stesso. Il setup di D (spigoli) e di V (angoli) è vuoto
 /// perché lo sticker sta già nel bersaglio.
 library;
+
+import 'package:blindsolveit/entities/setup_algorithm.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 
 /// Le setup moves degli spigoli, per lettera di Speffz. Lo spigolo `D` è già
 /// nel bersaglio (UL) e non ha mosse di setup.
@@ -100,3 +106,30 @@ const defaultEdgeShortcuts = <String, List<String>>{
   'A': ["x R2 F R F' R U2 r' U r U2 x'", "U' R' U L' U2 R U' R' U2 R L"],
   'C': ["R U R' F' R U R' U' R' F R2 U' R' U'"],
 };
+
+/// I dati di default di Old Pochmann nella forma in cui l'utente li modifica e
+/// li salva: le stesse costanti di questo file, già lette.
+///
+/// Si legge una volta sola, la prima volta che serve. Lancia
+/// [FormatException] solo se una costante non è una notazione valida, cosa
+/// che il test dei dati di default esclude.
+final SetupMovesData defaultSetupMovesData = SetupMovesData(
+  edgeSetups: {
+    for (final MapEntry(:key, :value) in defaultEdgeSetups.entries)
+      key: SetupAlgorithm.parse(value),
+  },
+  cornerSetups: {
+    for (final MapEntry(:key, :value) in defaultCornerSetups.entries)
+      key: SetupAlgorithm.parse(value),
+  },
+  edgeShortcuts: {
+    for (final MapEntry(:key, :value) in defaultEdgeShortcuts.entries)
+      key: [for (final notation in value) SetupAlgorithm.parse(notation)],
+  },
+  edgeAlgorithm: SetupAlgorithm.parse(defaultEdgeAlgorithm),
+  cornerAlgorithm: SetupAlgorithm.parse(defaultCornerAlgorithm),
+  parityAlgorithms: [
+    for (final notation in defaultParityAlgorithms)
+      SetupAlgorithm.parse(notation),
+  ],
+);

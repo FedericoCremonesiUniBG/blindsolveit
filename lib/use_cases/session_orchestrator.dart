@@ -8,6 +8,7 @@ import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/use_cases/attempt_evaluator.dart';
@@ -117,10 +118,11 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// tentativo; il tentativo salvato ne porta la copia. Di norma
 /// `readOrientation` legge `OrientationPreference`, la scelta dell'utente (card
 /// #68); senza, vale l'orientazione standard.
-/// Le setup moves e gli algoritmi attivi non fanno ancora parte della copia:
-/// finché l'utente non può cambiarli (F8) sono quelli di `SetupMovesManager`,
-/// uguali per ogni tentativo, e F8 li aggiunge con un passo di migrazione del
-/// database.
+/// Nella copia ci sono anche le setup moves e gli algoritmi in uso, che la
+/// funzione `readSetupMoves` legge da `SetupMovesPreference` (card #75): la
+/// revisione del tentativo usa sempre quelli che l'utente aveva allora. Senza
+/// `readSetupMoves` la copia non li ha (`AttemptPreferences.setupMoves` è
+/// null) e valgono i dati di default.
 ///
 /// **Interruzioni.** Un tentativo si interrompe, in qualunque fase tranne
 /// [SessionPhase.finished], per uno di questi motivi ([InterruptionReason]):
@@ -177,6 +179,12 @@ class SessionOrchestrator {
   ///
   /// [repository] salva il tentativo finito.
   ///
+  /// [readOrientation] dà l'orientazione scelta dall'utente e [readSetupMoves]
+  /// le sue setup moves e i suoi algoritmi: si chiamano una volta per
+  /// tentativo, quando il cubo è risolto, e danno la copia delle preferenze
+  /// del tentativo. Senza, l'orientazione è quella standard e le setup moves
+  /// mancano (valgono quelle di default).
+  ///
   /// [lateMovesWait] è l'attesa, dopo il tocco, delle mosse in ritardo: senza,
   /// un secondo. [lateMoveTolerance] è di quanto l'istante di una mossa può
   /// superare quello del tocco e contare ancora: senza, 50 millisecondi.
@@ -192,7 +200,9 @@ class SessionOrchestrator {
     this._lateMoveTolerance = const Duration(milliseconds: 50),
     this._evaluator = const AttemptEvaluator(),
     Orientation Function()? readOrientation,
-  }) : _readOrientation = readOrientation ?? _standardOrientation {
+    SetupMovesData? Function()? readSetupMoves,
+  }) : _readOrientation = readOrientation ?? _standardOrientation,
+       _readSetupMoves = readSetupMoves ?? _noSetupMoves {
     // Il connettore aggiorna lo stato noto prima di comunicare una mossa, e
     // le due notizie arrivano una dopo l'altra. La mossa che risolve il cubo
     // arriva quindi dopo il cambiamento di stato che fa passare allo
@@ -215,6 +225,7 @@ class SessionOrchestrator {
   final Duration _lateMoveTolerance;
   final AttemptEvaluator _evaluator;
   final Orientation Function() _readOrientation;
+  final SetupMovesData? Function() _readSetupMoves;
 
   late final StreamSubscription<TrackedCubeState> _stateSubscription;
   late final StreamSubscription<ConnectionStatus> _statusSubscription;
@@ -276,6 +287,8 @@ class SessionOrchestrator {
   bool _disposed = false;
 
   static Orientation _standardOrientation() => Orientation.standard;
+
+  static SetupMovesData? _noSetupMoves() => null;
 
   /// A che punto è il tentativo.
   SessionPhase get phase => _phase;
@@ -739,6 +752,7 @@ class SessionOrchestrator {
       method: _methodConfig.method,
       scheme: _methodConfig.scheme,
       orientation: _readOrientation(),
+      setupMoves: _readSetupMoves(),
     );
   }
 }

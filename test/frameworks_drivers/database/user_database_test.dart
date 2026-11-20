@@ -37,14 +37,14 @@ Map<String, Object?> _moveRow(
 
 void main() {
   group('schema', () {
-    test('un database nuovo è alla versione 2', () async {
+    test('un database nuovo è alla versione 3', () async {
       final database = await openTestDatabase();
 
-      expect(await database.getVersion(), 2);
-      expect(UserDatabase.version, 2);
+      expect(await database.getVersion(), 3);
+      expect(UserDatabase.version, 3);
     });
 
-    test('le tabelle sono i tentativi e le loro mosse', () async {
+    test('le tabelle sono tentativi, mosse e preferenze', () async {
       final database = await openTestDatabase();
 
       final tables = await database.rawQuery(
@@ -52,7 +52,11 @@ void main() {
         "AND name NOT LIKE 'sqlite_%' ORDER BY name",
       );
 
-      expect(tables.map((row) => row['name']), ['attempt_moves', 'attempts']);
+      expect(tables.map((row) => row['name']), [
+        'attempt_moves',
+        'attempts',
+        'user_preferences',
+      ]);
     });
 
     test('le chiavi esterne sono attive', () async {
@@ -156,6 +160,72 @@ void main() {
         {'user_cause': 'wrongSetup'},
         {'user_cause': null},
       ]);
+    });
+
+    test('un tentativo nuovo non ha le setup moves', () async {
+      final database = await openTestDatabase();
+
+      await database.insert('attempts', _attemptRow());
+      await database.insert(
+        'attempts',
+        _attemptRow({'setup_moves': 'parity: R U'}),
+      );
+
+      expect(await database.query('attempts', columns: ['setup_moves']), [
+        {'setup_moves': null},
+        {'setup_moves': 'parity: R U'},
+      ]);
+    });
+
+    test('le preferenze hanno una riga per chiave, con il valore', () async {
+      final database = await openTestDatabase();
+
+      await database.insert('user_preferences', {
+        'key': 'orientation',
+        'value': 'D-F',
+      });
+      await database.insert('user_preferences', {
+        'key': 'method',
+        'value': 'old_pochmann',
+      });
+
+      expect(await database.query('user_preferences', orderBy: 'key'), [
+        {'key': 'method', 'value': 'old_pochmann'},
+        {'key': 'orientation', 'value': 'D-F'},
+      ]);
+    });
+
+    test('la stessa chiave delle preferenze non si salva due volte', () async {
+      final database = await openTestDatabase();
+      await database.insert('user_preferences', {
+        'key': 'orientation',
+        'value': 'U-F',
+      });
+
+      await expectLater(
+        database.insert('user_preferences', {
+          'key': 'orientation',
+          'value': 'D-F',
+        }),
+        throwsA(isA<DatabaseException>()),
+      );
+
+      expect(await database.query('user_preferences'), hasLength(1));
+    });
+
+    test('la chiave e il valore delle preferenze sono obbligatori', () async {
+      final database = await openTestDatabase();
+
+      await expectLater(
+        database.insert('user_preferences', {'key': 'method', 'value': null}),
+        throwsA(isA<DatabaseException>()),
+      );
+      await expectLater(
+        database.insert('user_preferences', {'key': null, 'value': 'U-F'}),
+        throwsA(isA<DatabaseException>()),
+      );
+
+      expect(await database.query('user_preferences'), isEmpty);
     });
 
     test('i tre esiti si salvano con il nome di Outcome', () async {
@@ -344,7 +414,7 @@ void main() {
       },
     );
 
-    test('un database della versione 1 passa alla 2 con i suoi dati', () async {
+    test('un database della versione 1 passa alla 3 con i suoi dati', () async {
       final path = newTestDatabasePath();
       // Il database com'era sul telefono prima delle note: solo il primo passo.
       final old = await openTestDatabase(
@@ -358,13 +428,34 @@ void main() {
 
       final upgraded = await openTestDatabase(path: path);
 
-      expect(await upgraded.getVersion(), 2);
+      expect(await upgraded.getVersion(), 3);
       expect(await upgraded.query('attempts'), [
-        {...row, 'id': id, 'note': '', 'user_cause': null},
+        {...row, 'id': id, 'note': '', 'user_cause': null, 'setup_moves': null},
       ]);
       expect(await upgraded.query('attempt_moves'), [
         _moveRow(id, 0, 'R', 1500),
       ]);
+    });
+
+    test('un database della versione 2 passa alla 3 con i suoi dati', () async {
+      final path = newTestDatabasePath();
+      // Il database com'era sul telefono prima delle setup moves salvate: i
+      // primi due passi.
+      final old = await openTestDatabase(
+        path: path,
+        migrations: UserDatabase.defaultMigrations.take(2).toList(),
+      );
+      final row = _attemptRow({'note': 'Setup sbagliato', 'user_cause': 'x'});
+      final id = await old.insert('attempts', row);
+      await old.close();
+
+      final upgraded = await openTestDatabase(path: path);
+
+      expect(await upgraded.getVersion(), 3);
+      expect(await upgraded.query('attempts'), [
+        {...row, 'id': id, 'setup_moves': null},
+      ]);
+      expect(await upgraded.query('user_preferences'), isEmpty);
     });
 
     test('con gli stessi passi non se ne esegue nessuno', () async {

@@ -4,25 +4,34 @@ import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_preferences.dart';
 import 'package:blindsolveit/entities/attempt_result.dart';
 import 'package:blindsolveit/entities/attempt_summary.dart';
+import 'package:blindsolveit/entities/letter_scheme.dart';
+import 'package:blindsolveit/entities/method.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
+import 'package:blindsolveit/entities/user_preferences.dart';
 import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
+import 'package:blindsolveit/frameworks_drivers/database/setup_moves_codec.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 
 /// Il deposito dei dati dell'utente con un database SQLite, aperto con
 /// `UserDatabase.open`. È l'unico punto dell'app che parla al database.
 ///
 /// Dei tentativi scrive una riga in `attempts` (scramble, preferenze, istanti
-/// ed esito, nei formati di [AttemptCodec]) e una riga in `attempt_moves` per
-/// ogni mossa dell'esecuzione, con la sua posizione e il suo istante. Gli
-/// istanti delle mosse restano quelli del cubo: servono alla conferma dei 40
-/// ms di F9. La nota dell'utente sta in due colonne della stessa riga (testo
-/// libero e causa scelta). Le altre operazioni si aggiungono con le card che
-/// le usano (vedi `IUserDataRepository`). Sul telefono si prova solo la
-/// connessione vera; la logica si prova sul computer, con
-/// `sqflite_common_ffi`.
+/// ed esito, nei formati di [AttemptCodec], e la copia delle setup moves nel
+/// formato di [SetupMovesCodec]) e una riga in `attempt_moves` per ogni mossa
+/// dell'esecuzione, con la sua posizione e il suo istante. Gli istanti delle
+/// mosse restano quelli del cubo: servono alla conferma dei 40 ms di F9. La
+/// nota dell'utente sta in due colonne della stessa riga (testo libero e
+/// causa scelta). Le preferenze salvate stanno in `user_preferences`, una
+/// riga per chiave: metodo, schema e orientazione da una parte, le setup
+/// moves e gli algoritmi dall'altra, due categorie che l'esportazione tratta
+/// a parte. Le altre operazioni si aggiungono con le card che le usano (vedi
+/// `IUserDataRepository`). Sul telefono si prova solo la connessione vera; la
+/// logica si prova sul computer, con `sqflite_common_ffi`.
 class SqfliteUserDataRepository implements IUserDataRepository {
   /// Crea il deposito sul database [_database], già aperto. Lo chiude
   /// [close].
@@ -34,6 +43,11 @@ class SqfliteUserDataRepository implements IUserDataRepository {
 
   final Database _database;
   final DateTime Function() _now;
+
+  static const String _methodKey = 'method';
+  static const String _schemeKey = 'letter_scheme';
+  static const String _orientationKey = 'orientation';
+  static const String _setupMovesKey = 'setup_moves';
 
   /// Vero finché il database non è stato chiuso.
   bool get isOpen => _database.isOpen;
@@ -49,6 +63,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
       'method': AttemptCodec.encodeMethod(preferences.method),
       'letter_scheme': AttemptCodec.encodeScheme(preferences.scheme),
       'orientation': AttemptCodec.encodeOrientation(preferences.orientation),
+      'setup_moves': _encodeSetupMoves(preferences.setupMoves),
       'memo_started_at': attempt.memoStartedAt,
       'execution_started_at': attempt.executionStartedAt,
       'ended_at': attempt.endedAt,
@@ -102,6 +117,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
           orientation: AttemptCodec.decodeOrientation(
             row['orientation'] as String,
           ),
+          setupMoves: _decodeSetupMoves(row['setup_moves'] as String?),
         ),
         moves: [
           for (final moveRow in moveRows)
@@ -203,6 +219,86 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   /// La causa scritta in `user_cause`, o `null` se la colonna è vuota.
   static ErrorCause? _decodeCause(String? text) =>
       text == null ? null : AttemptCodec.decodeCause(text);
+
+  /// Il testo di [data] per `setup_moves`, o `null` se non ci sono dati.
+  static String? _encodeSetupMoves(SetupMovesData? data) =>
+      data == null ? null : SetupMovesCodec.encode(data);
+
+  /// I dati scritti in `setup_moves`, o `null` se la colonna è vuota.
+  static SetupMovesData? _decodeSetupMoves(String? text) =>
+      text == null ? null : SetupMovesCodec.decode(text);
+
+  @override
+  Future<UserPreferences?> loadPreferences() async {
+    final rows = await _database.query(
+      'user_preferences',
+      where: 'key IN (?, ?, ?)',
+      whereArgs: [_methodKey, _schemeKey, _orientationKey],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    final values = {
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
+    final method = values[_methodKey];
+    final scheme = values[_schemeKey];
+    final orientation = values[_orientationKey];
+    return UserPreferences(
+      method: method == null
+          ? Method.oldPochmann
+          : AttemptCodec.decodeMethod(method),
+      scheme: scheme == null
+          ? LetterScheme.speffz
+          : AttemptCodec.decodeScheme(scheme),
+      orientation: orientation == null
+          ? Orientation.standard
+          : AttemptCodec.decodeOrientation(orientation),
+    );
+  }
+
+  @override
+  Future<void> savePreferences(UserPreferences preferences) async {
+    // I testi si preparano prima di aprire la transazione: una preferenza che
+    // il formato non sa scrivere non tocca il database.
+    final values = {
+      _methodKey: AttemptCodec.encodeMethod(preferences.method),
+      _schemeKey: AttemptCodec.encodeScheme(preferences.scheme),
+      _orientationKey: AttemptCodec.encodeOrientation(preferences.orientation),
+    };
+    await _database.transaction((transaction) async {
+      final batch = transaction.batch();
+      for (final MapEntry(:key, :value) in values.entries) {
+        batch.insert('user_preferences', {
+          'key': key,
+          'value': value,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
+  }
+
+  @override
+  Future<SetupMovesData?> loadSetupMoves() async {
+    final rows = await _database.query(
+      'user_preferences',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [_setupMovesKey],
+    );
+    if (rows.isEmpty) {
+      return null;
+    }
+    return SetupMovesCodec.decode(rows.single['value'] as String);
+  }
+
+  @override
+  Future<void> saveSetupMoves(SetupMovesData data) async {
+    await _database.insert('user_preferences', {
+      'key': _setupMovesKey,
+      'value': SetupMovesCodec.encode(data),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
 
   @override
   Future<void> close() async {

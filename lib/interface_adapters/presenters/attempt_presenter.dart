@@ -34,11 +34,14 @@ final class AttemptPresenter {
   /// cambiamenti. [now] dà l'istante corrente in millisecondi, come il `now`
   /// dell'orchestratore. [orientation] deve essere la stessa preferenza che
   /// l'orchestratore legge con `readOrientation`, altrimenti la scelta non
-  /// arriva al tentativo.
+  /// arriva al tentativo. [onOrientationChosen], se c'è, si chiama a ogni
+  /// scelta dell'orientazione, dopo che è in memoria: serve a salvarla sul
+  /// telefono.
   AttemptPresenter(
     this._orchestrator, {
     required this._now,
     required this._orientation,
+    this._onOrientationChosen,
   }) {
     _subscriptions.addAll([
       _orchestrator.phaseChanges.listen((_) => _onPhaseChanged()),
@@ -50,6 +53,7 @@ final class AttemptPresenter {
   final SessionOrchestrator _orchestrator;
   final int Function() _now;
   final OrientationPreference _orientation;
+  final void Function(Orientation orientation)? _onOrientationChosen;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final StreamController<AttemptViewState> _changes =
@@ -105,6 +109,7 @@ final class AttemptPresenter {
   /// per tentativo, quindi un tentativo già avviato non cambia.
   void chooseOrientation(Orientation orientation) {
     _orientation.choose(orientation);
+    _onOrientationChosen?.call(orientation);
     _emit();
   }
 

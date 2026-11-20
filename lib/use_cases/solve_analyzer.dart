@@ -37,13 +37,15 @@ import 'package:blindsolveit/use_cases/solution_planner.dart';
 /// [CauseClassifier]) o l'evidenza di un +2 (vedi [PlusTwoInspector]).
 class SolveAnalyzer {
   /// Crea l'analizzatore. [setupMoves] sono le setup moves e gli algoritmi che
-  /// l'utente può aver eseguito: senza, quelli di default per lo schema del
-  /// tentativo. [maxCancelled] è il numero massimo di sillabe di un blocco che
-  /// possono cancellarsi con il blocco vicino (vedi [BlockSegmenter]).
+  /// l'utente può aver eseguito: senza, quelli salvati nelle preferenze del
+  /// tentativo (`AttemptPreferences.setupMoves`), o quelli di default se il
+  /// tentativo non li ha. [maxCancelled] è il numero massimo di sillabe di un
+  /// blocco che possono cancellarsi con il blocco vicino (vedi
+  /// [BlockSegmenter]).
   const SolveAnalyzer({this.setupMoves, this.maxCancelled = 8});
 
-  /// Le setup moves e gli algoritmi con cui si riconoscono i blocchi, o null
-  /// per quelli di default.
+  /// Le setup moves e gli algoritmi con cui si riconoscono i blocchi, per
+  /// tutti i tentativi; null per usare quelli di ogni tentativo.
   final SetupMovesManager? setupMoves;
 
   /// Quante sillabe di un blocco possono cancellarsi con il blocco vicino.
@@ -170,7 +172,9 @@ class SolveAnalyzer {
         Method.oldPochmann.cornerBuffer,
         Orientation.standard,
       ),
-      setupMoves: setupMoves,
+      setupMoves:
+          setupMoves ??
+          SetupMovesManager(scheme: scheme, data: preferences.setupMoves),
     );
   }
 

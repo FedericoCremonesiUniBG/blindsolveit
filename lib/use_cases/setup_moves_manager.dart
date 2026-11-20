@@ -1,6 +1,7 @@
 import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/setup_algorithm.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/sticker.dart';
 import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 
@@ -8,10 +9,10 @@ import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 ///
 /// Per ogni lettera dà il setup che porta lo sticker nel bersaglio (D per gli
 /// spigoli, V per gli angoli), per ogni tipo di pezzo l'algoritmo che scambia
-/// il buffer con il bersaglio e gli algoritmi di parità. Oggi dà solo i dati
-/// di default di Old Pochmann con lo schema Speffz (`old_pochmann_defaults`);
-/// le setup moves e gli algoritmi dell'utente, salvati nelle preferenze,
-/// arrivano con il repository locale.
+/// il buffer con il bersaglio e gli algoritmi di parità. Li legge da un
+/// [SetupMovesData]: quelli salvati dall'utente nelle preferenze (copiati in
+/// ogni tentativo) o, senza dati, quelli di default di Old Pochmann con lo
+/// schema Speffz (`defaultSetupMovesData`).
 ///
 /// Le tabelle sono legate allo sticker (il posto in cui lo vede l'utente),
 /// non alla lettera: se l'utente cambia lo schema di lettere, il setup resta
@@ -20,30 +21,34 @@ import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 /// lettera a sticker si usa l'orientazione standard, in cui i nomi delle
 /// facce dell'utente e del cubo coincidono.
 class SetupMovesManager {
-  /// Crea il gestore con i dati di default. Senza [scheme] le lettere sono
-  /// quelle di Speffz.
-  SetupMovesManager({LetterScheme? scheme})
-    : _scheme = scheme ?? LetterScheme.speffz,
-      _edgeSetups = {
-        for (final MapEntry(:key, :value) in defaultEdgeSetups.entries)
-          _defaultEdge(key): SetupAlgorithm.parse(value),
+  /// Crea il gestore con i [data] dati, o con quelli di default senza. Senza
+  /// [scheme] le lettere sono quelle di Speffz.
+  factory SetupMovesManager({LetterScheme? scheme, SetupMovesData? data}) {
+    return SetupMovesManager._(
+      scheme ?? LetterScheme.speffz,
+      data ?? defaultSetupMovesData,
+    );
+  }
+
+  SetupMovesManager._(this._scheme, this.data)
+    : _edgeSetups = {
+        for (final MapEntry(:key, :value) in data.edgeSetups.entries)
+          _defaultEdge(key): value,
       },
       _cornerSetups = {
-        for (final MapEntry(:key, :value) in defaultCornerSetups.entries)
-          _defaultCorner(key): SetupAlgorithm.parse(value),
+        for (final MapEntry(:key, :value) in data.cornerSetups.entries)
+          _defaultCorner(key): value,
       },
       _edgeShortcuts = {
-        for (final MapEntry(:key, :value) in defaultEdgeShortcuts.entries)
-          _defaultEdge(key): List<SetupAlgorithm>.unmodifiable([
-            for (final notation in value) SetupAlgorithm.parse(notation),
-          ]),
+        for (final MapEntry(:key, :value) in data.edgeShortcuts.entries)
+          _defaultEdge(key): value,
       },
-      edgeAlgorithm = SetupAlgorithm.parse(defaultEdgeAlgorithm),
-      cornerAlgorithm = SetupAlgorithm.parse(defaultCornerAlgorithm),
-      parityAlgorithms = List<SetupAlgorithm>.unmodifiable([
-        for (final notation in defaultParityAlgorithms)
-          SetupAlgorithm.parse(notation),
-      ]);
+      edgeAlgorithm = data.edgeAlgorithm,
+      cornerAlgorithm = data.cornerAlgorithm,
+      parityAlgorithms = data.parityAlgorithms;
+
+  /// I dati con cui il gestore è stato costruito.
+  final SetupMovesData data;
 
   /// Lo schema con cui si cercano le lettere.
   final LetterScheme _scheme;
@@ -57,19 +62,19 @@ class SetupMovesManager {
   /// Gli algoritmi che scambiano direttamente con uno spigolo, per sticker.
   final Map<EdgeSticker, List<SetupAlgorithm>> _edgeShortcuts;
 
-  /// L'algoritmo che scambia il buffer degli spigoli con il bersaglio: la
-  /// T-perm.
+  /// L'algoritmo che scambia il buffer degli spigoli con il bersaglio: di
+  /// default la T-perm.
   final SetupAlgorithm edgeAlgorithm;
 
-  /// L'algoritmo che scambia il buffer degli angoli con il bersaglio: la
-  /// Y-perm senza la prima e l'ultima mossa.
+  /// L'algoritmo che scambia il buffer degli angoli con il bersaglio: di
+  /// default la Y-perm senza la prima e l'ultima mossa.
   final SetupAlgorithm cornerAlgorithm;
 
   /// Gli algoritmi di parità, il primo è quello predefinito. Si eseguono
   /// quando le lettere sono in numero dispari.
   final List<SetupAlgorithm> parityAlgorithms;
 
-  /// L'algoritmo di parità predefinito: la Ra-perm.
+  /// L'algoritmo di parità predefinito: di default la Ra-perm.
   SetupAlgorithm get parityAlgorithm => parityAlgorithms.first;
 
   /// Il setup della [letter] degli spigoli: le mosse che portano lo sticker

@@ -2,7 +2,9 @@ import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/entities/user_preferences.dart';
 
 /// Il deposito dei dati dell'utente sul telefono: i tentativi e tutto ciò che
 /// deve restare dopo la chiusura dell'app.
@@ -11,14 +13,15 @@ import 'package:blindsolveit/entities/solve_diagnosis.dart';
 /// produzione lo realizza `SqfliteUserDataRepository`, con un database
 /// SQLite. Le operazioni sui dati si aggiungono qui con le card che le usano:
 /// il salvataggio e la lettura del tentativo con la card #64, lo storico e le
-/// note con la card #73, le preferenze e le setup moves in F8.
+/// note con la card #73, le preferenze e le setup moves con la card #75.
 abstract interface class IUserDataRepository {
   /// Salva [attempt] con il suo [outcome] e dà l'id con cui si ritrova.
   ///
   /// Si salva tutto il tentativo: lo scramble, le preferenze con cui è stato
-  /// fatto (metodo, schema di lettere, orientazione), i tre istanti e ogni
-  /// mossa dell'esecuzione con il suo istante, nell'ordine. Il salvataggio è
-  /// completo o non avviene: se fallisce non resta niente a metà.
+  /// fatto (metodo, schema di lettere, orientazione, setup moves e
+  /// algoritmi), i tre istanti e ogni mossa dell'esecuzione con il suo
+  /// istante, nell'ordine. Il salvataggio è completo o non avviene: se
+  /// fallisce non resta niente a metà.
   ///
   /// L'esito lo dà chi chiama, di norma quello di `AttemptEvaluator`: il
   /// deposito non lo ricalcola.
@@ -31,7 +34,9 @@ abstract interface class IUserDataRepository {
   ///
   /// Dà lo stesso tentativo che è stato salvato: le preferenze, le mosse con
   /// il loro istante e gli istanti di memo, esecuzione e fine. Porta anche la
-  /// nota e la causa scelta dall'utente, se ci sono.
+  /// nota e la causa scelta dall'utente, se ci sono. Le setup moves e gli
+  /// algoritmi dei tentativi salvati prima della F8 non ci sono
+  /// (`AttemptPreferences.setupMoves` è null).
   Future<SavedAttempt?> loadAttempt(int id);
 
   /// I riepiloghi di tutti i tentativi salvati, dal più recente al più
@@ -59,6 +64,28 @@ abstract interface class IUserDataRepository {
   /// essere dati. Dà `true` se il tentativo esisteva ed è stato tolto,
   /// `false` se non esiste nessun tentativo con quell'id.
   Future<bool> deleteAttempt(int id);
+
+  /// Le preferenze salvate dell'utente (metodo, schema di lettere,
+  /// orientazione), o `null` se l'utente non ne ha mai salvate.
+  ///
+  /// Un dato che manca tra quelli salvati vale il suo valore di default: Old
+  /// Pochmann, lo schema Speffz, il bianco in alto e il verde davanti. Lancia
+  /// un [FormatException] se un dato salvato non si legge.
+  Future<UserPreferences?> loadPreferences();
+
+  /// Salva le [preferences] al posto di quelle che c'erano. Il salvataggio è
+  /// completo o non avviene. Le setup moves non fanno parte delle preferenze:
+  /// si salvano con [saveSetupMoves].
+  Future<void> savePreferences(UserPreferences preferences);
+
+  /// Le setup moves e gli algoritmi salvati dall'utente, o `null` se non ne
+  /// ha mai salvati (valgono quelli di default di Old Pochmann). Lancia un
+  /// [FormatException] se i dati salvati non si leggono.
+  Future<SetupMovesData?> loadSetupMoves();
+
+  /// Salva le setup moves e gli algoritmi [data] al posto di quelli che
+  /// c'erano. I tentativi già salvati non cambiano: ognuno tiene la sua copia.
+  Future<void> saveSetupMoves(SetupMovesData data);
 
   /// Chiude il deposito e libera le sue risorse. Si può chiamare più volte;
   /// dopo la chiusura le altre operazioni non si possono più usare.

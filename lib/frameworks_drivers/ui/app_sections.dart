@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_history_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/transcription_screen.dart';
 
@@ -59,8 +60,15 @@ final class AppSection {
 /// tocca il cubo connesso. La trascrizione delle mosse (card #74) è
 /// un'attività come il tentativo: la sua schermata non ha collegamenti ad
 /// altre sezioni, né alla schermata di connessione, e uscire toglie la
-/// trascrizione in corso. I test di `one_activity_rule_test.dart` e di
-/// `transcription_screen_test.dart` fissano la parte di navigazione.
+/// trascrizione in corso. La sezione delle setup moves e degli algoritmi (card
+/// #75) ha la stessa struttura: l'elenco e la modifica di una voce non hanno
+/// collegamenti ad altre sezioni, e la modifica apre solo la trascrizione per
+/// scrivere le mosse dal cubo; l'esercizio che si apre da lì (una sola
+/// modalità: si eseguono le mosse sul cubo connesso e l'app le controlla) ha
+/// la stessa struttura, e per connettere il cubo bisogna uscirne. I test di
+/// `one_activity_rule_test.dart`, di
+/// `transcription_screen_test.dart`, di `setup_moves_screen_test.dart` e di
+/// `setup_moves_exercise_screen_test.dart` fissano la parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
@@ -87,10 +95,11 @@ abstract final class AppSections {
       icon: Icons.edit_note,
       builder: (_) => const TranscriptionScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionAlgorithms,
       description: AppStrings.sectionAlgorithmsHint,
       icon: Icons.list_alt,
+      builder: (_) => const SetupMovesScreen(),
     ),
     const AppSection(
       title: AppStrings.sectionAssociations,

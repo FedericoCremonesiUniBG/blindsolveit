@@ -23,7 +23,8 @@ void main() {
       ]);
     });
 
-    test('sono disponibili cubo, tentativo, storico e trascrizione', () {
+    test('sono disponibili le prime cinque sezioni', () {
+      // Cubo, tentativo, storico, trascrizione e setup moves con algoritmi.
       // Ogni card che realizza una sezione la rende disponibile e aggiorna
       // questo elenco.
       final available = [
@@ -36,6 +37,7 @@ void main() {
         AppStrings.sectionAttempt,
         AppStrings.sectionReview,
         AppStrings.sectionTranscription,
+        AppStrings.sectionAlgorithms,
       ]);
     });
 

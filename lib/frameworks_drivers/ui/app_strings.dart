@@ -2,10 +2,15 @@ import 'package:blindsolveit/entities/block_kind.dart';
 import 'package:blindsolveit/entities/block_split.dart' show BlockPart;
 import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/outcome.dart';
+import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/move_transcription_service.dart'
     show RewriteResult;
+import 'package:blindsolveit/use_cases/setup_moves_editor.dart'
+    show SetupMovesSaveResult;
+import 'package:blindsolveit/use_cases/setup_moves_exercise.dart'
+    show ExerciseOutcome;
 
 abstract final class AppStrings {
   static const appTitle = 'BlindSolveIT';
@@ -447,6 +452,10 @@ abstract final class AppStrings {
       'Il testo contiene qualcosa che non è una mossa: la trascrizione non è '
       'cambiata.';
   static const transcriptionNew = 'Nuova trascrizione';
+  static const transcriptionUse = 'Inserire queste mosse';
+  static const transcriptionUseHint =
+      'Per mettere queste mosse nella voce che si sta modificando, toccare '
+      '"Inserire queste mosse".';
 
   /// Il numero di mosse della trascrizione: `1 mossa`, `0 mosse`, `5 mosse`.
   static String transcriptionMoveCount(int count) =>
@@ -461,5 +470,128 @@ abstract final class AppStrings {
         RewriteResult.notEquivalent => transcriptionRewriteNotEquivalent,
         RewriteResult.invalidNotation => transcriptionRewriteInvalid,
         RewriteResult.notFinished => null,
+      };
+
+  // Sezione delle setup moves e degli algoritmi (card #75)
+  static const setupMovesIntro =
+      'Le setup moves e gli algoritmi in uso. Toccare una voce per cambiarla: '
+      'le mosse nuove valgono per i tentativi che cominciano dopo, mentre '
+      'quelli già salvati conservano le mosse che avevano.';
+  static const setupMovesNoMoves = 'Nessuna mossa';
+  static const setupMovesCustomized = 'Modificata';
+
+  /// Il titolo del gruppo di voci a cui appartiene [kind]. I due algoritmi di
+  /// scambio, degli spigoli e degli angoli, stanno nello stesso gruppo.
+  static String setupMovesGroup(SetupMovesKind kind) => switch (kind) {
+    SetupMovesKind.edgeSetup => 'Setup moves degli spigoli',
+    SetupMovesKind.cornerSetup => 'Setup moves degli angoli',
+    SetupMovesKind.edgeShortcut => 'Scorciatoie degli spigoli',
+    SetupMovesKind.edgeAlgorithm ||
+    SetupMovesKind.cornerAlgorithm => 'Algoritmi di scambio',
+    SetupMovesKind.parityAlgorithm => 'Algoritmi di parità',
+  };
+
+  /// Il nome di una voce: `Spigoli, lettera L`, `Algoritmo degli angoli`,
+  /// `Parità, variante 2`. Le varianti si contano da 1.
+  static String setupMovesEntryLabel(SetupMovesEntry entry) =>
+      switch (entry.kind) {
+        SetupMovesKind.edgeSetup => 'Spigoli, lettera ${entry.letter}',
+        SetupMovesKind.cornerSetup => 'Angoli, lettera ${entry.letter}',
+        SetupMovesKind.edgeShortcut =>
+          'Scorciatoia, lettera ${entry.letter}, variante ${entry.variant + 1}',
+        SetupMovesKind.edgeAlgorithm => 'Algoritmo degli spigoli',
+        SetupMovesKind.cornerAlgorithm => 'Algoritmo degli angoli',
+        SetupMovesKind.parityAlgorithm =>
+          'Parità, variante ${entry.variant + 1}',
+      };
+
+  static const setupMovesEditHint =
+      'Scrivere le mosse con la tastiera, oppure eseguirle sul cubo, e poi '
+      'salvare.';
+  static const setupMovesEmptyAllowed =
+      'Questa voce può non avere mosse: lo sticker sta già nel bersaglio.';
+  static const setupMovesEmptyNotAllowed =
+      'Questa voce deve avere almeno una mossa.';
+
+  /// La riga con le mosse di default di una voce.
+  static String setupMovesDefaultLine(String notation) =>
+      'Predefinito: ${notation.isEmpty ? setupMovesNoMoves : notation}';
+
+  static const setupMovesUseDefault = 'Usare il predefinito';
+  static const setupMovesWriteWithCube = 'Scrivere con il cubo';
+  static const setupMovesSave = 'Salvare';
+  static const setupMovesSaved = 'Salvato.';
+  static const setupMovesNotPersisted =
+      'Mosse in uso ma non salvate sul telefono: errore del database.';
+  static const setupMovesNotChanged = 'Nessun cambiamento: mosse non valide.';
+
+  /// Il testo che dice come è andato un salvataggio.
+  static String setupMovesSaveResult(SetupMovesSaveResult result) =>
+      switch (result) {
+        SetupMovesSaveResult.saved => setupMovesSaved,
+        SetupMovesSaveResult.notPersisted => setupMovesNotPersisted,
+        SetupMovesSaveResult.empty ||
+        SetupMovesSaveResult.invalid ||
+        SetupMovesSaveResult.missing => setupMovesNotChanged,
+      };
+
+  // Esercizio sulle setup moves e sugli algoritmi (card #75)
+  static const setupExerciseOpen = 'Esercitarsi';
+  static const setupExerciseTitle = 'Esercizio sulle mosse';
+  static const setupExercisePrompt = 'Eseguire sul cubo le mosse di:';
+  static const setupExerciseWaiting =
+      'Eseguire le mosse sul cubo: compariranno qui. Se la voce ha più '
+      'alternative, eseguire quella che si preferisce.';
+  static const setupExerciseCubeNotConnected =
+      'Cubo non connesso: connettere il cubo dalla schermata iniziale per '
+      'eseguire le mosse.';
+  static const setupExerciseCheck = 'Controllare';
+  static const setupExerciseRetry = 'Ricominciare';
+  static const setupExerciseReveal = 'Mostrare le mosse';
+  static const setupExerciseNext = 'Prossima domanda';
+  static const setupExerciseNone = 'Nessuna voce ha mosse da chiedere.';
+
+  /// Come tenere il cubo: le mosse in uso valgono per la presa scelta per i
+  /// tentativi. [orientation] è il nome dell'orientamento (colori dei centri).
+  static String setupExerciseHold(String orientation) =>
+      'Tenere il cubo così: $orientation.';
+
+  /// Il nome della voce nella domanda: come `setupMovesEntryLabel`, ma senza
+  /// la variante, perché l'esercizio accetta qualunque alternativa e non ne
+  /// chiede una in particolare (`Scorciatoia, lettera J`, `Parità`).
+  static String setupExerciseLabel(SetupMovesEntry entry) =>
+      switch (entry.kind) {
+        SetupMovesKind.edgeShortcut => 'Scorciatoia, lettera ${entry.letter}',
+        SetupMovesKind.parityAlgorithm => 'Parità',
+        _ => setupMovesEntryLabel(entry),
+      };
+
+  /// Il punteggio della sessione: `Giuste: 3 su 5`.
+  static String setupExerciseScore(int correct, int answered) => answered == 0
+      ? 'Nessuna risposta ancora'
+      : 'Giuste: $correct su $answered';
+
+  /// Le mosse eseguite sul cubo, mostrate man mano.
+  static String setupExercisePerformed(String notation) =>
+      'Mosse eseguite: $notation';
+
+  /// Il conto delle mosse eseguite: `1 mossa`, `5 mosse`.
+  static String setupExerciseMoveCount(int count) =>
+      count == 1 ? '1 mossa' : '$count mosse';
+
+  /// L'intestazione delle [count] mosse in uso accettate, mostrata dopo la
+  /// risposta: con più alternative dice che ognuna vale.
+  static String setupExerciseHeading(int count) => count == 1
+      ? 'Mosse in uso:'
+      : 'Mosse in uso (vale una qualsiasi di queste):';
+
+  /// Il testo con cui si dice come è andata una risposta.
+  static String setupExerciseResult(ExerciseOutcome outcome) =>
+      switch (outcome) {
+        ExerciseOutcome.correct => 'Giusto.',
+        ExerciseOutcome.wrong =>
+          'Sbagliato: le mosse eseguite non coincidono con quelle in uso.',
+        ExerciseOutcome.revealed =>
+          'Mosse mostrate: la domanda conta come sbagliata.',
       };
 }

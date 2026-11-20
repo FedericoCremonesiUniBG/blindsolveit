@@ -4,7 +4,9 @@ import 'package:blindsolveit/entities/attempt.dart';
 import 'package:blindsolveit/entities/attempt_summary.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/entities/user_preferences.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 
 /// Deposito finto dei dati dell'utente, per i test dei casi d'uso: tiene in
@@ -17,6 +19,11 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// della nota, con [noteFailure]; quest'ultima può restare in attesa con
 /// [noteGate]. Lo stesso per l'eliminazione di un tentativo, con
 /// [deleteFailure] e [deleteGate]. Gli id non si riusano, come nel database.
+/// Le preferenze salvate e le setup moves salvate stanno in [preferences] e
+/// [setupMoves] (null finché non se ne salvano); ognuna delle due categorie
+/// ha il suo errore ([preferencesFailure], [setupMovesFailure], che vale per
+/// la lettura e per la scrittura) e i suoi contatori ([preferencesLoadCalls],
+/// [preferencesSaveCalls], [setupMovesLoadCalls], [setupMovesSaveCalls]).
 class FakeUserDataRepository implements IUserDataRepository {
   /// L'istante di salvataggio che il deposito finto dà a ogni tentativo.
   static final DateTime savedAt = DateTime.utc(2026, 11, 12, 10);
@@ -47,6 +54,34 @@ class FakeUserDataRepository implements IUserDataRepository {
 
   /// Se non è null, `deleteAttempt` aspetta che il test lo completi.
   Completer<void>? deleteGate;
+
+  /// Le preferenze salvate; null se nessuno le ha mai salvate. Un test può
+  /// impostarle per far trovare all'app preferenze già salvate.
+  UserPreferences? preferences;
+
+  /// Le setup moves salvate; null se nessuno le ha mai salvate. Un test può
+  /// impostarle per far trovare all'app dati già salvati.
+  SetupMovesData? setupMoves;
+
+  /// Se non è null, `loadPreferences` e `savePreferences` lanciano questo
+  /// errore.
+  Object? preferencesFailure;
+
+  /// Se non è null, `loadSetupMoves` e `saveSetupMoves` lanciano questo
+  /// errore.
+  Object? setupMovesFailure;
+
+  /// Quante volte è stato chiamato `loadPreferences`, anche con errore.
+  int preferencesLoadCalls = 0;
+
+  /// Quante volte è stato chiamato `savePreferences`, anche con errore.
+  int preferencesSaveCalls = 0;
+
+  /// Quante volte è stato chiamato `loadSetupMoves`, anche con errore.
+  int setupMovesLoadCalls = 0;
+
+  /// Quante volte è stato chiamato `saveSetupMoves`, anche con errore.
+  int setupMovesSaveCalls = 0;
 
   /// Quante volte è stato chiamato `saveAttempt`, anche con errore.
   int saveCalls = 0;
@@ -154,6 +189,40 @@ class FakeUserDataRepository implements IUserDataRepository {
     final before = saved.length;
     saved.removeWhere((item) => item.id == id);
     return saved.length < before;
+  }
+
+  @override
+  Future<UserPreferences?> loadPreferences() async {
+    preferencesLoadCalls++;
+    _throwIfSet(preferencesFailure);
+    return preferences;
+  }
+
+  @override
+  Future<void> savePreferences(UserPreferences value) async {
+    preferencesSaveCalls++;
+    _throwIfSet(preferencesFailure);
+    preferences = value;
+  }
+
+  @override
+  Future<SetupMovesData?> loadSetupMoves() async {
+    setupMovesLoadCalls++;
+    _throwIfSet(setupMovesFailure);
+    return setupMoves;
+  }
+
+  @override
+  Future<void> saveSetupMoves(SetupMovesData data) async {
+    setupMovesSaveCalls++;
+    _throwIfSet(setupMovesFailure);
+    setupMoves = data;
+  }
+
+  void _throwIfSet(Object? failure) {
+    if (failure != null) {
+      throw failure;
+    }
   }
 
   void _throwIfLoadFails() {

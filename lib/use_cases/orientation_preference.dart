@@ -12,9 +12,10 @@ import 'package:blindsolveit/entities/orientation.dart';
 /// preferenze del tentativo. Cambiare la scelta durante un tentativo non lo
 /// tocca: vale dal tentativo seguente.
 ///
-/// Come `MethodConfigService`, oggi la scelta vive in memoria e riparte dallo
-/// standard a ogni avvio dell'app; il salvataggio arriva con le preferenze
-/// dell'utente (F8).
+/// La scelta vive in memoria e parte dallo standard; si salva sul telefono
+/// con `UserPreferencesService.savePreferences` (la schermata del tentativo lo
+/// chiede a ogni scelta) e si rimette all'avvio dell'app con
+/// `UserPreferencesService.restore` (card #75).
 class OrientationPreference {
   /// Crea la preferenza con l'orientazione [initial]; senza, lo standard.
   OrientationPreference([Orientation initial = Orientation.standard])

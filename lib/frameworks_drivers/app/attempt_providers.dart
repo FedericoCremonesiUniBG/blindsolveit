@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:blindsolveit/entities/move.dart';
@@ -8,6 +10,8 @@ import 'package:blindsolveit/use_cases/method_config_service.dart';
 import 'package:blindsolveit/use_cases/orientation_preference.dart';
 import 'package:blindsolveit/use_cases/scramble_service.dart';
 import 'package:blindsolveit/use_cases/session_orchestrator.dart';
+import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
+import 'package:blindsolveit/use_cases/user_preferences_service.dart';
 
 // I provider del tentativo cronometrato (card #66). Come in
 // `cube_providers.dart`, ognuno crea il suo oggetto la prima volta che lo si
@@ -26,11 +30,35 @@ final methodConfigServiceProvider = Provider<MethodConfigService>(
 
 /// L'orientamento scelto dall'utente: uno solo per tutta l'app, letto
 /// dall'orchestratore a ogni tentativo e scelto dalla schermata del tentativo
-/// tramite il presenter (card #68). Per ora vive in memoria e riparte dallo
-/// standard a ogni avvio; il salvataggio arriva con le preferenze (F8).
+/// tramite il presenter (card #68). Vive in memoria; a ogni scelta il
+/// presenter lo salva sul telefono e all'avvio dell'app
+/// `restoreUserPreferences` rimette quello salvato (card #75).
 final orientationPreferenceProvider = Provider<OrientationPreference>(
   (ref) => OrientationPreference(),
 );
+
+/// Le setup moves e gli algoritmi in uso: uno solo per tutta l'app, letto
+/// dall'orchestratore a ogni tentativo. Parte dai dati di default di Old
+/// Pochmann; i dati salvati si rimettono all'avvio con `restoreUserPreferences`
+/// e la sezione che li gestisce li cambia e li salva (card #75).
+final setupMovesPreferenceProvider = Provider<SetupMovesPreference>(
+  (ref) => SetupMovesPreference(),
+);
+
+/// Il servizio che legge e salva sul telefono le preferenze in memoria:
+/// orientazione, setup moves e algoritmi (metodo e schema si salvano con le
+/// preferenze). Usa il deposito dei dati.
+final userPreferencesServiceProvider = FutureProvider<UserPreferencesService>((
+  ref,
+) async {
+  final repository = await ref.watch(userDataRepositoryProvider.future);
+  return UserPreferencesService(
+    repository,
+    methodConfig: ref.watch(methodConfigServiceProvider),
+    orientation: ref.watch(orientationPreferenceProvider),
+    setupMoves: ref.watch(setupMovesPreferenceProvider),
+  );
+});
 
 /// Chi dà lo scramble: di norma `ScrambleService.randomScramble`, che lo
 /// calcola in un isolate. È una funzione sola, così i test ne danno una finta.
@@ -46,6 +74,7 @@ final sessionOrchestratorProvider = FutureProvider<SessionOrchestrator>((
 ) async {
   final repository = await ref.watch(userDataRepositoryProvider.future);
   final orientation = ref.watch(orientationPreferenceProvider);
+  final setupMoves = ref.watch(setupMovesPreferenceProvider);
   final orchestrator = SessionOrchestrator(
     ref.watch(connectionManagerProvider),
     ref.watch(methodConfigServiceProvider),
@@ -54,18 +83,24 @@ final sessionOrchestratorProvider = FutureProvider<SessionOrchestrator>((
     screenWakeLock: ref.watch(screenWakeLockProvider),
     repository: repository,
     readOrientation: () => orientation.current,
+    readSetupMoves: () => setupMoves.current,
   );
   ref.onDispose(orchestrator.dispose);
   return orchestrator;
 });
 
-/// Il presenter della schermata del tentativo, sopra l'orchestratore.
+/// Il presenter della schermata del tentativo, sopra l'orchestratore. A ogni
+/// scelta dell'orientamento salva le preferenze sul telefono, senza aspettare:
+/// se il salvataggio non riesce la scelta vale lo stesso per questa sessione.
 final attemptPresenterProvider = FutureProvider<AttemptPresenter>((ref) async {
   final orchestrator = await ref.watch(sessionOrchestratorProvider.future);
+  final preferences = await ref.watch(userPreferencesServiceProvider.future);
   final presenter = AttemptPresenter(
     orchestrator,
     now: ref.watch(cubeClockProvider),
     orientation: ref.watch(orientationPreferenceProvider),
+    onOrientationChosen: (_) =>
+        unawaited(preferences.savePreferences().catchError((Object _) {})),
   );
   ref.onDispose(presenter.dispose);
   return presenter;

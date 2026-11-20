@@ -152,6 +152,7 @@ void main() {
           'outcome': 'success',
           'note': '',
           'user_cause': null,
+          'setup_moves': null,
         },
       ]);
     });

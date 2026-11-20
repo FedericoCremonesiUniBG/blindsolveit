@@ -23,6 +23,7 @@ const _copyKey = ValueKey('transcription-copy');
 const _rewriteKey = ValueKey('transcription-rewrite');
 const _resultKey = ValueKey('transcription-rewrite-result');
 const _newKey = ValueKey('transcription-new');
+const _useKey = ValueKey('transcription-use');
 
 /// La schermata della trascrizione delle mosse: l'utente esegue mosse sul cubo
 /// e l'app le scrive in notazione, perché si possano copiare.
@@ -42,15 +43,28 @@ const _newKey = ValueKey('transcription-new');
 /// collegamenti ad altre sezioni né alla schermata di connessione: per
 /// cominciare un'altra attività bisogna prima chiudere questa. Uscire toglie
 /// la trascrizione in corso.
+///
+/// Con [offerUse] la schermata è aperta da un'altra per avere delle mosse (la
+/// modifica delle setup moves, card #75), e a trascrizione finita è più
+/// semplice: c'è un solo pulsante, quello per inserire le mosse, che chiude la
+/// schermata dando il testo a chi l'ha aperta, e non ci sono né la tastiera né
+/// la riscrittura. Chi ha aperto la schermata ha già la sua tastiera, con cui
+/// scrivere le mosse wide, gli strati centrali e le rotazioni. Senza, il testo
+/// si può copiare e riscrivere come sopra.
 class TranscriptionScreen extends ConsumerWidget {
-  const TranscriptionScreen({super.key});
+  const TranscriptionScreen({this.offerUse = false, super.key});
+
+  /// Vero se la schermata offre di usare il testo trascritto e chiudersi.
+  final bool offerUse;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final presenter = ref.watch(transcriptionPresenterProvider);
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.sectionTranscription)),
-      body: ScreenBody(child: _TranscriptionView(presenter: presenter)),
+      body: ScreenBody(
+        child: _TranscriptionView(presenter: presenter, offerUse: offerUse),
+      ),
     );
   }
 }
@@ -58,9 +72,10 @@ class TranscriptionScreen extends ConsumerWidget {
 /// Il corpo della schermata: sceglie cosa disegnare dalla fase e, alla
 /// chiusura, lascia la trascrizione.
 class _TranscriptionView extends StatefulWidget {
-  const _TranscriptionView({required this.presenter});
+  const _TranscriptionView({required this.presenter, required this.offerUse});
 
   final TranscriptionPresenter presenter;
+  final bool offerUse;
 
   @override
   State<_TranscriptionView> createState() => _TranscriptionViewState();
@@ -93,6 +108,7 @@ class _TranscriptionViewState extends State<_TranscriptionView> {
           TranscriptionPhase.finished => _FinishedBody(
             state: state,
             presenter: presenter,
+            offerUse: widget.offerUse,
           ),
         };
       },
@@ -282,17 +298,23 @@ class _RecordingBody extends StatelessWidget {
 }
 
 /// Finita: il testo da copiare, la tastiera per riscriverlo e il pulsante per
-/// una trascrizione nuova.
+/// una trascrizione nuova. Con `offerUse` niente tastiera né riscrittura: il
+/// pulsante per inserire le mosse nella schermata che ha aperto questa.
 ///
 /// Tiene lo stato della tastiera ([NotationInputState]), che parte dal testo
 /// della trascrizione, e l'esito dell'ultima riscrittura. Il testo della
 /// tastiera è dell'utente: una riscrittura accettata non lo cambia, perché è
 /// già quello che l'utente ha scritto.
 class _FinishedBody extends StatefulWidget {
-  const _FinishedBody({required this.state, required this.presenter});
+  const _FinishedBody({
+    required this.state,
+    required this.presenter,
+    required this.offerUse,
+  });
 
   final TranscriptionViewState state;
   final TranscriptionPresenter presenter;
+  final bool offerUse;
 
   @override
   State<_FinishedBody> createState() => _FinishedBodyState();
@@ -331,6 +353,11 @@ class _FinishedBodyState extends State<_FinishedBody> {
     setState(() => _result = result);
   }
 
+  /// Chiude la schermata dando il testo della trascrizione.
+  void _use() {
+    Navigator.of(context).pop(widget.state.text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
@@ -364,25 +391,38 @@ class _FinishedBodyState extends State<_FinishedBody> {
             emptyText: AppStrings.transcriptionEmpty,
             copyable: true,
           ),
-          const SizedBox(height: AppSpacing.medium),
-          const Text(AppStrings.transcriptionRewriteHint),
-          const SizedBox(height: AppSpacing.small),
-          NotationInput(
-            state: _notation,
-            label: AppStrings.transcriptionKeyboardLabel,
-          ),
-          const SizedBox(height: AppSpacing.medium),
-          FilledButton(
-            key: _rewriteKey,
-            onPressed: _apply,
-            child: const Text(AppStrings.transcriptionRewrite),
-          ),
-          if (message != null) ...[
+          if (widget.offerUse) ...[
+            if (state.text.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.medium),
+              const Text(AppStrings.transcriptionUseHint),
+              const SizedBox(height: AppSpacing.small),
+              FilledButton(
+                key: _useKey,
+                onPressed: _use,
+                child: const Text(AppStrings.transcriptionUse),
+              ),
+            ],
+          ] else ...[
+            const SizedBox(height: AppSpacing.medium),
+            const Text(AppStrings.transcriptionRewriteHint),
             const SizedBox(height: AppSpacing.small),
-            if (result == RewriteResult.accepted)
-              Text(message, key: _resultKey, textAlign: TextAlign.center)
-            else
-              _Notice(message, key: _resultKey),
+            NotationInput(
+              state: _notation,
+              label: AppStrings.transcriptionKeyboardLabel,
+            ),
+            const SizedBox(height: AppSpacing.medium),
+            FilledButton(
+              key: _rewriteKey,
+              onPressed: _apply,
+              child: const Text(AppStrings.transcriptionRewrite),
+            ),
+            if (message != null) ...[
+              const SizedBox(height: AppSpacing.small),
+              if (result == RewriteResult.accepted)
+                Text(message, key: _resultKey, textAlign: TextAlign.center)
+              else
+                _Notice(message, key: _resultKey),
+            ],
           ],
           const SizedBox(height: AppSpacing.medium),
           OutlinedButton(
