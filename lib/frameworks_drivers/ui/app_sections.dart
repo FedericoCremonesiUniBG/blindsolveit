@@ -63,9 +63,10 @@ final class AppSection {
 /// trascrizione in corso. La sezione delle setup moves e degli algoritmi (card
 /// #75) ha la stessa struttura: l'elenco e la modifica di una voce non hanno
 /// collegamenti ad altre sezioni, e la modifica apre solo la trascrizione per
-/// scrivere le mosse dal cubo; l'esercizio che si apre da lì (una sola
-/// modalità: si eseguono le mosse sul cubo connesso e l'app le controlla) ha
-/// la stessa struttura, e per connettere il cubo bisogna uscirne. I test di
+/// scrivere le mosse dal cubo; la scelta dell'ambito dell'esercizio e
+/// l'esercizio che si apre da lì (si eseguono le mosse sul cubo connesso e
+/// l'app le controlla) hanno la stessa struttura, e per connettere il cubo
+/// bisogna uscirne. I test di
 /// `one_activity_rule_test.dart`, di
 /// `transcription_screen_test.dart`, di `setup_moves_screen_test.dart` e di
 /// `setup_moves_exercise_screen_test.dart` fissano la parte di navigazione.

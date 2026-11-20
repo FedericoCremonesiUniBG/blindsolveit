@@ -9,8 +9,8 @@ import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/setup_moves_providers.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_presenter.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
-import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/orientation_preference.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
@@ -20,6 +20,9 @@ import '../../fixtures/quarter_turns.dart';
 import '../../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
+
+/// L'ambito che i test usano se non ne dicono un altro.
+const _edges = ExerciseCategory.edges;
 
 void main() {
   late FakeCubeConnection connection;
@@ -39,14 +42,18 @@ void main() {
       ],
     );
     // L'esercizio resta in vita come con la schermata aperta.
-    container.listen(setupMovesExercisePresenterProvider, (previous, next) {});
+    container.listen(
+      setupMovesExercisePresenterProvider(_edges),
+      (previous, next) {},
+    );
   });
 
-  SetupMovesExercise exerciseNow() =>
-      container.read(setupMovesExerciseProvider);
+  SetupMovesExercise exerciseNow([ExerciseCategory category = _edges]) =>
+      container.read(setupMovesExerciseProvider(category));
 
-  SetupMovesExercisePresenter presenterNow() =>
-      container.read(setupMovesExercisePresenterProvider);
+  SetupMovesExercisePresenter presenterNow([
+    ExerciseCategory category = _edges,
+  ]) => container.read(setupMovesExercisePresenterProvider(category));
 
   Future<void> connectCube() async {
     await container.read(connectionManagerProvider).connect(_cube);
@@ -71,15 +78,46 @@ void main() {
 
       final question = exercise.question;
       expect(question, isNotNull);
-      expect(preference.current.algorithmOf(question!.entry)!.isEmpty, isFalse);
+      expect(question!.alternatives, isNotEmpty);
       expect(exercise.correct, 0);
       expect(exercise.answered, 0);
     });
 
-    test('la domanda è una voce dei dati di default', () {
-      final exercise = exerciseNow();
+    test("ogni ambito dà un esercizio con le domande dell'ambito", () {
+      for (final category in ExerciseCategory.values) {
+        container.listen(
+          setupMovesExerciseProvider(category),
+          (previous, next) {},
+        );
 
-      expect(defaultSetupMovesData.entries, contains(exercise.question!.entry));
+        final exercise = exerciseNow(category);
+
+        expect(exercise.category, category);
+        final entries = [
+          for (final question in ExerciseQuestion.of(
+            preference.current,
+            category,
+          ))
+            question.entry,
+        ];
+        expect(entries, contains(exercise.question!.entry));
+      }
+    });
+
+    test('ambiti diversi danno esercizi diversi', () {
+      container.listen(
+        setupMovesExerciseProvider(ExerciseCategory.corners),
+        (previous, next) {},
+      );
+
+      final edges = exerciseNow(ExerciseCategory.edges);
+      final corners = exerciseNow(ExerciseCategory.corners);
+
+      expect(corners, isNot(same(edges)));
+    });
+
+    test('lo stesso ambito, finché è aperto, dà lo stesso esercizio', () {
+      expect(exerciseNow(), same(exerciseNow()));
     });
 
     test("tiene il cubo come l'orientamento scelto per i tentativi", () {
@@ -88,7 +126,7 @@ void main() {
         front: Face.front,
       );
       orientation.choose(yellowTop);
-      container.invalidate(setupMovesExerciseProvider);
+      container.invalidate(setupMovesExerciseProvider(_edges));
 
       expect(exerciseNow().orientation, yellowTop);
     });
@@ -104,10 +142,11 @@ void main() {
       ]);
     });
 
-    test('le mosse eseguite come quelle in uso sono giuste', () async {
+    test('lo scambio eseguito come quello in uso è giusto', () async {
       await connectCube();
       final exercise = exerciseNow();
-      await performWritten(exercise.question!.notations.first);
+      final alternative = exercise.question!.alternatives.first;
+      await performWritten(alternative.written.toString());
 
       expect(exercise.check(), ExerciseOutcome.correct);
       expect(exercise.correct, 1);
@@ -124,18 +163,19 @@ void main() {
       preference.replace(data);
       // La domanda si sceglie quando l'esercizio nasce: ne serve uno nuovo,
       // creato dopo il cambio delle mosse.
-      container.invalidate(setupMovesExerciseProvider);
+      container.invalidate(setupMovesExerciseProvider(_edges));
       final exercise = exerciseNow();
-      await performWritten('R U');
+      final alternative = exercise.question!.alternatives.first;
+      await performWritten(alternative.written.toString());
 
       expect(exercise.check(), ExerciseOutcome.correct);
-      expect(exercise.question!.notations, ['R U']);
+      expect(alternative.algorithm, SetupAlgorithm.parse('R U'));
     });
 
     test('un nuovo uso dà un esercizio nuovo e riparte da zero', () {
       final first = exerciseNow();
       first.reveal();
-      container.invalidate(setupMovesExerciseProvider);
+      container.invalidate(setupMovesExerciseProvider(_edges));
 
       final second = exerciseNow();
 
@@ -149,7 +189,7 @@ void main() {
       var done = false;
       exercise.changes.listen((_) {}, onDone: () => done = true);
 
-      container.invalidate(setupMovesExerciseProvider);
+      container.invalidate(setupMovesExerciseProvider(_edges));
       await settle();
       connection.emitMove(const TimedMove(Move(Face.up, Turn.clockwise), 2));
       await settle();
@@ -163,14 +203,28 @@ void main() {
     test('dà un presenter sopra lo stesso esercizio', () {
       final presenter = presenterNow();
 
+      expect(presenter.state.category, _edges);
       expect(presenter.state.entry, exerciseNow().question!.entry);
       expect(presenter.state.answered, 0);
+    });
+
+    test("ogni ambito ha il suo presenter, con l'ambito nello stato", () {
+      container.listen(
+        setupMovesExercisePresenterProvider(ExerciseCategory.algorithms),
+        (previous, next) {},
+      );
+
+      final presenter = presenterNow(ExerciseCategory.algorithms);
+
+      expect(presenter, isNot(same(presenterNow())));
+      expect(presenter.state.category, ExerciseCategory.algorithms);
     });
 
     test("il controllo del presenter vale per l'esercizio", () async {
       await connectCube();
       final presenter = presenterNow();
-      await performWritten(exerciseNow().question!.notations.first);
+      final alternative = exerciseNow().question!.alternatives.first;
+      await performWritten(alternative.written.toString());
 
       presenter.check();
 
@@ -183,7 +237,7 @@ void main() {
       first.reveal();
       // A schermata chiusa l'esercizio e il presenter si chiudono insieme:
       // chiudere l'esercizio chiude anche il presenter che ne dipende.
-      container.invalidate(setupMovesExerciseProvider);
+      container.invalidate(setupMovesExerciseProvider(_edges));
 
       final second = presenterNow();
 
@@ -195,7 +249,7 @@ void main() {
       var done = false;
       presenterNow().changes.listen((_) {}, onDone: () => done = true);
 
-      container.invalidate(setupMovesExercisePresenterProvider);
+      container.invalidate(setupMovesExercisePresenterProvider(_edges));
       await settle();
       await settle();
 

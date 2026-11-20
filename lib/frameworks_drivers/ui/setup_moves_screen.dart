@@ -7,7 +7,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_edit_screen.dart';
-import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_choice_screen.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_view_state.dart';
 import 'package:blindsolveit/use_cases/setup_moves_editor.dart';
 
@@ -16,7 +16,8 @@ ValueKey<String> setupMovesRowKey(SetupMovesEntry entry) => ValueKey(
   'setup-row-${entry.kind.name}-${entry.letter ?? ''}-${entry.variant}',
 );
 
-/// La chiave del pulsante che apre l'esercizio, per ritrovarlo nei test.
+/// La chiave del pulsante che apre la scelta dell'esercizio, per ritrovarlo
+/// nei test.
 const setupExerciseOpenKey = ValueKey('setup-exercise-open');
 
 /// La sezione delle setup moves e degli algoritmi: l'elenco delle mosse che
@@ -98,10 +99,10 @@ class _SetupMovesList extends StatelessWidget {
     );
   }
 
-  /// Apre l'esercizio sopra l'elenco.
+  /// Apre la scelta dell'esercizio sopra l'elenco.
   void _openExercise(BuildContext context) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const SetupMovesExerciseScreen()),
+      MaterialPageRoute(builder: (_) => const SetupMovesExerciseChoiceScreen()),
     );
   }
 }

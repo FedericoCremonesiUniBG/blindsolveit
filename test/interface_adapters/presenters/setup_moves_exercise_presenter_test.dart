@@ -2,15 +2,17 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
-import 'package:blindsolveit/entities/setup_algorithm.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_view_state.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
+import 'package:blindsolveit/use_cases/exercise_report.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
@@ -18,12 +20,17 @@ import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 import '../../fixtures/fake_cube_connection.dart';
 import '../../fixtures/move_text.dart';
 import '../../fixtures/quarter_turns.dart';
+import '../../fixtures/setup_moves_data_of.dart';
 import '../../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
+const _edgeA = SetupMovesEntry.edgeSetup('A');
 const _edgeL = SetupMovesEntry.edgeSetup('L');
-const _shortcutA = SetupMovesEntry.edgeShortcut('A', 0);
+const _cornerG = SetupMovesEntry.cornerSetup('G');
+
+/// Lo scambio completo della lettera L degli spigoli.
+const _edgeSwapL = "L' $defaultEdgeAlgorithm L";
 
 void main() {
   late FakeCubeConnection connection;
@@ -34,29 +41,37 @@ void main() {
   late List<SetupMovesExerciseViewState> states;
   late StreamSubscription<SetupMovesExerciseViewState> subscription;
 
-  /// Un esercizio la cui prima domanda è [first] e le seguenti sono sempre la
-  /// prima possibile; [orientation] è come si tiene il cubo.
+  /// Un esercizio dell'[category] la cui prima domanda è [first] e le seguenti
+  /// sono sempre la prima possibile; [orientation] è come si tiene il cubo.
   void startWith(
     SetupMovesEntry first, {
+    ExerciseCategory category = ExerciseCategory.edges,
     Orientation orientation = Orientation.standard,
   }) {
     var calls = 0;
     exercise = SetupMovesExercise(
       manager,
       () => data,
+      category: category,
       initialOrientation: orientation,
       nextInt: (max) {
         calls++;
         if (calls > 1) {
           return 0;
         }
-        final questions = SetupMovesExercise.questionsOf(data);
+        final questions = ExerciseQuestion.of(data, category);
         return questions.indexWhere((question) => question.entry == first);
       },
     );
     presenter = SetupMovesExercisePresenter(exercise);
     states = [];
     subscription = presenter.changes.listen(states.add);
+  }
+
+  Future<void> stop() async {
+    await subscription.cancel();
+    await presenter.dispose();
+    await exercise.dispose();
   }
 
   setUp(() {
@@ -67,9 +82,7 @@ void main() {
   });
 
   tearDown(() async {
-    await subscription.cancel();
-    await presenter.dispose();
-    await exercise.dispose();
+    await stop();
     await manager.dispose();
   });
 
@@ -89,12 +102,13 @@ void main() {
   }
 
   group('SetupMovesExercisePresenter: stato', () {
-    test("all'inizio mostra la domanda senza le mosse in uso", () {
+    test("all'inizio mostra la domanda senza il resoconto", () {
       final state = presenter.state;
 
+      expect(state.category, ExerciseCategory.edges);
       expect(state.entry, _edgeL);
       expect(state.outcome, isNull);
-      expect(state.expected, isEmpty);
+      expect(state.report, isNull);
       expect(state.performed, '');
       expect(state.performedCount, 0);
       expect(state.orientation, Orientation.standard);
@@ -104,6 +118,14 @@ void main() {
       expect(state.answered, 0);
     });
 
+    test("l'ambito è quello dell'esercizio", () async {
+      await stop();
+      startWith(_cornerG, category: ExerciseCategory.corners);
+
+      expect(presenter.state.category, ExerciseCategory.corners);
+      expect(presenter.state.entry, _cornerG);
+    });
+
     test('le mosse eseguite sul cubo compaiono man mano', () async {
       await connectCube();
 
@@ -111,7 +133,7 @@ void main() {
 
       expect(presenter.state.performed, 'R U');
       expect(presenter.state.performedCount, 2);
-      expect(presenter.state.expected, isEmpty);
+      expect(presenter.state.report, isNull);
     });
 
     test('il cubo connesso si vede nello stato', () async {
@@ -127,31 +149,36 @@ void main() {
         top: Face.down,
         front: Face.front,
       );
-      await subscription.cancel();
-      await presenter.dispose();
-      await exercise.dispose();
+      await stop();
       startWith(_edgeL, orientation: yellowTop);
 
       expect(presenter.state.orientation, yellowTop);
     });
 
-    test('dopo un controllo giusto mostra esito, mosse e punteggio', () async {
+    test('un controllo giusto mostra esito, resoconto e punteggio', () async {
       await connectCube();
-      await perform("L'");
+      await perform(_edgeSwapL);
 
       final outcome = presenter.check();
 
       expect(outcome, ExerciseOutcome.correct);
       final state = presenter.state;
       expect(state.outcome, ExerciseOutcome.correct);
-      expect(state.expected, ["L'"]);
-      expect(state.performed, "L'");
+      expect(state.report!.performed, [
+        const ExerciseLine(part: BlockPart.setup, text: "L'"),
+        const ExerciseLine(
+          part: BlockPart.algorithm,
+          text: defaultEdgeAlgorithm,
+        ),
+        const ExerciseLine(part: BlockPart.undo, text: 'L'),
+      ]);
+      expect(state.report!.saved, hasLength(1));
       expect(state.isAnswered, isTrue);
       expect(state.correct, 1);
       expect(state.answered, 1);
     });
 
-    test('dopo un errore mostra anche le mosse eseguite', () async {
+    test('un errore non divide le mosse eseguite nel resoconto', () async {
       await connectCube();
       await perform('R2 U2');
 
@@ -159,22 +186,20 @@ void main() {
 
       final state = presenter.state;
       expect(state.outcome, ExerciseOutcome.wrong);
-      expect(state.expected, ["L'"]);
-      expect(state.performed, 'R2 U2');
+      expect(state.report!.performed, const [ExerciseLine(text: 'R2 U2')]);
+      expect(state.report!.saved, hasLength(1));
       expect(state.correct, 0);
       expect(state.answered, 1);
     });
 
-    test('una voce con alternative le mostra tutte, dopo la risposta', () {
-      startWith(_shortcutA);
+    test('una lettera con più modi li mostra tutti dopo la risposta', () async {
+      await stop();
+      startWith(_edgeA);
 
-      expect(presenter.state.expected, isEmpty);
+      expect(presenter.state.report, isNull);
       presenter.reveal();
 
-      expect(presenter.state.expected, [
-        for (final notation in defaultEdgeShortcuts['A']!)
-          SetupAlgorithm.parse(notation).toString(),
-      ]);
+      expect(presenter.state.report!.saved, hasLength(3));
     });
 
     test('con le mosse mostrate non ci sono mosse eseguite', () {
@@ -182,27 +207,19 @@ void main() {
 
       final state = presenter.state;
       expect(state.outcome, ExerciseOutcome.revealed);
-      expect(state.expected, ["L'"]);
+      expect(state.report!.performed, isEmpty);
+      expect(state.report!.saved, hasLength(1));
       expect(state.performedCount, 0);
       expect(state.answered, 1);
     });
 
     test('con nessuna voce possibile la domanda manca', () async {
-      final empty = SetupAlgorithm.parse('');
-      data = SetupMovesData(
-        edgeSetups: const {},
-        cornerSetups: const {},
-        edgeShortcuts: const {},
-        edgeAlgorithm: empty,
-        cornerAlgorithm: empty,
-        parityAlgorithms: [empty],
-      );
-      await subscription.cancel();
-      await presenter.dispose();
-      await exercise.dispose();
+      data = setupMovesDataOf();
+      await stop();
       exercise = SetupMovesExercise(
         manager,
         () => data,
+        category: ExerciseCategory.edges,
         nextInt: (_) => fail('Nessuna domanda da scegliere'),
       );
       presenter = SetupMovesExercisePresenter(exercise);
@@ -210,7 +227,7 @@ void main() {
       subscription = presenter.changes.listen(states.add);
 
       expect(presenter.state.entry, isNull);
-      expect(presenter.state.expected, isEmpty);
+      expect(presenter.state.report, isNull);
       expect(presenter.check(), isNull);
     });
   });
@@ -239,7 +256,7 @@ void main() {
 
     test('next dopo la risposta dà una domanda nuova e aperta', () async {
       await connectCube();
-      await perform("L'");
+      await perform(_edgeSwapL);
       presenter.check();
 
       presenter.next();
@@ -248,7 +265,7 @@ void main() {
       expect(state.isAnswered, isFalse);
       expect(state.entry, isNot(_edgeL));
       expect(state.performed, '');
-      expect(state.expected, isEmpty);
+      expect(state.report, isNull);
       expect(state.correct, 1);
     });
 
@@ -272,7 +289,7 @@ void main() {
       presenter.check();
       await settle();
       expect(states, hasLength(2));
-      expect(states.last.outcome, ExerciseOutcome.correct);
+      expect(states.last.outcome, ExerciseOutcome.wrong);
       presenter.next();
       await settle();
 

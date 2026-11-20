@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/setup_algorithm.dart';
-import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/frameworks_drivers/app/setup_moves_providers.dart';
@@ -16,38 +15,72 @@ import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_screen.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_presenter.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
-import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
 
 import '../../fixtures/fake_cube_connection.dart';
 import '../../fixtures/move_text.dart';
 import '../../fixtures/quarter_turns.dart';
+import '../../fixtures/setup_moves_data_of.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
+const _edgeA = SetupMovesEntry.edgeSetup('A');
 const _edgeL = SetupMovesEntry.edgeSetup('L');
-const _shortcutA = SetupMovesEntry.edgeShortcut('A', 0);
+const _cornerG = SetupMovesEntry.cornerSetup('G');
+const _edgeAlgorithm = SetupMovesEntry.edgeAlgorithm();
 const _parity = SetupMovesEntry.parityAlgorithm(0);
 
 const _scoreKey = ValueKey('setup-exercise-score');
 const _questionKey = ValueKey('setup-exercise-question');
 const _noticeKey = ValueKey('setup-exercise-cube-notice');
 const _holdKey = ValueKey('setup-exercise-hold');
+const _promptKey = ValueKey('setup-exercise-prompt');
 const _countKey = ValueKey('setup-exercise-count');
 const _performedKey = ValueKey('setup-exercise-performed');
 const _checkKey = ValueKey('setup-exercise-check');
 const _retryKey = ValueKey('setup-exercise-retry');
 const _revealKey = ValueKey('setup-exercise-reveal');
 const _resultKey = ValueKey('setup-exercise-result');
-const _expectedKey = ValueKey('setup-exercise-expected');
+const _performedHeadingKey = ValueKey('setup-exercise-performed-heading');
+const _noPerformedKey = ValueKey('setup-exercise-no-performed');
+const _savedHeadingKey = ValueKey('setup-exercise-saved-heading');
+const _conventionKey = ValueKey('setup-exercise-convention');
 const _nextKey = ValueKey('setup-exercise-next');
 const _noneKey = ValueKey('setup-exercise-none');
+
+/// Le righe del resoconto dello scambio della lettera L e della lettera A
+/// degli spigoli e della lettera G degli angoli: setup, algoritmo e undo.
+const _swapL = ['Setup: R U', 'Algoritmo: F', "Undo setup: U' R'"];
+const _swapA = ['Setup: U', 'Algoritmo: F', "Undo setup: U'"];
+const _swapG = ['Setup: U', 'Algoritmo: R', "Undo setup: U'"];
 
 /// Una sequenza scritta con una wide, e ciò che il cubo comunica eseguendola.
 const _wide = "Uw R U R' U' Uw'";
 const _wideOnCube = "D B U B' U' D'";
+
+/// Dei dati con poche mosse facili da eseguire. Lo scambio della lettera L
+/// degli spigoli è `R U`, `F` e `U' R'`; quello della lettera A è `U`, `F` e
+/// `U'`, oppure `B D` o `D B`; quello della lettera G degli angoli è `U`, `R`
+/// e `U'`. I soli algoritmi sono `F`, `R` e la parità `D` o `B`.
+SetupMovesPreference _preference() {
+  final preference = SetupMovesPreference();
+  preference.replace(
+    setupMovesDataOf(
+      edgeSetups: {'A': 'U', 'L': 'R U'},
+      edgeShortcuts: {
+        'A': ['B D', 'D B'],
+      },
+      edgeAlgorithm: 'F',
+      cornerSetups: {'G': 'U'},
+      cornerAlgorithm: 'R',
+      parity: ['D', 'B'],
+    ),
+  );
+  return preference;
+}
 
 void main() {
   late FakeCubeConnection connection;
@@ -60,12 +93,7 @@ void main() {
     connection = FakeCubeConnection();
     manager = ConnectionManager(connection);
     addTearDown(manager.dispose);
-    preference = SetupMovesPreference();
-    // La voce che l'esercizio chiede per prima ha due mosse facili da
-    // eseguire.
-    preference.replace(
-      preference.current.replaced(_edgeL, SetupAlgorithm.parse('R U')),
-    );
+    preference = _preference();
   });
 
   Future<void> connectCube(WidgetTester tester) async {
@@ -73,12 +101,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// L'esercizio che chiede per prima la voce [first] e poi, a ogni domanda,
-  /// la prima voce possibile diversa dalla precedente. Con [connected] il
-  /// cubo finto è già connesso.
+  /// L'esercizio dell'[category] che chiede per prima la voce [first] e poi, a
+  /// ogni domanda, la prima voce possibile diversa dalla precedente. Con
+  /// [connected] il cubo finto è già connesso.
   Future<void> showExercise(
     WidgetTester tester, {
     SetupMovesEntry first = _edgeL,
+    ExerciseCategory category = ExerciseCategory.edges,
     Orientation orientation = Orientation.standard,
     bool connected = true,
   }) async {
@@ -86,13 +115,14 @@ void main() {
     exercise = SetupMovesExercise(
       manager,
       () => preference.current,
+      category: category,
       initialOrientation: orientation,
       nextInt: (max) {
         calls++;
         if (calls > 1) {
           return 0;
         }
-        final questions = SetupMovesExercise.questionsOf(preference.current);
+        final questions = ExerciseQuestion.of(preference.current, category);
         return questions.indexWhere((question) => question.entry == first);
       },
     );
@@ -104,9 +134,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          setupMovesExercisePresenterProvider.overrideWithValue(presenter),
+          setupMovesExercisePresenterProvider(category)
+              .overrideWithValue(presenter),
         ],
-        child: const MaterialApp(home: SetupMovesExerciseScreen()),
+        child: MaterialApp(home: SetupMovesExerciseScreen(category: category)),
       ),
     );
     await tester.pump();
@@ -135,11 +166,6 @@ void main() {
   Future<void> perform(WidgetTester tester, String notation) =>
       performCube(tester, readMoves(notation));
 
-  /// Le mosse del cubo per la [notation] scritta, con il cubo tenuto come
-  /// nello standard.
-  List<Move> onCube(String notation) =>
-      SetupAlgorithm.parse(notation).toMoveSequence().cubeMoves;
-
   /// Il testo di un widget trovato con la chiave [key].
   String textOf(WidgetTester tester, Key key) =>
       tester.widget<Text>(find.byKey(key)).data!;
@@ -148,16 +174,93 @@ void main() {
   bool isOn(WidgetTester tester, Key key) =>
       tester.widget<ButtonStyleButton>(find.byKey(key)).onPressed != null;
 
+  /// I colori del tema della schermata.
+  ColorScheme colorsOf(WidgetTester tester) =>
+      Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+
+  /// Il testo delle righe del resoconto con le chiavi date da [keyOf], finché
+  /// ce ne sono.
+  List<String> linesOf(
+    WidgetTester tester,
+    ValueKey<String> Function(int index) keyOf,
+  ) {
+    final lines = <String>[];
+    while (find.byKey(keyOf(lines.length)).evaluate().isNotEmpty) {
+      lines.add(textOf(tester, keyOf(lines.length)));
+    }
+    return lines;
+  }
+
+  List<String> performedLines(WidgetTester tester) =>
+      linesOf(tester, setupExercisePerformedLineKey);
+
+  /// Le righe del modo accettato numero [group] da 0 nelle mosse salvate.
+  List<String> savedLines(WidgetTester tester, int group) =>
+      linesOf(tester, (index) => setupExerciseSavedLineKey(group, index));
+
   group('SetupMovesExerciseScreen: domanda', () {
-    testWidgets('mostra il titolo, il punteggio e la domanda', (tester) async {
+    testWidgets('mostra il titolo, la domanda e il punteggio', (tester) async {
       await showExercise(tester);
 
-      expect(find.text(AppStrings.setupExerciseTitle), findsOneWidget);
+      final title = AppStrings.setupExerciseScreenTitle(ExerciseCategory.edges);
+      expect(find.text(title), findsOneWidget);
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 0));
-      expect(find.text(AppStrings.setupExercisePrompt), findsOneWidget);
+      expect(
+        textOf(tester, _promptKey),
+        AppStrings.setupExercisePrompt(ExerciseCategory.edges),
+      );
       expect(
         textOf(tester, _questionKey),
         AppStrings.setupExerciseLabel(_edgeL),
+      );
+    });
+
+    testWidgets('il punteggio sta in fondo, sotto i comandi', (tester) async {
+      await showExercise(tester);
+
+      final score = tester.getTopLeft(find.byKey(_scoreKey)).dy;
+      expect(score, greaterThan(tester.getTopLeft(find.byKey(_revealKey)).dy));
+      expect(score, greaterThan(tester.getTopLeft(find.byKey(_checkKey)).dy));
+      expect(
+        score,
+        greaterThan(tester.getTopLeft(find.byKey(_questionKey)).dy),
+      );
+    });
+
+    testWidgets('per i soli algoritmi chiede un algoritmo', (tester) async {
+      await showExercise(
+        tester,
+        first: _edgeAlgorithm,
+        category: ExerciseCategory.algorithms,
+      );
+
+      final algorithms = ExerciseCategory.algorithms;
+      expect(
+        find.text(AppStrings.setupExerciseScreenTitle(algorithms)),
+        findsOneWidget,
+      );
+      expect(
+        textOf(tester, _promptKey),
+        AppStrings.setupExercisePrompt(algorithms),
+      );
+      expect(
+        textOf(tester, _questionKey),
+        AppStrings.setupExerciseLabel(_edgeAlgorithm),
+      );
+    });
+
+    testWidgets('per gli angoli chiede una lettera degli angoli', (
+      tester,
+    ) async {
+      await showExercise(
+        tester,
+        first: _cornerG,
+        category: ExerciseCategory.corners,
+      );
+
+      expect(
+        textOf(tester, _questionKey),
+        AppStrings.setupExerciseLabel(_cornerG),
       );
     });
 
@@ -189,7 +292,8 @@ void main() {
       expect(isOn(tester, _retryKey), isFalse);
       expect(isOn(tester, _revealKey), isTrue);
       expect(find.byKey(_resultKey), findsNothing);
-      expect(find.byKey(_expectedKey), findsNothing);
+      expect(find.byKey(_performedHeadingKey), findsNothing);
+      expect(find.byKey(_savedHeadingKey), findsNothing);
     });
 
     testWidgets('senza tastiera: si risponde con il cubo', (tester) async {
@@ -261,27 +365,49 @@ void main() {
     });
   });
 
-  group('SetupMovesExerciseScreen: controllo', () {
-    testWidgets('le mosse giuste dicono giusto e mostrano le mosse', (
+  group('SetupMovesExerciseScreen: verdetto e resoconto', () {
+    testWidgets('lo scambio giusto dice giusto e divide le mosse', (
       tester,
     ) async {
       await showExercise(tester);
-      await perform(tester, 'R U');
+      await perform(tester, "R U F U' R'");
 
       await tapKey(tester, _checkKey);
 
       final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
       expect(textOf(tester, _resultKey), right);
-      expect(textOf(tester, _expectedKey), AppStrings.setupExerciseHeading(1));
-      expect(textOf(tester, setupExerciseExpectedLineKey(0)), 'R U');
       expect(
-        textOf(tester, _performedKey),
-        AppStrings.setupExercisePerformed('R U'),
+        textOf(tester, _performedHeadingKey),
+        AppStrings.setupExercisePerformedHeading,
       );
-      expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(1, 1));
+      expect(performedLines(tester), _swapL);
+      expect(
+        textOf(tester, _savedHeadingKey),
+        AppStrings.setupExerciseSavedHeading(1),
+      );
+      expect(savedLines(tester, 0), _swapL);
+      expect(savedLines(tester, 1), isEmpty);
+      expect(find.byKey(_conventionKey), findsNothing);
     });
 
-    testWidgets('le mosse sbagliate dicono sbagliato e mostrano le giuste', (
+    testWidgets('il verdetto giusto è in evidenza, con la spunta', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final colors = colorsOf(tester);
+      final card = tester.widget<Card>(
+        find.ancestor(of: find.byKey(_resultKey), matching: find.byType(Card)),
+      );
+      expect(card.color, colors.primaryContainer);
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byIcon(Icons.cancel), findsNothing);
+    });
+
+    testWidgets('lo scambio sbagliato dice sbagliato e non divide', (
       tester,
     ) async {
       await showExercise(tester);
@@ -291,42 +417,117 @@ void main() {
 
       final wrong = AppStrings.setupExerciseResult(ExerciseOutcome.wrong);
       expect(textOf(tester, _resultKey), wrong);
-      expect(textOf(tester, setupExerciseExpectedLineKey(0)), 'R U');
-      expect(
-        textOf(tester, _performedKey),
-        AppStrings.setupExercisePerformed('U R'),
-      );
+      expect(performedLines(tester), ['U R']);
+      expect(savedLines(tester, 0), _swapL);
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 1));
     });
 
-    testWidgets('dopo il controllo restano solo il risultato e Prossima', (
+    testWidgets('il verdetto sbagliato è in evidenza, con la croce', (
       tester,
     ) async {
       await showExercise(tester);
-      await perform(tester, 'R U');
+      await perform(tester, 'U R');
+
+      await tapKey(tester, _checkKey);
+
+      final colors = colorsOf(tester);
+      final card = tester.widget<Card>(
+        find.ancestor(of: find.byKey(_resultKey), matching: find.byType(Card)),
+      );
+      expect(card.color, colors.errorContainer);
+      expect(find.byIcon(Icons.cancel), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+    });
+
+    testWidgets('il verdetto compare sopra il resoconto', (tester) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final verdict = tester.getTopLeft(find.byKey(_resultKey)).dy;
+      final report = tester.getTopLeft(find.byKey(_performedHeadingKey)).dy;
+      expect(verdict, lessThan(report));
+    });
+
+    testWidgets('il punteggio resta in fondo anche dopo la risposta', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final score = tester.getTopLeft(find.byKey(_scoreKey)).dy;
+      expect(score, greaterThan(tester.getTopLeft(find.byKey(_nextKey)).dy));
+      expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(1, 1));
+    });
+
+    testWidgets('dopo il controllo restano solo il resoconto e Prossima', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
 
       await tapKey(tester, _checkKey);
 
       expect(find.byKey(_checkKey), findsNothing);
       expect(find.byKey(_retryKey), findsNothing);
       expect(find.byKey(_revealKey), findsNothing);
+      expect(find.byKey(_performedKey), findsNothing);
       expect(find.byKey(_nextKey), findsOneWidget);
       expect(find.text(AppStrings.setupExerciseNext), findsOneWidget);
     });
 
-    testWidgets('una wide scritta si esegue con le mosse del cubo', (
+    testWidgets('le mosse wide si salvano diverse da quelle del cubo', (
       tester,
     ) async {
       preference.replace(
-        preference.current.replaced(_edgeL, SetupAlgorithm.parse(_wide)),
+        preference.current.replaced(
+          const SetupMovesEntry.edgeShortcut('A', 0),
+          SetupAlgorithm.parse(_wide),
+        ),
       );
-      await showExercise(tester);
+      await showExercise(tester, first: _edgeA);
       await perform(tester, _wideOnCube);
 
       await tapKey(tester, _checkKey);
 
       final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
       expect(textOf(tester, _resultKey), right);
+      expect(performedLines(tester), ['Algoritmo: $_wideOnCube']);
+      expect(savedLines(tester, 0), ['Algoritmo: $_wide']);
+      expect(find.byKey(_conventionKey), findsOneWidget);
+      expect(
+        textOf(tester, _conventionKey),
+        AppStrings.setupExerciseConvention,
+      );
+    });
+
+    testWidgets("senza wide la nota sulla convenzione non c'è", (tester) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      expect(find.byKey(_conventionKey), findsNothing);
+    });
+
+    testWidgets('una risposta sbagliata non ha la nota sulla convenzione', (
+      tester,
+    ) async {
+      preference.replace(
+        preference.current.replaced(
+          const SetupMovesEntry.edgeShortcut('A', 0),
+          SetupAlgorithm.parse(_wide),
+        ),
+      );
+      await showExercise(tester, first: _edgeA);
+      await perform(tester, 'R U');
+
+      await tapKey(tester, _checkKey);
+
+      expect(find.byKey(_conventionKey), findsNothing);
     });
 
     testWidgets('mostrare le mosse conta come sbagliata', (tester) async {
@@ -336,31 +537,45 @@ void main() {
 
       final shown = AppStrings.setupExerciseResult(ExerciseOutcome.revealed);
       expect(textOf(tester, _resultKey), shown);
-      expect(textOf(tester, setupExerciseExpectedLineKey(0)), 'R U');
-      expect(find.byKey(_performedKey), findsNothing);
+      expect(find.byKey(_noPerformedKey), findsOneWidget);
+      expect(
+        textOf(tester, _noPerformedKey),
+        AppStrings.setupExerciseNoMovesPerformed,
+      );
+      expect(performedLines(tester), isEmpty);
+      expect(savedLines(tester, 0), _swapL);
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 1));
+    });
+
+    testWidgets('mostrare le mosse dopo averne eseguite alcune le riporta', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, 'R U');
+
+      await tapKey(tester, _revealKey);
+
+      expect(performedLines(tester), ['R U']);
+      expect(find.byKey(_noPerformedKey), findsNothing);
     });
 
     testWidgets('dopo il controllo le mosse del cubo non cambiano niente', (
       tester,
     ) async {
       await showExercise(tester);
-      await perform(tester, 'R U');
+      await perform(tester, "R U F U' R'");
       await tapKey(tester, _checkKey);
 
       await perform(tester, 'F');
 
-      expect(
-        textOf(tester, _performedKey),
-        AppStrings.setupExercisePerformed('R U'),
-      );
+      expect(performedLines(tester), _swapL);
     });
 
-    testWidgets('Prossima domanda dà una domanda nuova senza mosse', (
+    testWidgets('Prossima domanda dà una domanda nuova senza resoconto', (
       tester,
     ) async {
       await showExercise(tester);
-      await perform(tester, 'R U');
+      await perform(tester, "R U F U' R'");
       await tapKey(tester, _checkKey);
 
       await tapKey(tester, _nextKey);
@@ -368,14 +583,15 @@ void main() {
       final label = AppStrings.setupExerciseLabel(_edgeL);
       expect(textOf(tester, _questionKey), isNot(label));
       expect(find.byKey(_resultKey), findsNothing);
+      expect(find.byKey(_performedHeadingKey), findsNothing);
       expect(find.byKey(_performedKey), findsNothing);
       expect(isOn(tester, _checkKey), isFalse);
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(1, 1));
     });
 
-    testWidgets('il punteggio somma le domande della sessione', (tester) async {
+    testWidgets('il punteggio somma le domande', (tester) async {
       await showExercise(tester);
-      await perform(tester, 'R U');
+      await perform(tester, "R U F U' R'");
       await tapKey(tester, _checkKey);
       await tapKey(tester, _nextKey);
 
@@ -387,63 +603,98 @@ void main() {
   });
 
   group('SetupMovesExerciseScreen: alternative', () {
-    testWidgets('la scorciatoia si chiede senza variante', (tester) async {
-      await showExercise(tester, first: _shortcutA);
+    testWidgets('una lettera con scorciatoie si chiede senza variante', (
+      tester,
+    ) async {
+      await showExercise(tester, first: _edgeA);
 
       final label = textOf(tester, _questionKey);
-      expect(label, AppStrings.setupExerciseLabel(_shortcutA));
+      expect(label, AppStrings.setupExerciseLabel(_edgeA));
       expect(label.toLowerCase(), isNot(contains('variante')));
     });
 
-    testWidgets('della scorciatoia vale la seconda variante', (tester) async {
-      await showExercise(tester, first: _shortcutA);
-      await perform(tester, defaultEdgeShortcuts['A']![1]);
+    testWidgets('della lettera A vale la sequenza con setup', (tester) async {
+      await showExercise(tester, first: _edgeA);
+      await perform(tester, "U F U'");
 
       await tapKey(tester, _checkKey);
 
       final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
       expect(textOf(tester, _resultKey), right);
+      expect(savedLines(tester, 0), _swapA);
+      expect(savedLines(tester, 1), isEmpty);
     });
 
-    testWidgets('della scorciatoia vale anche la prima variante', (
-      tester,
-    ) async {
-      await showExercise(tester, first: _shortcutA);
-      await performCube(tester, onCube(defaultEdgeShortcuts['A']![0]));
+    testWidgets('della lettera A vale la seconda scorciatoia', (tester) async {
+      await showExercise(tester, first: _edgeA);
+      await perform(tester, 'D B');
 
       await tapKey(tester, _checkKey);
 
       final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
       expect(textOf(tester, _resultKey), right);
+      expect(performedLines(tester), ['Algoritmo: D B']);
+      expect(savedLines(tester, 0), ['Algoritmo: D B']);
+      expect(savedLines(tester, 1), isEmpty);
+      expect(
+        textOf(tester, _savedHeadingKey),
+        AppStrings.setupExerciseSavedHeading(1),
+      );
     });
 
-    testWidgets('dopo la risposta si vedono tutte le alternative', (
+    testWidgets('dopo un errore si vedono tutti i modi accettati', (
       tester,
     ) async {
-      await showExercise(tester, first: _shortcutA);
+      await showExercise(tester, first: _edgeA);
 
       await tapKey(tester, _revealKey);
 
-      expect(textOf(tester, _expectedKey), AppStrings.setupExerciseHeading(2));
-      expect(find.byKey(setupExerciseExpectedLineKey(0)), findsOneWidget);
-      expect(find.byKey(setupExerciseExpectedLineKey(1)), findsOneWidget);
-      expect(find.byKey(setupExerciseExpectedLineKey(2)), findsNothing);
+      expect(
+        textOf(tester, _savedHeadingKey),
+        AppStrings.setupExerciseSavedHeading(3),
+      );
+      expect(savedLines(tester, 0), _swapA);
+      expect(savedLines(tester, 1), ['Algoritmo: B D']);
+      expect(savedLines(tester, 2), ['Algoritmo: D B']);
+      expect(savedLines(tester, 3), isEmpty);
     });
 
     testWidgets('la parità si chiede senza variante e vale ognuna', (
       tester,
     ) async {
-      await showExercise(tester, first: _parity);
+      await showExercise(
+        tester,
+        first: _parity,
+        category: ExerciseCategory.algorithms,
+      );
       final label = textOf(tester, _questionKey);
       expect(label, AppStrings.setupExerciseLabel(_parity));
       expect(label.toLowerCase(), isNot(contains('variante')));
-      await performCube(tester, onCube(defaultParityAlgorithms.last));
+      await perform(tester, 'B');
 
       await tapKey(tester, _checkKey);
 
       final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
       expect(textOf(tester, _resultKey), right);
-      expect(textOf(tester, _expectedKey), AppStrings.setupExerciseHeading(3));
+      expect(performedLines(tester), ['Algoritmo: B']);
+      expect(savedLines(tester, 0), ['Algoritmo: B']);
+    });
+
+    testWidgets("l'angolo G si esegue con setup, algoritmo e annullamento", (
+      tester,
+    ) async {
+      await showExercise(
+        tester,
+        first: _cornerG,
+        category: ExerciseCategory.corners,
+      );
+      await perform(tester, "U R U'");
+
+      await tapKey(tester, _checkKey);
+
+      final right = AppStrings.setupExerciseResult(ExerciseOutcome.correct);
+      expect(textOf(tester, _resultKey), right);
+      expect(performedLines(tester), _swapG);
     });
   });
 
@@ -451,17 +702,7 @@ void main() {
     testWidgets('senza voci con mosse lo dice e non offre i comandi', (
       tester,
     ) async {
-      final empty = SetupAlgorithm.parse('');
-      preference.replace(
-        SetupMovesData(
-          edgeSetups: const {},
-          cornerSetups: const {},
-          edgeShortcuts: const {},
-          edgeAlgorithm: empty,
-          cornerAlgorithm: empty,
-          parityAlgorithms: [empty],
-        ),
-      );
+      preference.replace(setupMovesDataOf());
 
       await showExercise(tester);
 
@@ -470,6 +711,7 @@ void main() {
       expect(find.byKey(_questionKey), findsNothing);
       expect(find.byKey(_checkKey), findsNothing);
       expect(find.byKey(_revealKey), findsNothing);
+      expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 0));
     });
   });
 

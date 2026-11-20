@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/setup_algorithm.dart';
@@ -7,45 +8,59 @@ import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
+import 'package:blindsolveit/use_cases/exercise_report.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
+import 'package:blindsolveit/use_cases/move_transcription_service.dart';
 import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 
 import '../fixtures/fake_cube_connection.dart';
 import '../fixtures/move_text.dart';
 import '../fixtures/quarter_turns.dart';
+import '../fixtures/setup_moves_data_of.dart';
 import '../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
-const _edgeL = SetupMovesEntry.edgeSetup('L');
+const _edgeA = SetupMovesEntry.edgeSetup('A');
+const _edgeC = SetupMovesEntry.edgeSetup('C');
 const _edgeD = SetupMovesEntry.edgeSetup('D');
+const _edgeL = SetupMovesEntry.edgeSetup('L');
+const _cornerG = SetupMovesEntry.cornerSetup('G');
 const _cornerV = SetupMovesEntry.cornerSetup('V');
 const _edgeAlgorithm = SetupMovesEntry.edgeAlgorithm();
-const _shortcutA = SetupMovesEntry.edgeShortcut('A', 0);
+const _cornerAlgorithm = SetupMovesEntry.cornerAlgorithm();
 const _parity = SetupMovesEntry.parityAlgorithm(0);
 
-/// Una sequenza scritta con una wide, e ciò che il cubo comunica eseguendola:
-/// `Uw` arriva come `D`, e le mosse dopo cambiano nome.
-const _wide = "Uw R U R' U' Uw'";
-const _wideOnCube = "D B U B' U' D'";
+/// Lo scambio completo della lettera L degli spigoli e della lettera G degli
+/// angoli: setup, algoritmo e annullamento del setup, senza mosse wide.
+const _edgeSwapL = "L' $defaultEdgeAlgorithm L";
+const _cornerSwapG = "F' $defaultCornerAlgorithm F";
+
+/// Lo scambio della lettera A degli spigoli scritto con le wide (`Lw2 D' L2`,
+/// algoritmo, `L2 D Lw2`) e ciò che il cubo comunica eseguendolo: `Lw2`
+/// arriva come `R2`, e fino alla wide seguente `U` e `D`, `F` e `B` si
+/// scambiano.
+const _edgeSwapAWritten = "Lw2 D' L2 $defaultEdgeAlgorithm L2 D Lw2";
+const _edgeSwapAOnCube =
+    "R2 U' L2 R D R' D' R' B R2 D' R' D' R D R' B' L2 U R2";
 
 /// Giallo in alto e verde davanti: U e D si scambiano, R e L si scambiano.
 Orientation _yellowTop() =>
     Orientation.fromTopAndFront(top: Face.down, front: Face.front);
 
-/// Dei dati dove ogni voce è vuota, tranne [edgeAlgorithm] (se c'è).
-SetupMovesData _almostEmpty({String edgeAlgorithm = ''}) {
-  final empty = SetupAlgorithm.parse('');
-  return SetupMovesData(
-    edgeSetups: const {},
-    cornerSetups: const {},
-    edgeShortcuts: const {},
-    edgeAlgorithm: SetupAlgorithm.parse(edgeAlgorithm),
-    cornerAlgorithm: empty,
-    parityAlgorithms: [empty],
-  );
-}
+/// Le righe di un resoconto, divise in setup, scambio e annullamento.
+List<ExerciseLine> _lines(String setup, String algorithm, String undo) => [
+  ExerciseLine(part: BlockPart.setup, text: setup),
+  ExerciseLine(part: BlockPart.algorithm, text: algorithm),
+  ExerciseLine(part: BlockPart.undo, text: undo),
+];
+
+/// La riga di un algoritmo eseguito da solo.
+List<ExerciseLine> _algorithmLine(String text) => [
+  ExerciseLine(part: BlockPart.algorithm, text: text),
+];
 
 void main() {
   late FakeCubeConnection connection;
@@ -93,29 +108,34 @@ void main() {
     return sequence.toMoveSequence(start: orientation).cubeMoves;
   }
 
-  /// La domanda della voce [entry] tra quelle possibili con i dati di adesso.
-  ExerciseQuestion questionOf(SetupMovesEntry entry) {
-    return SetupMovesExercise.questionsOf(data)
-        .singleWhere((question) => question.entry == entry);
+  /// Le mosse del cubo di [notation], scritte come le vede chi tiene il cubo
+  /// in posizione standard.
+  String onCubeText(String notation) {
+    return MoveTranscriptionService.transcribe(
+      onCube(notation),
+      Orientation.standard,
+    ).join(' ');
   }
 
   /// Un esercizio la cui prima domanda è [first] e le seguenti sono sempre la
   /// prima possibile.
   SetupMovesExercise asking(
     SetupMovesEntry first, {
+    ExerciseCategory category = ExerciseCategory.edges,
     Orientation orientation = Orientation.standard,
   }) {
     var calls = 0;
     final exercise = SetupMovesExercise(
       manager,
       () => data,
+      category: category,
       initialOrientation: orientation,
       nextInt: (max) {
         calls++;
         if (calls > 1) {
           return 0;
         }
-        final questions = SetupMovesExercise.questionsOf(data);
+        final questions = ExerciseQuestion.of(data, category);
         return questions.indexWhere((question) => question.entry == first);
       },
     );
@@ -123,96 +143,52 @@ void main() {
     return exercise;
   }
 
-  group('SetupMovesExercise: le domande possibili', () {
-    test('una domanda per voce, con le varianti raggruppate', () {
-      final withMoves = [
-        for (final entry in data.entries)
-          if (!data.algorithmOf(entry)!.isEmpty) entry,
-      ];
-
-      final questions = SetupMovesExercise.questionsOf(data);
-
-      // La scorciatoia A ha due varianti e la parità tre: tre voci in meno.
-      expect(questions, hasLength(withMoves.length - 3));
-    });
-
-    test('la scorciatoia della lettera A accetta le sue due varianti', () {
-      final question = questionOf(_shortcutA);
-
-      expect(question.notations, [
-        for (final notation in defaultEdgeShortcuts['A']!)
-          SetupAlgorithm.parse(notation).toString(),
-      ]);
-    });
-
-    test('la parità è una domanda sola che accetta tutte le varianti', () {
-      final questions = SetupMovesExercise.questionsOf(data);
-
-      final parity = questions.where(
-        (question) => question.entry.kind == SetupMovesKind.parityAlgorithm,
-      );
-
-      expect(parity, hasLength(1));
-      expect(parity.single.entry, _parity);
-      expect(parity.single.alternatives, hasLength(3));
-    });
-
-    test('le voci senza mosse non fanno domanda', () {
-      final entries = [
-        for (final question in SetupMovesExercise.questionsOf(data))
-          question.entry,
-      ];
-
-      expect(entries, isNot(contains(_edgeD)));
-      expect(entries, isNot(contains(_cornerV)));
-      expect(entries, contains(_edgeL));
-    });
-
-    test('una variante senza mosse non è tra le alternative', () {
-      const second = SetupMovesEntry.parityAlgorithm(1);
-      data = data.replaced(second, SetupAlgorithm.parse(''));
-
-      expect(questionOf(_parity).alternatives, hasLength(2));
-    });
-
-    test('se solo la seconda variante ha mosse la voce si chiede', () {
-      const third = SetupMovesEntry.parityAlgorithm(2);
-      data = data.replaced(_parity, SetupAlgorithm.parse(''));
-      data = data.replaced(third, SetupAlgorithm.parse(''));
-
-      expect(questionOf(_parity).alternatives, hasLength(1));
-    });
-
-    test('senza mosse in nessuna voce non ci sono domande', () {
-      expect(SetupMovesExercise.questionsOf(_almostEmpty()), isEmpty);
-    });
-  });
-
   group('SetupMovesExercise: scelta della domanda', () {
-    test('la prima domanda è tra quelle possibili', () {
+    test("la prima domanda è tra quelle dell'ambito", () {
       var seenMax = -1;
       final exercise = SetupMovesExercise(
         manager,
         () => data,
+        category: ExerciseCategory.edges,
         nextInt: (max) {
           seenMax = max;
           return 0;
         },
       );
       addTearDown(exercise.dispose);
-      final questions = SetupMovesExercise.questionsOf(data);
+      final questions = ExerciseQuestion.of(data, ExerciseCategory.edges);
 
       expect(seenMax, questions.length);
       expect(exercise.question!.entry, questions.first.entry);
       expect(exercise.isAnswered, isFalse);
       expect(exercise.outcome, isNull);
+      expect(exercise.report, isNull);
+    });
+
+    test("ogni ambito chiede le domande dell'ambito", () {
+      for (final category in ExerciseCategory.values) {
+        final exercise = SetupMovesExercise(
+          manager,
+          () => data,
+          category: category,
+          nextInt: (max) => 0,
+        );
+        addTearDown(exercise.dispose);
+
+        expect(exercise.category, category);
+        expect(
+          exercise.question!.entry,
+          ExerciseQuestion.of(data, category).first.entry,
+        );
+      }
     });
 
     test('la domanda seguente è diversa dalla precedente', () {
-      final questions = SetupMovesExercise.questionsOf(data);
+      final questions = ExerciseQuestion.of(data, ExerciseCategory.edges);
       final exercise = SetupMovesExercise(
         manager,
         () => data,
+        category: ExerciseCategory.edges,
         nextInt: (max) => 0,
       );
       addTearDown(exercise.dispose);
@@ -232,10 +208,11 @@ void main() {
     });
 
     test('con una sola domanda possibile si ripete', () {
-      data = _almostEmpty(edgeAlgorithm: 'R U');
+      data = setupMovesDataOf(edgeAlgorithm: 'R U');
       final exercise = SetupMovesExercise(
         manager,
         () => data,
+        category: ExerciseCategory.algorithms,
         nextInt: (max) => 0,
       );
       addTearDown(exercise.dispose);
@@ -258,10 +235,11 @@ void main() {
     });
 
     test('senza domande non si controlla e non si mostra niente', () {
-      data = _almostEmpty();
+      data = setupMovesDataOf();
       final exercise = SetupMovesExercise(
         manager,
         () => data,
+        category: ExerciseCategory.edges,
         nextInt: (_) => fail('Nessuna domanda da scegliere'),
       );
       addTearDown(exercise.dispose);
@@ -333,7 +311,7 @@ void main() {
       expect(exercise.performedCubeMoves, isEmpty);
       expect(exercise.isAnswered, isFalse);
       expect(exercise.answered, 0);
-      await perform("L'");
+      await perform(_edgeSwapL);
       expect(exercise.check(), ExerciseOutcome.correct);
     });
 
@@ -348,7 +326,7 @@ void main() {
       await settle();
 
       expect(exercise.performedCubeMoves, readMoves("L'"));
-      expect(exercise.outcome, ExerciseOutcome.correct);
+      expect(exercise.outcome, ExerciseOutcome.wrong);
       expect(changes, isEmpty);
     });
 
@@ -367,19 +345,48 @@ void main() {
     });
   });
 
-  group('SetupMovesExercise: il controllo', () {
-    test('le stesse mosse eseguite sul cubo sono giuste', () async {
+  group('SetupMovesExercise: il controllo dello scambio completo', () {
+    test('setup, algoritmo e annullamento eseguiti sono giusti', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform(_edgeSwapL);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+      expect(exercise.outcome, ExerciseOutcome.correct);
+      expect(exercise.correct, 1);
+      expect(exercise.answered, 1);
+    });
+
+    test('il solo setup è sbagliato', () async {
       await connectCube();
       final exercise = asking(_edgeL);
       await perform("L'");
 
-      final outcome = exercise.check();
+      expect(exercise.check(), ExerciseOutcome.wrong);
+    });
 
-      expect(outcome, ExerciseOutcome.correct);
-      expect(exercise.outcome, ExerciseOutcome.correct);
-      expect(exercise.isAnswered, isTrue);
-      expect(exercise.correct, 1);
-      expect(exercise.answered, 1);
+    test('il solo algoritmo, senza setup, è sbagliato', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform(defaultEdgeAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
+    });
+
+    test("senza l'annullamento del setup è sbagliato", () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform("L' $defaultEdgeAlgorithm");
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
+    });
+
+    test('un setup diverso è sbagliato', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform("L $defaultEdgeAlgorithm L'");
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
     });
 
     test("senza mosse eseguite non c'è niente da controllare", () {
@@ -390,56 +397,34 @@ void main() {
       expect(exercise.answered, 0);
     });
 
-    test('mosse diverse sono sbagliate', () async {
-      await connectCube();
-      final exercise = asking(_edgeL);
-      await perform('R2 U2');
-
-      final outcome = exercise.check();
-
-      expect(outcome, ExerciseOutcome.wrong);
-      expect(outcome!.isRight, isFalse);
-      expect(exercise.correct, 0);
-      expect(exercise.answered, 1);
-    });
-
-    test('mosse di meno o di più sono sbagliate', () async {
-      await connectCube();
-      data = data.replaced(_edgeL, SetupAlgorithm.parse('R U'));
-      final shorter = asking(_edgeL);
-      await perform('R');
-      expect(shorter.check(), ExerciseOutcome.wrong);
-
-      final longer = asking(_edgeL);
-      await perform('R U R');
-      expect(longer.check(), ExerciseOutcome.wrong);
-    });
-
     test('un mezzo giro è giusto in entrambi i versi', () async {
       await connectCube();
-      data = data.replaced(_edgeL, SetupAlgorithm.parse('R2 U'));
-      final clockwise = asking(_edgeL);
-      await perform('R2 U');
-      expect(clockwise.check(), ExerciseOutcome.correct);
-
-      final counter = asking(_edgeL);
-      await perform('R2 U', half: Turn.counterclockwise);
-      expect(counter.check(), ExerciseOutcome.correct);
-    });
-
-    test('una wide scritta si esegue con le mosse del cubo', () async {
-      await connectCube();
-      data = data.replaced(_edgeL, SetupAlgorithm.parse(_wide));
       final exercise = asking(_edgeL);
-      await perform(_wideOnCube);
+      await perform(_edgeSwapL, half: Turn.counterclockwise);
 
       expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('una lettera con wide si esegue con le mosse del cubo', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      await perform(_edgeSwapAOnCube);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('le mosse scritte con le wide non si eseguono come sono', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      await perform("L2 D' L2 $defaultEdgeAlgorithm L2 D L2");
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
     });
 
     test('il nome delle mosse segue come si tiene il cubo', () async {
       await connectCube();
       final exercise = asking(_edgeL, orientation: _yellowTop());
-      await perform("R'");
+      await performCube(onCube(_edgeSwapL, orientation: _yellowTop()));
 
       expect(exercise.check(), ExerciseOutcome.correct);
     });
@@ -447,7 +432,7 @@ void main() {
     test('cambiando presa le stesse mosse non vanno', () async {
       await connectCube();
       final exercise = asking(_edgeL, orientation: _yellowTop());
-      await perform("L'");
+      await perform(_edgeSwapL);
 
       expect(exercise.check(), ExerciseOutcome.wrong);
     });
@@ -467,53 +452,322 @@ void main() {
       await connectCube();
       final exercise = asking(_edgeL);
       data = data.replaced(_edgeL, SetupAlgorithm.parse('R U'));
-      await perform("L'");
+      await perform(_edgeSwapL);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('la lettera D si esegue con il solo algoritmo', () async {
+      await connectCube();
+      final exercise = asking(_edgeD);
+      await perform(defaultEdgeAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test("l'angolo G si esegue con setup, algoritmo e annullamento", () async {
+      await connectCube();
+      final exercise = asking(_cornerG, category: ExerciseCategory.corners);
+      await perform(_cornerSwapG);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test("il solo algoritmo non basta per l'angolo G", () async {
+      await connectCube();
+      final exercise = asking(_cornerG, category: ExerciseCategory.corners);
+      await perform(defaultCornerAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
+    });
+
+    test("l'angolo V si esegue con il solo algoritmo", () async {
+      await connectCube();
+      final exercise = asking(_cornerV, category: ExerciseCategory.corners);
+      await perform(defaultCornerAlgorithm);
 
       expect(exercise.check(), ExerciseOutcome.correct);
     });
   });
 
   group('SetupMovesExercise: le alternative', () {
-    test('della scorciatoia A vale la seconda variante', () async {
+    test('della lettera A vale la sequenza con le wide', () async {
       await connectCube();
-      final exercise = asking(_shortcutA);
-      await perform(defaultEdgeShortcuts['A']![1]);
+      final exercise = asking(_edgeA);
+      await performCube(onCube(_edgeSwapAWritten));
 
       expect(exercise.check(), ExerciseOutcome.correct);
     });
 
-    test('della scorciatoia A vale la prima variante', () async {
+    test('della lettera A vale la prima Ja', () async {
       await connectCube();
-      final exercise = asking(_shortcutA);
+      final exercise = asking(_edgeA);
       await performCube(onCube(defaultEdgeShortcuts['A']![0]));
 
       expect(exercise.check(), ExerciseOutcome.correct);
     });
 
-    test('di una scorciatoia non vale una mossa diversa', () async {
+    test('della lettera A vale la seconda Ja', () async {
       await connectCube();
-      final exercise = asking(_shortcutA);
-      await perform("R U R' U'");
+      final exercise = asking(_edgeA);
+      await perform(defaultEdgeShortcuts['A']![1]);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('della lettera C vale la Jb', () async {
+      await connectCube();
+      final exercise = asking(_edgeC);
+      await perform(defaultEdgeShortcuts['C']![0]);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('della lettera C vale anche la sequenza con setup', () async {
+      await connectCube();
+      final exercise = asking(_edgeC);
+      await performCube(onCube("Lw2 D L2 $defaultEdgeAlgorithm L2 D' Lw2"));
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test('la Jb non vale per la lettera A', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      await perform(defaultEdgeShortcuts['C']![0]);
 
       expect(exercise.check(), ExerciseOutcome.wrong);
     });
 
-    test('della parità vale ognuna delle tre varianti', () async {
+    test('una scorciatoia con una mossa in più è sbagliata', () async {
       await connectCube();
-      for (final notation in defaultParityAlgorithms) {
-        final exercise = asking(_parity);
-        await performCube(onCube(notation));
-
-        expect(exercise.check(), ExerciseOutcome.correct, reason: notation);
-      }
-    });
-
-    test('di un algoritmo senza varianti vale solo quello', () async {
-      await connectCube();
-      final exercise = asking(_edgeAlgorithm);
-      await performCube(onCube(defaultParityAlgorithms.first));
+      final exercise = asking(_edgeA);
+      await perform("${defaultEdgeShortcuts['A']![1]} U");
 
       expect(exercise.check(), ExerciseOutcome.wrong);
+    });
+
+    for (var variant = 0; variant < 3; variant++) {
+      test('della parità vale la variante ${variant + 1}', () async {
+        await connectCube();
+        final exercise = asking(_parity, category: ExerciseCategory.algorithms);
+        await performCube(onCube(defaultParityAlgorithms[variant]));
+
+        expect(exercise.check(), ExerciseOutcome.correct);
+      });
+    }
+
+    test("dell'algoritmo degli spigoli vale solo quello", () async {
+      await connectCube();
+      final exercise = asking(
+        _edgeAlgorithm,
+        category: ExerciseCategory.algorithms,
+      );
+      await perform(defaultEdgeAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test("dell'algoritmo degli angoli vale quello degli angoli", () async {
+      await connectCube();
+      final exercise = asking(
+        _cornerAlgorithm,
+        category: ExerciseCategory.algorithms,
+      );
+      await perform(defaultCornerAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.correct);
+    });
+
+    test("quello degli spigoli non vale per gli angoli", () async {
+      await connectCube();
+      final exercise = asking(
+        _cornerAlgorithm,
+        category: ExerciseCategory.algorithms,
+      );
+      await perform(defaultEdgeAlgorithm);
+
+      expect(exercise.check(), ExerciseOutcome.wrong);
+    });
+  });
+
+  group('SetupMovesExercise: il resoconto', () {
+    test("prima del controllo il resoconto non c'è", () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform(_edgeSwapL);
+
+      expect(exercise.report, isNull);
+    });
+
+    test('una risposta giusta divide le mosse eseguite', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform(_edgeSwapL);
+
+      exercise.check();
+
+      expect(
+        exercise.report!.performed,
+        _lines("L'", defaultEdgeAlgorithm, 'L'),
+      );
+    });
+
+    test('una risposta giusta dà solo le mosse salvate eseguite', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform(_edgeSwapL);
+
+      exercise.check();
+
+      expect(exercise.report!.saved, [_lines("L'", defaultEdgeAlgorithm, 'L')]);
+      expect(exercise.report!.otherConvention, isFalse);
+    });
+
+    test('con una scorciatoia le salvate sono solo la scorciatoia', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      final shortcut = defaultEdgeShortcuts['A']![1];
+      await perform(shortcut);
+
+      exercise.check();
+
+      final text = SetupAlgorithm.parse(shortcut).toString();
+      expect(exercise.report!.performed, _algorithmLine(text));
+      expect(exercise.report!.saved, [_algorithmLine(text)]);
+      expect(exercise.report!.otherConvention, isFalse);
+    });
+
+    test('con le wide le mosse eseguite e salvate differiscono', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      await perform(_edgeSwapAOnCube);
+
+      exercise.check();
+
+      final report = exercise.report!;
+      expect(
+        report.performed,
+        _lines("R2 U' L2", "R D R' D' R' B R2 D' R' D' R D R' B'", 'L2 U R2'),
+      );
+      expect(report.saved, [
+        _lines("Lw2 D' L2", defaultEdgeAlgorithm, 'L2 D Lw2'),
+      ]);
+      expect(report.otherConvention, isTrue);
+    });
+
+    test('una scorciatoia con x e wide segnala la convenzione', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      final shortcut = defaultEdgeShortcuts['A']![0];
+      await performCube(onCube(shortcut));
+
+      exercise.check();
+
+      final report = exercise.report!;
+      expect(report.performed, _algorithmLine(onCubeText(shortcut)));
+      expect(report.saved, [
+        _algorithmLine(SetupAlgorithm.parse(shortcut).toString()),
+      ]);
+      expect(report.otherConvention, isTrue);
+    });
+
+    test('senza setup il resoconto ha la sola riga dello scambio', () async {
+      await connectCube();
+      final exercise = asking(_edgeD);
+      await perform(defaultEdgeAlgorithm);
+
+      exercise.check();
+
+      final line = _algorithmLine(defaultEdgeAlgorithm);
+      expect(exercise.report!.performed, line);
+      expect(exercise.report!.saved, [line]);
+    });
+
+    test('per gli angoli il resoconto ha le tre parti', () async {
+      await connectCube();
+      final exercise = asking(_cornerG, category: ExerciseCategory.corners);
+      await perform(_cornerSwapG);
+
+      exercise.check();
+
+      final lines = _lines("F'", defaultCornerAlgorithm, 'F');
+      expect(exercise.report!.performed, lines);
+      expect(exercise.report!.saved, [lines]);
+    });
+
+    test('una cancellazione sul confine non divide le mosse', () async {
+      await connectCube();
+      data = data.replaced(_edgeL, SetupAlgorithm.parse("R'"));
+      final exercise = asking(_edgeL);
+      await perform("U R' U' R' F R2 U' R' U' R U R' F' R");
+
+      final outcome = exercise.check();
+
+      expect(outcome, ExerciseOutcome.correct);
+      expect(exercise.report!.performed, const [
+        ExerciseLine(text: "U R' U' R' F R2 U' R' U' R U R' F' R"),
+      ]);
+      expect(exercise.report!.saved, [_lines("R'", defaultEdgeAlgorithm, 'R')]);
+    });
+
+    test('una risposta sbagliata non divide le mosse eseguite', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform("L'");
+
+      exercise.check();
+
+      expect(exercise.report!.performed, const [ExerciseLine(text: "L'")]);
+    });
+
+    test('una risposta sbagliata dà tutti i modi accettati', () async {
+      await connectCube();
+      final exercise = asking(_edgeA);
+      await perform('R U');
+
+      exercise.check();
+
+      final shortcuts = defaultEdgeShortcuts['A']!;
+      final report = exercise.report!;
+      expect(report.saved, [
+        _lines("Lw2 D' L2", defaultEdgeAlgorithm, 'L2 D Lw2'),
+        _algorithmLine(SetupAlgorithm.parse(shortcuts[0]).toString()),
+        _algorithmLine(SetupAlgorithm.parse(shortcuts[1]).toString()),
+      ]);
+      expect(report.otherConvention, isFalse);
+    });
+
+    test('mostrare le mosse senza eseguirne lascia vuote le eseguite', () {
+      final exercise = asking(_edgeL);
+
+      exercise.reveal();
+
+      expect(exercise.report!.performed, isEmpty);
+      expect(exercise.report!.saved, [_lines("L'", defaultEdgeAlgorithm, 'L')]);
+    });
+
+    test('mostrare le mosse a metà non divide le eseguite', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform("L' R");
+
+      exercise.reveal();
+
+      expect(exercise.report!.performed, const [ExerciseLine(text: "L' R")]);
+      expect(exercise.report!.otherConvention, isFalse);
+    });
+
+    test('la domanda nuova toglie il resoconto', () async {
+      await connectCube();
+      final exercise = asking(_edgeL);
+      await perform("L'");
+      exercise.check();
+      expect(exercise.report, isNotNull);
+
+      exercise.next();
+
+      expect(exercise.report, isNull);
     });
   });
 
@@ -524,10 +778,10 @@ void main() {
       final outcome = exercise.reveal();
 
       expect(outcome, ExerciseOutcome.revealed);
-      expect(outcome!.isRight, isFalse);
+      expect(exercise.outcome, ExerciseOutcome.revealed);
       expect(exercise.isAnswered, isTrue);
-      expect(exercise.correct, 0);
       expect(exercise.answered, 1);
+      expect(exercise.correct, 0);
     });
 
     test('dopo le mosse mostrate non si controlla né si mostra ancora', () {
@@ -542,12 +796,13 @@ void main() {
     test('il punteggio somma le domande della sessione', () async {
       await connectCube();
       final exercise = asking(_edgeL);
-      await perform("L'");
+      await perform(_edgeSwapL);
       exercise.check();
       exercise.next();
       exercise.reveal();
       exercise.next();
-      await performCube(onCube(exercise.question!.notations.first));
+      final written = exercise.question!.alternatives.first.written;
+      await performCube(onCube(written.toString()));
       exercise.check();
 
       expect(exercise.correct, 2);

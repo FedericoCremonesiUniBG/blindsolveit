@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/move_equivalence.dart';
 import 'package:blindsolveit/entities/orientation.dart';
-import 'package:blindsolveit/entities/setup_algorithm.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
-import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/written_move.dart';
+import 'package:blindsolveit/use_cases/block_splitter.dart';
 import 'package:blindsolveit/use_cases/connection_manager.dart';
 import 'package:blindsolveit/use_cases/connection_status.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
+import 'package:blindsolveit/use_cases/exercise_report.dart';
 import 'package:blindsolveit/use_cases/move_transcription_service.dart';
 
 /// L'esito di una domanda dell'esercizio sulle setup moves e sugli algoritmi.
@@ -29,64 +31,46 @@ enum ExerciseOutcome {
   bool get isRight => this == correct;
 }
 
-/// Una domanda dell'esercizio: una voce di cui l'utente deve eseguire le mosse
-/// sul cubo, con tutte le alternative che si accettano.
-///
-/// Le scorciatoie di una stessa lettera e gli algoritmi di parità hanno più
-/// varianti: l'esercizio non ne chiede una in particolare, accetta
-/// qualunque. Le [alternatives] sono perciò tutte le mosse in uso del gruppo
-/// ([entry] ne è il rappresentante, la prima variante).
-final class ExerciseQuestion {
-  /// Crea la domanda di [entry], con le mosse accettate [alternatives].
-  const ExerciseQuestion({required this.entry, required this.alternatives});
-
-  /// La voce chiesta; per un gruppo di varianti, la prima.
-  final SetupMovesEntry entry;
-
-  /// Le mosse accettate, nella forma scritta: una per ogni variante in uso
-  /// che abbia almeno una mossa. Mai vuota.
-  final List<SetupAlgorithm> alternatives;
-
-  /// Le mosse accettate, in notazione.
-  List<String> get notations => [
-    for (final alternative in alternatives) alternative.toString(),
-  ];
-}
-
-/// L'esercizio sulle setup moves e sugli algoritmi, con una sola modalità:
-/// l'utente esegue le mosse sul cubo e l'app controlla che coincidano con
-/// quelle in uso.
+/// L'esercizio sulle setup moves e sugli algoritmi, per un ambito: gli
+/// spigoli, gli angoli oppure i soli algoritmi. L'utente esegue sul cubo lo
+/// scambio completo e l'app controlla che coincida con quello in uso.
 ///
 /// Realizza l'esercizio del componente SetupMovesManager e, come
 /// `MoveTranscriptionService`, ascolta le mosse di [ConnectionManager] senza
 /// conoscere Bluetooth né schermate.
 ///
-/// **Le domande.** Ogni domanda è una voce scelta a caso, mai uguale alla
-/// precedente se ce n'è un'altra. Le voci senza mosse (i setup delle lettere
-/// il cui sticker sta già nel bersaglio) non si chiedono. Le voci con
-/// varianti (le scorciatoie di una lettera, la parità) sono una domanda sola
-/// che accetta qualunque variante: l'utente esegue quella che preferisce e non
-/// gli si chiede mai "la variante 2". Le mosse giuste sono quelle in uso al
-/// momento della domanda.
+/// **Le domande.** Ogni domanda è scelta a caso tra quelle dell'[category],
+/// mai uguale alla precedente se ce n'è un'altra (vedi
+/// `ExerciseQuestion.of`). Per una lettera si esegue lo scambio intero: il
+/// setup, l'algoritmo e l'annullamento del setup, così il cubo resta circa
+/// risolto; le scorciatoie e le varianti della parità si accettano al posto
+/// della sequenza classica, e non si chiede mai una variante in particolare.
+/// Le mosse giuste sono quelle in uso al momento della domanda.
 ///
 /// **Il confronto.** Finché la domanda è aperta le mosse del cubo si
 /// accumulano. Con [check] si confrontano, nella forma del cubo, con quelle di
-/// ogni alternativa, convertita con l'orientamento con cui l'utente tiene il
-/// cubo: bastano le stesse mosse a meno dell'equivalenza di
-/// `MoveEquivalence` (`R R` è `R2`, facce opposte in qualunque ordine).
-/// Come per la trascrizione, il cubo non comunica le rotazioni: non si
-/// controllano.
+/// ogni alternativa, convertita in una volta sola con l'orientamento con cui
+/// l'utente tiene il cubo: bastano le stesse mosse a meno dell'equivalenza di
+/// `MoveEquivalence` (`R R` è `R2`, facce opposte in qualunque ordine). Come
+/// per la trascrizione, il cubo non comunica le rotazioni e non si controllano,
+/// e non si controlla nemmeno lo stato del cubo: se lo scambio è sbagliato il
+/// cubo resta rovinato e l'app non aiuta a rimetterlo a posto.
+///
+/// **Il resoconto.** Chiusa la domanda, [report] mette a confronto le mosse
+/// eseguite sul cubo e quelle salvate in app (vedi `ExerciseReport`).
 ///
 /// Le domande chiuse si contano ([answered]) e quelle giuste anche
-/// ([correct]); i contatori valgono per la sessione e non si salvano.
+/// ([correct]); i contatori valgono per questo esercizio e non si salvano.
 class SetupMovesExercise {
-  /// Crea l'esercizio e sceglie la prima domanda. Le mosse in uso si leggono
-  /// con [_readData] a ogni domanda. [initialOrientation] è come l'utente
-  /// tiene il cubo (di norma la sua preferenza). Con [nextInt] (da 0 escluso
-  /// il massimo) si sceglie tra le domande possibili: senza, a caso.
+  /// Crea l'esercizio dell'[category] e sceglie la prima domanda. Le mosse in
+  /// uso si leggono con [_readData] a ogni domanda. [initialOrientation] è
+  /// come l'utente tiene il cubo (di norma la sua preferenza). Con [nextInt]
+  /// (da 0 escluso il massimo) si sceglie tra le domande possibili: senza, a
+  /// caso.
   SetupMovesExercise(
     this._manager,
     this._readData, {
+    required this.category,
     Orientation initialOrientation = Orientation.standard,
     int Function(int max)? nextInt,
   }) : _orientation = initialOrientation,
@@ -98,6 +82,9 @@ class SetupMovesExercise {
     next();
   }
 
+  /// L'ambito dell'esercizio.
+  final ExerciseCategory category;
+
   final ConnectionManager _manager;
   final SetupMovesData Function() _readData;
   final int Function(int max) _nextInt;
@@ -108,10 +95,11 @@ class SetupMovesExercise {
   final Orientation _orientation;
   ExerciseQuestion? _question;
   ExerciseOutcome? _outcome;
+  ExerciseReport? _report;
   int _correct = 0;
   int _answered = 0;
 
-  /// La domanda in corso, o null se nessuna voce ha mosse da chiedere.
+  /// La domanda in corso, o null se l'ambito non ha niente da chiedere.
   ExerciseQuestion? get question => _question;
 
   /// L'esito della domanda, o null finché è aperta.
@@ -120,6 +108,9 @@ class SetupMovesExercise {
   /// Vero se la domanda in corso è chiusa (con un controllo o mostrando le
   /// mosse).
   bool get isAnswered => _outcome != null;
+
+  /// Il resoconto della domanda chiusa, o null finché è aperta.
+  ExerciseReport? get report => _report;
 
   /// Come l'utente tiene il cubo (di norma la sua preferenza): le mosse
   /// eseguite si scrivono con i nomi che vede lui, e le mosse in uso si
@@ -140,10 +131,10 @@ class SetupMovesExercise {
   /// Quante mosse ha [performedText].
   int get performedCount => _performedWritten.length;
 
-  /// Le risposte giuste della sessione.
+  /// Le risposte giuste dell'esercizio.
   int get correct => _correct;
 
-  /// Le domande chiuse nella sessione, giuste o no.
+  /// Le domande chiuse nell'esercizio, giuste o no.
   int get answered => _answered;
 
   /// Un evento a ogni cambiamento: una mossa, una domanda, un esito, la
@@ -152,37 +143,6 @@ class SetupMovesExercise {
 
   List<FaceMove> get _performedWritten =>
       MoveTranscriptionService.transcribe(_performed, _orientation);
-
-  /// Le domande possibili con le mosse [data]: una per voce, con le varianti
-  /// raggruppate, e solo quelle che hanno almeno una mossa. Nell'ordine in cui
-  /// [SetupMovesData.entries] dà le voci.
-  static List<ExerciseQuestion> questionsOf(SetupMovesData data) {
-    final groups = <String, List<SetupMovesEntry>>{};
-    for (final entry in data.entries) {
-      (groups[_groupOf(entry)] ??= []).add(entry);
-    }
-    final questions = <ExerciseQuestion>[];
-    for (final entries in groups.values) {
-      final alternatives = [
-        for (final entry in entries)
-          if (!data.algorithmOf(entry)!.isEmpty) data.algorithmOf(entry)!,
-      ];
-      if (alternatives.isNotEmpty) {
-        questions.add(
-          ExerciseQuestion(entry: entries.first, alternatives: alternatives),
-        );
-      }
-    }
-    return questions;
-  }
-
-  /// Il gruppo di alternative di [entry]: le varianti di una scorciatoia hanno
-  /// la stessa lettera, quelle della parità sono tutte insieme.
-  static String _groupOf(SetupMovesEntry entry) => switch (entry.kind) {
-    SetupMovesKind.edgeShortcut => 'shortcut-${entry.letter}',
-    SetupMovesKind.parityAlgorithm => 'parity',
-    _ => '${entry.kind.name}-${entry.letter ?? ''}',
-  };
 
   /// Toglie le mosse eseguite finora e lascia la domanda aperta, per
   /// ricominciare. Non fa niente se la domanda è chiusa o non c'è nulla da
@@ -195,18 +155,18 @@ class SetupMovesExercise {
     _notify();
   }
 
-  /// Passa alla domanda seguente: una voce con almeno una mossa, diversa dalla
-  /// precedente se ce n'è un'altra. Non fa nulla finché la domanda in corso
-  /// non è chiusa.
+  /// Passa alla domanda seguente, diversa dalla precedente se ce n'è
+  /// un'altra. Non fa nulla finché la domanda in corso non è chiusa.
   void next() {
     if (_question != null && _outcome == null) {
       return;
     }
-    final candidates = questionsOf(_readData());
+    final candidates = ExerciseQuestion.of(_readData(), category);
     if (candidates.length > 1) {
       candidates.removeWhere((question) => question.entry == _question?.entry);
     }
     _outcome = null;
+    _report = null;
     _performed.clear();
     _question = candidates.isEmpty
         ? null
@@ -222,14 +182,11 @@ class SetupMovesExercise {
     if (question == null || isAnswered || _performed.isEmpty) {
       return null;
     }
-    final matches = question.alternatives.any(
-      (alternative) => alternative
-          .toMoveSequence(start: _orientation)
-          .cubeMoves
-          .isEquivalentTo(_performed),
-    );
-    final outcome = matches ? ExerciseOutcome.correct : ExerciseOutcome.wrong;
-    _close(outcome);
+    final matched = _matching(question);
+    final outcome = matched == null
+        ? ExerciseOutcome.wrong
+        : ExerciseOutcome.correct;
+    _close(outcome, _reportOf(question, matched));
     return outcome;
   }
 
@@ -237,10 +194,11 @@ class SetupMovesExercise {
   /// come sbagliata. Dà [ExerciseOutcome.revealed], o null se non c'è una
   /// domanda aperta.
   ExerciseOutcome? reveal() {
-    if (_question == null || isAnswered) {
+    final question = _question;
+    if (question == null || isAnswered) {
       return null;
     }
-    _close(ExerciseOutcome.revealed);
+    _close(ExerciseOutcome.revealed, _reportOf(question, null));
     return ExerciseOutcome.revealed;
   }
 
@@ -253,8 +211,103 @@ class SetupMovesExercise {
     await _changes.close();
   }
 
-  void _close(ExerciseOutcome outcome) {
+  /// La prima alternativa di [question] che le mosse eseguite eguagliano, o
+  /// null se nessuna.
+  ExerciseSequence? _matching(ExerciseQuestion question) {
+    for (final alternative in question.alternatives) {
+      final cubeMoves = alternative.moveSequence(_orientation).cubeMoves;
+      if (cubeMoves.isEquivalentTo(_performed)) {
+        return alternative;
+      }
+    }
+    return null;
+  }
+
+  /// Il resoconto di [question]: con [matched] la risposta è giusta, senza no.
+  ExerciseReport _reportOf(
+    ExerciseQuestion question,
+    ExerciseSequence? matched,
+  ) {
+    if (matched == null) {
+      return ExerciseReport(
+        performed: _unsplitLines(),
+        saved: [for (final entry in question.alternatives) _linesOf(entry)],
+        otherConvention: false,
+      );
+    }
+    return ExerciseReport(
+      performed: _splitLines(question, matched) ?? _unsplitLines(),
+      saved: [_linesOf(matched)],
+      otherConvention: matched.usesOtherConvention,
+    );
+  }
+
+  /// Le mosse salvate di [sequence], una riga per parte.
+  List<ExerciseLine> _linesOf(ExerciseSequence sequence) {
+    return [
+      for (final (part, algorithm) in sequence.parts)
+        ExerciseLine(part: part, text: algorithm.toString()),
+    ];
+  }
+
+  /// Le mosse eseguite in una riga sola, senza parti; nessuna riga se non ce
+  /// ne sono.
+  List<ExerciseLine> _unsplitLines() {
+    return _performed.isEmpty ? const [] : [ExerciseLine(text: performedText)];
+  }
+
+  /// Le mosse eseguite divise nelle parti di [matched], o null se non si
+  /// riesce a dividerle con certezza.
+  ///
+  /// Si divide con `BlockSplitter`, come nella revisione della solve, e poi
+  /// si controlla che ogni pezzo sia equivalente alla parte del modello: se
+  /// due parti vicine si sono annullate sul confine, o l'utente ha fatto lo
+  /// scambio in un altro ordine, il confronto non regge e le mosse si
+  /// mostrano senza dividerle.
+  List<ExerciseLine>? _splitLines(
+    ExerciseQuestion question,
+    ExerciseSequence matched,
+  ) {
+    final pattern = matched.pattern(question.kind, _orientation);
+    final split = const BlockSplitter().split(pattern, _performed);
+    final model = pattern.moves;
+    final setupEnd = pattern.setupLength;
+    final undoStart = model.length - pattern.undoLength;
+    final performedEnd = split.setup + split.algorithm;
+    final pieces = {
+      BlockPart.setup: (
+        _performed.sublist(0, split.setup),
+        model.sublist(0, setupEnd),
+      ),
+      BlockPart.algorithm: (
+        _performed.sublist(split.setup, performedEnd),
+        model.sublist(setupEnd, undoStart),
+      ),
+      BlockPart.undo: (
+        _performed.sublist(performedEnd),
+        model.sublist(undoStart),
+      ),
+    };
+    final lines = <ExerciseLine>[];
+    for (final MapEntry(key: part, value: (observed, expected))
+        in pieces.entries) {
+      if (!observed.isEquivalentTo(expected)) {
+        return null;
+      }
+      final text = MoveTranscriptionService.transcribe(
+        observed,
+        _orientation,
+      ).join(' ');
+      if (text.isNotEmpty) {
+        lines.add(ExerciseLine(part: part, text: text));
+      }
+    }
+    return lines;
+  }
+
+  void _close(ExerciseOutcome outcome, ExerciseReport report) {
     _outcome = outcome;
+    _report = report;
     _answered++;
     if (outcome.isRight) {
       _correct++;

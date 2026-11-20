@@ -8,53 +8,73 @@ import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_view_state.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
+import 'package:blindsolveit/use_cases/exercise_report.dart';
+import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 
 // Le chiavi dei pezzi della schermata, per ritrovarli nei test.
 const _scoreKey = ValueKey('setup-exercise-score');
 const _questionKey = ValueKey('setup-exercise-question');
 const _noticeKey = ValueKey('setup-exercise-cube-notice');
 const _holdKey = ValueKey('setup-exercise-hold');
+const _promptKey = ValueKey('setup-exercise-prompt');
 const _countKey = ValueKey('setup-exercise-count');
 const _performedKey = ValueKey('setup-exercise-performed');
 const _checkKey = ValueKey('setup-exercise-check');
 const _retryKey = ValueKey('setup-exercise-retry');
 const _revealKey = ValueKey('setup-exercise-reveal');
 const _resultKey = ValueKey('setup-exercise-result');
-const _expectedKey = ValueKey('setup-exercise-expected');
+const _performedHeadingKey = ValueKey('setup-exercise-performed-heading');
+const _noPerformedKey = ValueKey('setup-exercise-no-performed');
+const _savedHeadingKey = ValueKey('setup-exercise-saved-heading');
+const _conventionKey = ValueKey('setup-exercise-convention');
 const _nextKey = ValueKey('setup-exercise-next');
 const _noneKey = ValueKey('setup-exercise-none');
 
-/// La chiave di una riga delle mosse in uso, in numero [index] da 0.
-ValueKey<String> setupExerciseExpectedLineKey(int index) =>
-    ValueKey('setup-exercise-expected-$index');
+/// La chiave di una riga delle mosse eseguite sul cubo nel resoconto, in
+/// numero [index] da 0.
+ValueKey<String> setupExercisePerformedLineKey(int index) =>
+    ValueKey('setup-exercise-performed-line-$index');
 
-/// L'esercizio sulle setup moves e sugli algoritmi, con una sola modalità: si
-/// eseguono le mosse sul cubo e l'app controlla che coincidano con quelle in
-/// uso.
+/// La chiave di una riga delle mosse salvate in app nel resoconto: [group] è
+/// il modo accettato (da 0) e [index] la riga dentro il modo (da 0).
+ValueKey<String> setupExerciseSavedLineKey(int group, int index) =>
+    ValueKey('setup-exercise-saved-line-$group-$index');
+
+/// L'esercizio sulle setup moves e sugli algoritmi di un ambito (spigoli,
+/// angoli o soli algoritmi): si eseguono le mosse sul cubo e l'app controlla
+/// che coincidano con quelle in uso.
 ///
 /// Mostra il nome di una voce ("Spigoli, lettera L") e, man mano che arrivano
-/// dal cubo, le mosse eseguite. L'utente le esegue con il cubo in mano, come
-/// nella solve, e tocca "Controllare": la schermata dice se coincidono con
-/// quelle in uso e le mostra. Le voci con alternative (le scorciatoie di una
-/// lettera, la parità) sono una domanda sola e vale qualunque alternativa:
-/// l'utente fa quella che preferisce. Se sbaglia le mosse può rifarle con
-/// "Ricominciare" senza chiudere la domanda; se non le ricorda può mostrarle,
-/// e la domanda conta come sbagliata. Sopra le domande c'è il punteggio della
-/// sessione, che non si salva.
+/// dal cubo, le mosse eseguite. Per una lettera si esegue lo scambio intero
+/// (setup, algoritmo e annullamento del setup, oppure una scorciatoia), così
+/// il cubo resta circa risolto; per i soli algoritmi, l'algoritmo da solo.
+/// L'utente tocca "Controllare" quando ha finito e la schermata gli dice
+/// subito, in evidenza, "Giusto" o "Sbagliato", poi mette a confronto le mosse
+/// eseguite sul cubo e quelle salvate in app. Se sbaglia le mosse può rifarle
+/// con "Ricominciare" senza chiudere la domanda; se non le ricorda può
+/// mostrarle, e la domanda conta come sbagliata. In fondo c'è il punteggio
+/// dell'insieme di domande, "Giuste: x su y", che non si salva.
 ///
 /// **Una sola attività sulle mosse alla volta.** L'esercizio si apre dalla
-/// sezione delle setup moves e degli algoritmi e usa il cubo connesso: non ha
-/// barra in basso, menu né collegamenti ad altre sezioni o alla schermata di
-/// connessione, quindi per fare altro (anche per connettere il cubo) bisogna
-/// uscire. Uscire chiude l'esercizio.
+/// scelta dell'ambito, a sua volta aperta dalla sezione delle setup moves e
+/// degli algoritmi, e usa il cubo connesso: non ha barra in basso, menu né
+/// collegamenti ad altre sezioni o alla schermata di connessione, quindi per
+/// fare altro (anche per connettere il cubo) bisogna uscire. Uscire chiude
+/// l'esercizio.
 class SetupMovesExerciseScreen extends ConsumerWidget {
-  const SetupMovesExerciseScreen({super.key});
+  const SetupMovesExerciseScreen({required this.category, super.key});
+
+  /// L'ambito esercitato.
+  final ExerciseCategory category;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final presenter = ref.watch(setupMovesExercisePresenterProvider);
+    final presenter = ref.watch(setupMovesExercisePresenterProvider(category));
     return Scaffold(
-      appBar: AppBar(title: const Text(AppStrings.setupExerciseTitle)),
+      appBar: AppBar(
+        title: Text(AppStrings.setupExerciseScreenTitle(category)),
+      ),
       body: ScreenBody(
         child: StreamBuilder<SetupMovesExerciseViewState>(
           stream: presenter.changes,
@@ -87,9 +107,9 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// La schermata: il punteggio, la domanda con le mosse eseguite e, secondo che
-/// abbia avuto risposta o no, i comandi per controllare oppure l'esito con la
-/// domanda seguente.
+/// La schermata: la domanda con le mosse eseguite e, secondo che abbia avuto
+/// risposta o no, i comandi per controllare oppure l'esito con il resoconto e
+/// la domanda seguente. In fondo, il punteggio dell'insieme di domande.
 class _ExerciseView extends StatelessWidget {
   const _ExerciseView({required this.state, required this.presenter});
 
@@ -104,11 +124,6 @@ class _ExerciseView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            AppStrings.setupExerciseScore(state.correct, state.answered),
-            key: _scoreKey,
-          ),
-          const SizedBox(height: AppSpacing.medium),
           if (entry == null)
             const Text(AppStrings.setupExerciseNone, key: _noneKey)
           else ...[
@@ -124,7 +139,10 @@ class _ExerciseView extends StatelessWidget {
               key: _holdKey,
             ),
             const SizedBox(height: AppSpacing.small),
-            const Text(AppStrings.setupExercisePrompt),
+            Text(
+              AppStrings.setupExercisePrompt(state.category),
+              key: _promptKey,
+            ),
             Text(
               AppStrings.setupExerciseLabel(entry),
               key: _questionKey,
@@ -136,6 +154,13 @@ class _ExerciseView extends StatelessWidget {
             else
               _Question(state: state, presenter: presenter),
           ],
+          const SizedBox(height: AppSpacing.large),
+          const Divider(),
+          Text(
+            AppStrings.setupExerciseScore(state.correct, state.answered),
+            key: _scoreKey,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
         ],
       ),
     );
@@ -200,8 +225,9 @@ class _Question extends StatelessWidget {
   }
 }
 
-/// La domanda chiusa: l'esito, le mosse eseguite (se ce ne sono), le mosse in
-/// uso (una riga per alternativa) e "Prossima domanda".
+/// La domanda chiusa: il verdetto in evidenza, il resoconto con le mosse
+/// eseguite sul cubo e quelle salvate in app, la nota sulla convenzione (solo
+/// se serve) e "Prossima domanda".
 class _Answer extends StatelessWidget {
   const _Answer({required this.state, required this.presenter});
 
@@ -210,41 +236,118 @@ class _Answer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final outcome = state.outcome;
+    final report = state.report;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (outcome != null)
-          Text(
-            AppStrings.setupExerciseResult(outcome),
-            key: _resultKey,
-            style: textTheme.titleMedium,
-          ),
-        if (state.performedCount > 0) ...[
-          const SizedBox(height: AppSpacing.small),
-          Text(
-            AppStrings.setupExercisePerformed(state.performed),
-            key: _performedKey,
-          ),
+        if (outcome != null) _Verdict(outcome),
+        if (report != null) ...[
+          const SizedBox(height: AppSpacing.medium),
+          _Report(report),
         ],
-        const SizedBox(height: AppSpacing.small),
-        Text(
-          AppStrings.setupExerciseHeading(state.expected.length),
-          key: _expectedKey,
-        ),
-        for (var i = 0; i < state.expected.length; i++)
-          Text(
-            state.expected[i],
-            key: setupExerciseExpectedLineKey(i),
-            style: textTheme.titleMedium,
-          ),
         const SizedBox(height: AppSpacing.medium),
         FilledButton(
           key: _nextKey,
           onPressed: presenter.next,
           child: const Text(AppStrings.setupExerciseNext),
         ),
+      ],
+    );
+  }
+}
+
+/// Il verdetto, in evidenza: verde per giusto, rosso per sbagliato o per le
+/// mosse mostrate.
+class _Verdict extends StatelessWidget {
+  const _Verdict(this.outcome);
+
+  final ExerciseOutcome outcome;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final right = outcome.isRight;
+    final background = right ? colors.primaryContainer : colors.errorContainer;
+    final foreground = right
+        ? colors.onPrimaryContainer
+        : colors.onErrorContainer;
+    return Card(
+      color: background,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.medium),
+        child: Row(
+          children: [
+            Icon(right ? Icons.check_circle : Icons.cancel, color: foreground),
+            const SizedBox(width: AppSpacing.small),
+            Expanded(
+              child: Text(
+                AppStrings.setupExerciseResult(outcome),
+                key: _resultKey,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: foreground),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Il resoconto: le mosse eseguite sul cubo e le mosse salvate in app, una
+/// riga per parte (setup, algoritmo, undo setup) quando le mosse sono divise.
+class _Report extends StatelessWidget {
+  const _Report(this.report);
+
+  final ExerciseReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          AppStrings.setupExercisePerformedHeading,
+          key: _performedHeadingKey,
+          style: textTheme.titleMedium,
+        ),
+        if (report.performed.isEmpty)
+          const Text(
+            AppStrings.setupExerciseNoMovesPerformed,
+            key: _noPerformedKey,
+          )
+        else
+          for (var i = 0; i < report.performed.length; i++)
+            Text(
+              AppStrings.setupExerciseLine(
+                report.performed[i].part,
+                report.performed[i].text,
+              ),
+              key: setupExercisePerformedLineKey(i),
+            ),
+        const SizedBox(height: AppSpacing.medium),
+        Text(
+          AppStrings.setupExerciseSavedHeading(report.saved.length),
+          key: _savedHeadingKey,
+          style: textTheme.titleMedium,
+        ),
+        for (var group = 0; group < report.saved.length; group++) ...[
+          if (group > 0) const Divider(),
+          for (var i = 0; i < report.saved[group].length; i++)
+            Text(
+              AppStrings.setupExerciseLine(
+                report.saved[group][i].part,
+                report.saved[group][i].text,
+              ),
+              key: setupExerciseSavedLineKey(group, i),
+            ),
+        ],
+        if (report.otherConvention) ...[
+          const SizedBox(height: AppSpacing.medium),
+          const Text(AppStrings.setupExerciseConvention, key: _conventionKey),
+        ],
       ],
     );
   }

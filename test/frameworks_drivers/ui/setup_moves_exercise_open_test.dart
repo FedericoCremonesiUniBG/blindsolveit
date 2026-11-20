@@ -7,8 +7,10 @@ import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_choice_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_screen.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
 
 import '../../fixtures/fake_cube_connection.dart';
@@ -45,8 +47,17 @@ void main() {
     await tester.pump();
   }
 
-  Future<void> openExercise(WidgetTester tester) async {
+  Future<void> openChoice(WidgetTester tester) async {
     await tester.tap(find.byKey(setupExerciseOpenKey));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openExercise(
+    WidgetTester tester, [
+    ExerciseCategory category = ExerciseCategory.edges,
+  ]) async {
+    await openChoice(tester);
+    await tester.tap(find.byKey(setupExerciseCategoryKey(category)));
     await tester.pumpAndSettle();
   }
 
@@ -56,16 +67,52 @@ void main() {
 
       expect(find.byKey(setupExerciseOpenKey), findsOneWidget);
       expect(find.text(AppStrings.setupExerciseOpen), findsOneWidget);
+      expect(find.byType(SetupMovesExerciseChoiceScreen), findsNothing);
       expect(find.byType(SetupMovesExerciseScreen), findsNothing);
     });
 
-    testWidgets("il pulsante apre l'esercizio", (tester) async {
+    testWidgets("il pulsante apre la scelta dell'esercizio", (tester) async {
       await showList(tester);
 
-      await openExercise(tester);
+      await openChoice(tester);
+
+      expect(find.byType(SetupMovesExerciseChoiceScreen), findsOneWidget);
+      expect(find.text(AppStrings.setupExerciseTitle), findsOneWidget);
+      expect(find.byType(SetupMovesExerciseScreen), findsNothing);
+    });
+
+    testWidgets("dalla scelta non si vede l'elenco", (tester) async {
+      await showList(tester);
+
+      await openChoice(tester);
+
+      expect(find.text(AppStrings.setupMovesIntro), findsNothing);
+      expect(find.byKey(setupExerciseOpenKey), findsNothing);
+    });
+
+    testWidgets("tornando dalla scelta si ritrova l'elenco", (tester) async {
+      await showList(tester);
+      await openChoice(tester);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SetupMovesExerciseChoiceScreen), findsNothing);
+      expect(find.byType(SetupMovesScreen), findsOneWidget);
+      expect(find.text(AppStrings.setupMovesIntro), findsOneWidget);
+    });
+
+    testWidgets("scegliere un ambito apre l'esercizio", (tester) async {
+      await showList(tester);
+
+      await openExercise(tester, ExerciseCategory.corners);
 
       expect(find.byType(SetupMovesExerciseScreen), findsOneWidget);
-      expect(find.text(AppStrings.setupExerciseTitle), findsOneWidget);
+      const corners = ExerciseCategory.corners;
+      expect(
+        find.text(AppStrings.setupExerciseScreenTitle(corners)),
+        findsOneWidget,
+      );
     });
 
     testWidgets("dall'esercizio non si vede l'elenco", (tester) async {
@@ -77,7 +124,7 @@ void main() {
       expect(find.byKey(setupExerciseOpenKey), findsNothing);
     });
 
-    testWidgets("tornando dall'esercizio si ritrova l'elenco", (tester) async {
+    testWidgets("tornando dall'esercizio si ritrova la scelta", (tester) async {
       await showList(tester);
       await openExercise(tester);
 
@@ -85,8 +132,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(SetupMovesExerciseScreen), findsNothing);
-      expect(find.byType(SetupMovesScreen), findsOneWidget);
-      expect(find.text(AppStrings.setupMovesIntro), findsOneWidget);
+      expect(find.byType(SetupMovesExerciseChoiceScreen), findsOneWidget);
     });
 
     testWidgets('ogni apertura riparte con il punteggio a zero', (
@@ -103,7 +149,9 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      await openExercise(tester);
+      const edges = ExerciseCategory.edges;
+      await tester.tap(find.byKey(setupExerciseCategoryKey(edges)));
+      await tester.pumpAndSettle();
 
       expect(
         tester.widget<Text>(find.byKey(_scoreKey)).data,
@@ -127,10 +175,10 @@ void main() {
       await tester.tap(find.byKey(_revealKey));
       await tester.pumpAndSettle();
 
-      expect(
-        tester.widget<Text>(find.byKey(setupExerciseExpectedLineKey(0))).data,
-        'R U',
+      final line = tester.widget<Text>(
+        find.byKey(setupExerciseSavedLineKey(0, 0)),
       );
+      expect(line.data, contains('R U'));
     });
   });
 }

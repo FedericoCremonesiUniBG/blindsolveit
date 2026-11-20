@@ -6,8 +6,8 @@ import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 /// Il presenter dell'esercizio sulle setup moves e sugli algoritmi.
 ///
 /// Sta tra la schermata e il [SetupMovesExercise]: traduce la domanda e le
-/// mosse eseguite sul cubo in un [SetupMovesExerciseViewState] (senza le mosse
-/// in uso finché la domanda è aperta) e inoltra i comandi dell'utente:
+/// mosse eseguite sul cubo in un [SetupMovesExerciseViewState] (senza il
+/// resoconto finché la domanda è aperta) e inoltra i comandi dell'utente:
 /// controllare, ricominciare, mostrare le mosse, passare alla domanda
 /// seguente. Le regole del confronto sono dell'esercizio.
 ///
@@ -29,11 +29,10 @@ final class SetupMovesExercisePresenter {
   SetupMovesExerciseViewState get state {
     final question = _exercise.question;
     return SetupMovesExerciseViewState(
+      category: _exercise.category,
       entry: question?.entry,
       outcome: _exercise.outcome,
-      expected: _exercise.isAnswered && question != null
-          ? question.notations
-          : const [],
+      report: _exercise.report,
       performed: _exercise.performedText,
       performedCount: _exercise.performedCount,
       orientation: _exercise.orientation,

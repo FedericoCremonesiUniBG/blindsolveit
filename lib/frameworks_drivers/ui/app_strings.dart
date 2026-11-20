@@ -4,6 +4,8 @@ import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart'
+    show ExerciseCategory;
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
 import 'package:blindsolveit/use_cases/move_transcription_service.dart'
     show RewriteResult;
@@ -538,10 +540,12 @@ abstract final class AppStrings {
   // Esercizio sulle setup moves e sugli algoritmi (card #75)
   static const setupExerciseOpen = 'Esercitarsi';
   static const setupExerciseTitle = 'Esercizio sulle mosse';
-  static const setupExercisePrompt = 'Eseguire sul cubo le mosse di:';
+  static const setupExerciseChoicePrompt =
+      'Scegliere che cosa esercitare con il cubo.';
   static const setupExerciseWaiting =
-      'Eseguire le mosse sul cubo: compariranno qui. Se la voce ha più '
-      'alternative, eseguire quella che si preferisce.';
+      'Eseguire le mosse sul cubo: compariranno qui. Se ci sono più modi '
+      'accettati (per esempio una scorciatoia o una variante), eseguire '
+      'quello che si preferisce.';
   static const setupExerciseCubeNotConnected =
       'Cubo non connesso: connettere il cubo dalla schermata iniziale per '
       'eseguire le mosse.';
@@ -549,7 +553,50 @@ abstract final class AppStrings {
   static const setupExerciseRetry = 'Ricominciare';
   static const setupExerciseReveal = 'Mostrare le mosse';
   static const setupExerciseNext = 'Prossima domanda';
-  static const setupExerciseNone = 'Nessuna voce ha mosse da chiedere.';
+  static const setupExerciseNone =
+      'Nessuna voce di questo esercizio ha mosse da chiedere.';
+  static const setupExercisePerformedHeading = 'Mosse eseguite sul cubo';
+  static const setupExerciseNoMovesPerformed = 'Nessuna mossa eseguita.';
+  static const setupExerciseConvention =
+      'Le due liste di mosse coincidono: cambia soltanto la convenzione con '
+      'cui sono scritte (per esempio le mosse wide o le rotazioni del cubo).';
+
+  /// Il nome dell'ambito dell'esercizio, per la scelta e per la barra:
+  /// `Spigoli`, `Angoli`, `Soli algoritmi`.
+  static String setupExerciseCategory(ExerciseCategory category) =>
+      switch (category) {
+        ExerciseCategory.edges => 'Spigoli',
+        ExerciseCategory.corners => 'Angoli',
+        ExerciseCategory.algorithms => 'Soli algoritmi',
+      };
+
+  /// Che cosa si esegue in un ambito, sotto il suo nome nella scelta.
+  static String setupExerciseCategoryHint(ExerciseCategory category) =>
+      switch (category) {
+        ExerciseCategory.edges =>
+          'Lo scambio completo di una lettera: setup, algoritmo e '
+              'annullamento del setup, oppure una scorciatoia.',
+        ExerciseCategory.corners =>
+          'Lo scambio completo di una lettera: setup, algoritmo e '
+              'annullamento del setup.',
+        ExerciseCategory.algorithms =>
+          'Gli algoritmi da soli: scambio degli spigoli, scambio degli '
+              'angoli e parità.',
+      };
+
+  /// Il titolo della schermata dell'esercizio di un ambito.
+  static String setupExerciseScreenTitle(ExerciseCategory category) =>
+      '$setupExerciseTitle: ${setupExerciseCategory(category).toLowerCase()}';
+
+  /// Che cosa eseguire sul cubo, prima del nome della voce. Per le lettere si
+  /// esegue lo scambio intero, così il cubo resta circa risolto.
+  static String setupExercisePrompt(ExerciseCategory category) =>
+      switch (category) {
+        ExerciseCategory.algorithms => "Eseguire sul cubo l'algoritmo:",
+        _ =>
+          'Eseguire sul cubo lo scambio completo (setup, algoritmo e '
+              'annullamento del setup) di:',
+      };
 
   /// Come tenere il cubo: le mosse in uso valgono per la presa scelta per i
   /// tentativi. [orientation] è il nome dell'orientamento (colori dei centri).
@@ -558,32 +605,32 @@ abstract final class AppStrings {
 
   /// Il nome della voce nella domanda: come `setupMovesEntryLabel`, ma senza
   /// la variante, perché l'esercizio accetta qualunque alternativa e non ne
-  /// chiede una in particolare (`Scorciatoia, lettera J`, `Parità`).
+  /// chiede una in particolare (`Spigoli, lettera L`, `Parità`).
   static String setupExerciseLabel(SetupMovesEntry entry) =>
       switch (entry.kind) {
-        SetupMovesKind.edgeShortcut => 'Scorciatoia, lettera ${entry.letter}',
         SetupMovesKind.parityAlgorithm => 'Parità',
         _ => setupMovesEntryLabel(entry),
       };
 
-  /// Il punteggio della sessione: `Giuste: 3 su 5`.
+  /// Il punteggio dell'insieme di domande: `Giuste: 3 su 5`.
   static String setupExerciseScore(int correct, int answered) => answered == 0
       ? 'Nessuna risposta ancora'
       : 'Giuste: $correct su $answered';
-
-  /// Le mosse eseguite sul cubo, mostrate man mano.
-  static String setupExercisePerformed(String notation) =>
-      'Mosse eseguite: $notation';
 
   /// Il conto delle mosse eseguite: `1 mossa`, `5 mosse`.
   static String setupExerciseMoveCount(int count) =>
       count == 1 ? '1 mossa' : '$count mosse';
 
-  /// L'intestazione delle [count] mosse in uso accettate, mostrata dopo la
-  /// risposta: con più alternative dice che ognuna vale.
-  static String setupExerciseHeading(int count) => count == 1
-      ? 'Mosse in uso:'
-      : 'Mosse in uso (vale una qualsiasi di queste):';
+  /// L'intestazione delle mosse salvate in app dopo la risposta: con più modi
+  /// accettati dice che vale uno qualsiasi.
+  static String setupExerciseSavedHeading(int count) => count == 1
+      ? 'Mosse salvate in app'
+      : 'Mosse salvate in app (vale uno qualsiasi di questi modi)';
+
+  /// Una riga del resoconto: le mosse di una parte con il suo nome, per
+  /// esempio `Setup: R U`, o le sole mosse se non sono divise in parti.
+  static String setupExerciseLine(BlockPart? part, String text) =>
+      part == null ? text : '${reviewPart(part)}: $text';
 
   /// Il testo con cui si dice come è andata una risposta.
   static String setupExerciseResult(ExerciseOutcome outcome) =>

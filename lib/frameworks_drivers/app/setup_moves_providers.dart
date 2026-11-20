@@ -4,6 +4,7 @@ import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_exercise_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_presenter.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/setup_moves_editor.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 
@@ -33,27 +34,28 @@ final setupMovesPresenterProvider = Provider.autoDispose<SetupMovesPresenter>((
   return presenter;
 });
 
-/// L'esercizio sulle mosse. Ogni apertura ne crea uno nuovo, con i contatori
-/// a zero, sulle mosse in uso in quel momento e sull'orientamento scelto per i
-/// tentativi: ascolta le mosse del cubo connesso e, a schermata chiusa, smette.
-final setupMovesExerciseProvider = Provider.autoDispose<SetupMovesExercise>((
-  ref,
-) {
-  final preference = ref.watch(setupMovesPreferenceProvider);
-  final exercise = SetupMovesExercise(
-    ref.watch(connectionManagerProvider),
-    () => preference.current,
-    initialOrientation: ref.watch(orientationPreferenceProvider).current,
-  );
-  ref.onDispose(exercise.dispose);
-  return exercise;
-});
+/// L'esercizio sulle mosse di un ambito (spigoli, angoli o soli algoritmi).
+/// Ogni apertura ne crea uno nuovo, con i contatori a zero, sulle mosse in uso
+/// in quel momento e sull'orientamento scelto per i tentativi: ascolta le
+/// mosse del cubo connesso e, a schermata chiusa, smette.
+final setupMovesExerciseProvider = Provider.autoDispose
+    .family<SetupMovesExercise, ExerciseCategory>((ref, category) {
+      final preference = ref.watch(setupMovesPreferenceProvider);
+      final exercise = SetupMovesExercise(
+        ref.watch(connectionManagerProvider),
+        () => preference.current,
+        category: category,
+        initialOrientation: ref.watch(orientationPreferenceProvider).current,
+      );
+      ref.onDispose(exercise.dispose);
+      return exercise;
+    });
 
-/// Il presenter dell'esercizio, sopra l'esercizio.
-final setupMovesExercisePresenterProvider =
-    Provider.autoDispose<SetupMovesExercisePresenter>((ref) {
+/// Il presenter dell'esercizio di un ambito, sopra l'esercizio.
+final setupMovesExercisePresenterProvider = Provider.autoDispose
+    .family<SetupMovesExercisePresenter, ExerciseCategory>((ref, category) {
       final presenter = SetupMovesExercisePresenter(
-        ref.watch(setupMovesExerciseProvider),
+        ref.watch(setupMovesExerciseProvider(category)),
       );
       ref.onDispose(presenter.dispose);
       return presenter;

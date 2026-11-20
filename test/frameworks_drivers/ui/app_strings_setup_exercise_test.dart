@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/block_split.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart';
 
 void main() {
@@ -9,7 +11,7 @@ void main() {
     const texts = [
       AppStrings.setupExerciseOpen,
       AppStrings.setupExerciseTitle,
-      AppStrings.setupExercisePrompt,
+      AppStrings.setupExerciseChoicePrompt,
       AppStrings.setupExerciseWaiting,
       AppStrings.setupExerciseCubeNotConnected,
       AppStrings.setupExerciseCheck,
@@ -17,6 +19,9 @@ void main() {
       AppStrings.setupExerciseReveal,
       AppStrings.setupExerciseNext,
       AppStrings.setupExerciseNone,
+      AppStrings.setupExercisePerformedHeading,
+      AppStrings.setupExerciseNoMovesPerformed,
+      AppStrings.setupExerciseConvention,
     ];
 
     test('i testi ci sono tutti e sono diversi', () {
@@ -26,12 +31,16 @@ void main() {
 
     test("i pulsanti e le istruzioni sono all'infinito", () {
       expect(AppStrings.setupExerciseOpen, startsWith('Esercitarsi'));
-      expect(AppStrings.setupExercisePrompt, startsWith('Eseguire'));
+      expect(AppStrings.setupExerciseChoicePrompt, startsWith('Scegliere'));
       expect(AppStrings.setupExerciseWaiting, startsWith('Eseguire'));
       expect(AppStrings.setupExerciseCheck, startsWith('Controllare'));
       expect(AppStrings.setupExerciseRetry, startsWith('Ricominciare'));
       expect(AppStrings.setupExerciseReveal, startsWith('Mostrare'));
       expect(AppStrings.setupExerciseHold('Bianco'), startsWith('Tenere'));
+      for (final category in ExerciseCategory.values) {
+        final prompt = AppStrings.setupExercisePrompt(category);
+        expect(prompt, startsWith('Eseguire'));
+      }
     });
 
     test('i testi non hanno il trattino lungo né la barra verticale', () {
@@ -41,12 +50,20 @@ void main() {
         AppStrings.setupExerciseScore(0, 0),
         AppStrings.setupExerciseScore(3, 5),
         AppStrings.setupExerciseHold('Bianco in alto, verde davanti'),
-        AppStrings.setupExercisePerformed("R U R'"),
         AppStrings.setupExerciseMoveCount(0),
         AppStrings.setupExerciseMoveCount(1),
         AppStrings.setupExerciseMoveCount(5),
-        AppStrings.setupExerciseHeading(1),
-        AppStrings.setupExerciseHeading(3),
+        AppStrings.setupExerciseSavedHeading(1),
+        AppStrings.setupExerciseSavedHeading(3),
+        AppStrings.setupExerciseLine(null, "R U R'"),
+        for (final part in BlockPart.values)
+          AppStrings.setupExerciseLine(part, "R U R'"),
+        for (final category in ExerciseCategory.values) ...[
+          AppStrings.setupExerciseCategory(category),
+          AppStrings.setupExerciseCategoryHint(category),
+          AppStrings.setupExerciseScreenTitle(category),
+          AppStrings.setupExercisePrompt(category),
+        ],
         for (final outcome in ExerciseOutcome.values)
           AppStrings.setupExerciseResult(outcome),
       ];
@@ -58,15 +75,74 @@ void main() {
     });
   });
 
-  group('AppStrings: nome della voce nella domanda', () {
-    test('una scorciatoia si chiede senza la variante', () {
-      const first = SetupMovesEntry.edgeShortcut('A', 0);
-      const second = SetupMovesEntry.edgeShortcut('A', 1);
-
-      expect(AppStrings.setupExerciseLabel(first), 'Scorciatoia, lettera A');
-      expect(AppStrings.setupExerciseLabel(second), 'Scorciatoia, lettera A');
+  group("AppStrings: ambiti dell'esercizio", () {
+    test('ogni ambito ha il suo nome', () {
+      expect(
+        AppStrings.setupExerciseCategory(ExerciseCategory.edges),
+        'Spigoli',
+      );
+      expect(
+        AppStrings.setupExerciseCategory(ExerciseCategory.corners),
+        'Angoli',
+      );
+      expect(
+        AppStrings.setupExerciseCategory(ExerciseCategory.algorithms),
+        'Soli algoritmi',
+      );
     });
 
+    test('per ogni ambito i nomi, le spiegazioni e i titoli sono diversi', () {
+      final categories = ExerciseCategory.values;
+      for (final text in [
+        AppStrings.setupExerciseCategory,
+        AppStrings.setupExerciseCategoryHint,
+        AppStrings.setupExerciseScreenTitle,
+      ]) {
+        final texts = [for (final category in categories) text(category)];
+
+        expect(texts, everyElement(isNotEmpty));
+        expect(texts.toSet(), hasLength(categories.length));
+      }
+    });
+
+    test('il titolo della schermata dice anche che cosa si esercita', () {
+      expect(
+        AppStrings.setupExerciseScreenTitle(ExerciseCategory.edges),
+        'Esercizio sulle mosse: spigoli',
+      );
+      expect(
+        AppStrings.setupExerciseScreenTitle(ExerciseCategory.algorithms),
+        'Esercizio sulle mosse: soli algoritmi',
+      );
+    });
+
+    test('per le lettere si chiede lo scambio completo', () {
+      for (final category in [
+        ExerciseCategory.edges,
+        ExerciseCategory.corners,
+      ]) {
+        final prompt = AppStrings.setupExercisePrompt(category);
+
+        expect(prompt, contains('scambio completo'));
+        expect(prompt, contains('annullamento del setup'));
+      }
+    });
+
+    test("per i soli algoritmi si chiede l'algoritmo", () {
+      expect(
+        AppStrings.setupExercisePrompt(ExerciseCategory.algorithms),
+        "Eseguire sul cubo l'algoritmo:",
+      );
+    });
+
+    test('la spiegazione degli spigoli nomina le scorciatoie', () {
+      final hint = AppStrings.setupExerciseCategoryHint(ExerciseCategory.edges);
+
+      expect(hint, contains('scorciatoia'));
+    });
+  });
+
+  group('AppStrings: nome della voce nella domanda', () {
     test('la parità si chiede senza la variante', () {
       const first = SetupMovesEntry.parityAlgorithm(0);
       const last = SetupMovesEntry.parityAlgorithm(2);
@@ -79,7 +155,6 @@ void main() {
       const entries = [
         SetupMovesEntry.edgeSetup('L'),
         SetupMovesEntry.cornerSetup('V'),
-        SetupMovesEntry.edgeShortcut('C', 0),
         SetupMovesEntry.edgeAlgorithm(),
         SetupMovesEntry.cornerAlgorithm(),
         SetupMovesEntry.parityAlgorithm(1),
@@ -118,23 +193,45 @@ void main() {
       expect(AppStrings.setupExerciseScore(0, 2), 'Giuste: 0 su 2');
     });
 
-    test('la riga delle mosse eseguite le riporta', () {
-      expect(
-        AppStrings.setupExercisePerformed("R U R'"),
-        "Mosse eseguite: R U R'",
-      );
-    });
-
     test('il conto delle mosse eseguite usa il singolare per una', () {
       expect(AppStrings.setupExerciseMoveCount(0), '0 mosse');
       expect(AppStrings.setupExerciseMoveCount(1), '1 mossa');
       expect(AppStrings.setupExerciseMoveCount(5), '5 mosse');
     });
 
-    test("l'intestazione delle mosse in uso dice se ognuna vale", () {
-      expect(AppStrings.setupExerciseHeading(1), 'Mosse in uso:');
-      expect(AppStrings.setupExerciseHeading(2), contains('una qualsiasi'));
-      expect(AppStrings.setupExerciseHeading(3), contains('una qualsiasi'));
+    test("l'intestazione delle mosse salvate dice se vale ogni modo", () {
+      expect(AppStrings.setupExerciseSavedHeading(1), 'Mosse salvate in app');
+      for (final count in [2, 3]) {
+        final heading = AppStrings.setupExerciseSavedHeading(count);
+
+        expect(heading, contains('uno qualsiasi'));
+      }
+    });
+
+    test('le due intestazioni del resoconto sono quelle chieste', () {
+      const performed = AppStrings.setupExercisePerformedHeading;
+
+      expect(performed, 'Mosse eseguite sul cubo');
+      expect(AppStrings.setupExerciseSavedHeading(1), 'Mosse salvate in app');
+    });
+
+    test('una riga con la parte usa i nomi della revisione della solve', () {
+      expect(AppStrings.setupExerciseLine(BlockPart.setup, "L'"), "Setup: L'");
+      expect(
+        AppStrings.setupExerciseLine(BlockPart.algorithm, 'R U'),
+        'Algoritmo: R U',
+      );
+      final undo = AppStrings.setupExerciseLine(BlockPart.undo, 'L');
+      expect(undo, 'Undo setup: L');
+    });
+
+    test('una riga senza parte è solo le mosse', () {
+      expect(AppStrings.setupExerciseLine(null, "R U R'"), "R U R'");
+    });
+
+    test('la nota sulla convenzione dice che le liste coincidono', () {
+      expect(AppStrings.setupExerciseConvention, contains('coincidono'));
+      expect(AppStrings.setupExerciseConvention, contains('convenzione'));
     });
 
     test('la riga della presa nomina i colori', () {
@@ -162,11 +259,14 @@ void main() {
       );
     });
 
-    test('una risposta sbagliata o mostrata non dice giusto', () {
+    test('il testo di una risposta sbagliata dice sbagliato', () {
       expect(
         AppStrings.setupExerciseResult(ExerciseOutcome.wrong),
-        isNot(startsWith('Giusto')),
+        startsWith('Sbagliato'),
       );
+    });
+
+    test('una risposta mostrata non dice giusto', () {
       expect(
         AppStrings.setupExerciseResult(ExerciseOutcome.revealed),
         isNot(startsWith('Giusto')),
