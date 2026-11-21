@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/data_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_history_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/transcription_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/word_associations_screen.dart';
 
 /// Una sezione dell'app, come la elenca la schermata iniziale.
 ///
@@ -66,10 +68,17 @@ final class AppSection {
 /// scrivere le mosse dal cubo; la scelta dell'ambito dell'esercizio e
 /// l'esercizio che si apre da lì (si eseguono le mosse sul cubo connesso e
 /// l'app le controlla) hanno la stessa struttura, e per connettere il cubo
-/// bisogna uscirne. I test di
-/// `one_activity_rule_test.dart`, di
-/// `transcription_screen_test.dart`, di `setup_moves_screen_test.dart` e di
-/// `setup_moves_exercise_screen_test.dart` fissano la parte di navigazione.
+/// bisogna uscirne. La sezione delle associazioni tra lettere e parole (card
+/// #76) ha ancora la stessa struttura: la schermata e la tabella che si apre
+/// da lì non hanno collegamenti ad altre sezioni e non usano il cubo. Anche
+/// la sezione dei dati (card #76), con l'esportazione e l'importazione per
+/// categoria, ha la stessa struttura: non ha collegamenti ad altre sezioni, non
+/// usa il cubo e i fogli del telefono che apre (salvataggio, scelta del file)
+/// non toccano nessuna attività. I test di `one_activity_rule_test.dart`, di
+/// `transcription_screen_test.dart`, di `setup_moves_screen_test.dart`, di
+/// `setup_moves_exercise_screen_test.dart`, di
+/// `word_associations_screen_test.dart` e di `data_screen_test.dart` fissano
+/// la parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
@@ -102,15 +111,17 @@ abstract final class AppSections {
       icon: Icons.list_alt,
       builder: (_) => const SetupMovesScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionAssociations,
       description: AppStrings.sectionAssociationsHint,
       icon: Icons.sort_by_alpha,
+      builder: (_) => const WordAssociationsScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionData,
       description: AppStrings.sectionDataHint,
       icon: Icons.import_export,
+      builder: (_) => const DataScreen(),
     ),
     const AppSection(
       title: AppStrings.sectionGuide,

@@ -1,9 +1,17 @@
 import 'package:blindsolveit/entities/block_kind.dart';
 import 'package:blindsolveit/entities/block_split.dart' show BlockPart;
+import 'package:blindsolveit/entities/data_category.dart';
+import 'package:blindsolveit/entities/data_package.dart';
 import 'package:blindsolveit/entities/letter_comparison.dart';
+import 'package:blindsolveit/entities/letter_pair.dart'
+    show LetterFace, LetterPair;
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/interface_adapters/presenters/data_transfer_view_state.dart'
+    show DataTransferNotice, DataTransferNoticeKind;
+import 'package:blindsolveit/use_cases/data_transfer_service.dart'
+    show ImportSummary;
 import 'package:blindsolveit/use_cases/exercise_question.dart'
     show ExerciseCategory;
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
@@ -13,6 +21,10 @@ import 'package:blindsolveit/use_cases/setup_moves_editor.dart'
     show SetupMovesSaveResult;
 import 'package:blindsolveit/use_cases/setup_moves_exercise.dart'
     show ExerciseOutcome;
+import 'package:blindsolveit/use_cases/word_association_exercise.dart'
+    show AssociationDirection;
+import 'package:blindsolveit/use_cases/word_association_manager.dart'
+    show WordAssociationSaveResult;
 
 abstract final class AppStrings {
   static const appTitle = 'BlindSolveIT';
@@ -641,4 +653,219 @@ abstract final class AppStrings {
         ExerciseOutcome.revealed =>
           'Mosse mostrate: la domanda conta come sbagliata.',
       };
+
+  // Associazioni tra coppie di lettere e parole (card #76)
+  static const associationsFirst = 'Prima lettera';
+  static const associationsSecond = 'Seconda lettera';
+  static const associationsTable = 'Tabella';
+  static const associationsTableTitle = 'Tabella delle associazioni';
+  static const associationsTableHint =
+      'Rosso: coppia senza parola. Toccare una cella per modificarla.';
+  static const associationsWordLabel = 'Parola';
+  static const associationsWordHint = 'Lasciare vuoto per cancellare.';
+  static const associationsSave = 'Salvare';
+  static const associationsSaved = 'Salvata.';
+  static const associationsCleared = 'Cancellata.';
+  static const associationsNotPersisted =
+      'In uso ma non salvata sul telefono: errore del database.';
+  static const associationsTooLong =
+      'Parola troppo lunga: massimo 40 caratteri.';
+  static const associationsUnavailable =
+      'Associazioni non disponibili: errore nella lettura dei dati.';
+  static const associationsRetry = 'Riprovare';
+  static const associationsDeselect = 'Deselezionare le lettere';
+  static const associationsExerciseOpen = 'Esercitarsi';
+  static const associationsExerciseSection = 'Esercizio';
+  static const associationsExerciseSectionHint =
+      'Mettere alla prova le associazioni già compilate.';
+  static const associationsExerciseTitle = 'Esercizio sulle associazioni';
+  static const associationsExerciseChoicePrompt =
+      "Scegliere il verso dell'esercizio.";
+  static const associationsExerciseRight = 'Giusto';
+  static const associationsExerciseWrong = 'Sbagliato';
+  static const associationsExerciseNone =
+      "Compilare almeno un'associazione per esercitarsi.";
+  static const associationsExerciseManyPairs =
+      'Più coppie hanno questa parola: vale una qualsiasi.';
+
+  /// Il conto delle coppie compilate: `Compilate: 12 su 576`.
+  static String associationsCount(int filled, int total) =>
+      'Compilate: $filled su $total';
+
+  /// Il nome di una faccia di lettere, dalla prima all'ultima: `A-D`.
+  static String associationsFaceLabel(LetterFace face) =>
+      '${face.letters.first}-${face.letters.last}';
+
+  /// La coppia di lettere scelta, con uno spazio in mezzo: `W F`.
+  static String associationsPair(LetterPair pair) =>
+      '${pair.first} ${pair.second}';
+
+  /// Il nome di un verso dell'esercizio, anche titolo della sua schermata.
+  static String associationsExerciseDirection(AssociationDirection direction) =>
+      switch (direction) {
+        AssociationDirection.pairToWord => 'Dalla coppia alla parola',
+        AssociationDirection.wordToPair => 'Dalla parola alla coppia',
+      };
+
+  /// La spiegazione di un verso dell'esercizio, nella scelta.
+  static String associationsExerciseDirectionHint(
+    AssociationDirection direction,
+  ) => switch (direction) {
+    AssociationDirection.pairToWord =>
+      'Dalla coppia di lettere ricordare la parola.',
+    AssociationDirection.wordToPair =>
+      'Dalla parola ricordare la coppia di lettere.',
+  };
+
+  /// Il pulsante che mostra la risposta, secondo il verso.
+  static String associationsExerciseReveal(AssociationDirection direction) =>
+      switch (direction) {
+        AssociationDirection.pairToWord => 'Mostrare la parola',
+        AssociationDirection.wordToPair => 'Mostrare la coppia',
+      };
+
+  /// Il punteggio dell'insieme di domande: `Giuste: 3 su 5`.
+  static String associationsExerciseScore(int correct, int answered) =>
+      answered == 0
+      ? 'Nessuna risposta ancora'
+      : 'Giuste: $correct su $answered';
+
+  /// Il testo con cui si dice come è andata la scrittura di una parola.
+  static String associationsSaveResult(WordAssociationSaveResult result) =>
+      switch (result) {
+        WordAssociationSaveResult.saved => associationsSaved,
+        WordAssociationSaveResult.cleared => associationsCleared,
+        WordAssociationSaveResult.notPersisted => associationsNotPersisted,
+        WordAssociationSaveResult.tooLong => associationsTooLong,
+      };
+
+  // Dati: esportazione e importazione per categoria (card #76)
+  static const dataIntro =
+      'Un file per categoria. Importare le solve aggiunge quelle nuove, senza '
+      'duplicati; per le altre categorie il file sostituisce i dati attuali.';
+  static const dataExport = 'Esportare';
+  static const dataImport = 'Importare';
+  static const dataUnavailable =
+      'Dati non disponibili: errore nella lettura dei dati.';
+  static const dataRetry = 'Riprovare';
+  static const dataConfirmCancel = 'Annullare';
+  static const dataConfirmReplace = 'Sostituire';
+  static const dataExported = 'File salvato.';
+  static const dataExportFailed = 'Esportazione non riuscita.';
+  static const dataUnreadableFile = 'File non leggibile.';
+  static const dataImportFailed =
+      'Importazione non riuscita: i dati non sono cambiati.';
+  static const dataImportedGeneric = 'Importazione completata.';
+  static const dataPreferencesImported = 'Preferenze importate.';
+  static const dataSetupMovesImported = 'Setup moves e algoritmi importati.';
+
+  /// Il nome di una categoria di dati, titolo della sua scheda.
+  static String dataCategoryName(DataCategory category) => switch (category) {
+    DataCategory.solves => 'Solve salvate',
+    DataCategory.preferences => 'Preferenze',
+    DataCategory.setupMoves => 'Setup moves e algoritmi in uso',
+    DataCategory.associations => 'Associazioni tra lettere e parole',
+  };
+
+  /// Che cosa contiene una categoria e che cosa fa importarla.
+  static String dataCategoryHint(DataCategory category) => switch (category) {
+    DataCategory.solves =>
+      'Lo storico con mosse, tempi, note e cause. Importare aggiunge le solve '
+          'nuove, senza duplicati.',
+    DataCategory.preferences =>
+      'Metodo, schema di lettere e orientazione del cubo. Importare '
+          'sostituisce quelle attuali.',
+    DataCategory.setupMoves =>
+      'Setup moves, scorciatoie e algoritmi. Importare sostituisce quelli '
+          'attuali.',
+    DataCategory.associations =>
+      'La parola di ogni coppia di lettere. Importare sostituisce quelle '
+          'attuali.',
+  };
+
+  /// Il titolo della conferma prima di importare [category].
+  static String dataConfirmTitle(DataCategory category) => switch (category) {
+    DataCategory.solves => 'Aggiungere le solve?',
+    DataCategory.preferences => 'Sostituire le preferenze?',
+    DataCategory.setupMoves => 'Sostituire le setup moves e gli algoritmi?',
+    DataCategory.associations => 'Sostituire le associazioni?',
+  };
+
+  /// Il testo della conferma prima di importare i dati di [package].
+  static String dataConfirmBody(DataPackage package) => switch (package) {
+    SolvesPackage(:final solves) =>
+      'Le solve del file (${solves.length}) si aggiungono a quelle già '
+          'salvate, senza duplicati.',
+    PreferencesPackage() =>
+      'Le preferenze del file sostituiscono quelle attuali, che non si '
+          'potranno ripristinare.',
+    SetupMovesPackage() =>
+      'Le setup moves e gli algoritmi del file sostituiscono quelli attuali, '
+          'che non si potranno ripristinare.',
+    AssociationsPackage(:final associations) =>
+      'Le associazioni del file (${associations.filledCount}) sostituiscono '
+          'quelle attuali, che non si potranno ripristinare.',
+  };
+
+  /// Il testo di quando non c'è niente da esportare per [category].
+  static String dataNothingToExport(DataCategory category) =>
+      switch (category) {
+        DataCategory.solves => 'Nessuna solve salvata da esportare.',
+        DataCategory.associations =>
+          'Nessuna associazione compilata da esportare.',
+        DataCategory.preferences ||
+        DataCategory.setupMoves => 'Niente da esportare.',
+      };
+
+  /// Il testo di un'importazione riuscita.
+  static String dataImported(ImportSummary summary) {
+    switch (summary.category) {
+      case DataCategory.solves:
+        final added = switch (summary.count) {
+          0 => 'Nessuna solve importata',
+          1 => '1 solve importata',
+          _ => '${summary.count} solve importate',
+        };
+        final duplicates = summary.duplicates;
+        if (duplicates == 0) {
+          return '$added.';
+        }
+        final already = duplicates == 1
+            ? '1 già presente'
+            : '$duplicates già presenti';
+        return '$added ($already).';
+      case DataCategory.preferences:
+        return dataPreferencesImported;
+      case DataCategory.setupMoves:
+        return dataSetupMovesImported;
+      case DataCategory.associations:
+        return summary.count == 1
+            ? '1 associazione importata.'
+            : '${summary.count} associazioni importate.';
+    }
+  }
+
+  /// Il testo con cui si dice com'è finita un'esportazione o un'importazione.
+  static String dataNotice(DataTransferNotice notice) {
+    final detail = notice.detail;
+    switch (notice.kind) {
+      case DataTransferNoticeKind.exported:
+        return dataExported;
+      case DataTransferNoticeKind.nothingToExport:
+        return dataNothingToExport(notice.category);
+      case DataTransferNoticeKind.exportFailed:
+        return dataExportFailed;
+      case DataTransferNoticeKind.imported:
+        final summary = notice.summary;
+        return summary == null ? dataImportedGeneric : dataImported(summary);
+      case DataTransferNoticeKind.invalidFile:
+        return detail == null || detail.isEmpty
+            ? 'File non valido.'
+            : 'File non valido: $detail';
+      case DataTransferNoticeKind.unreadableFile:
+        return dataUnreadableFile;
+      case DataTransferNoticeKind.importFailed:
+        return dataImportFailed;
+    }
+  }
 }

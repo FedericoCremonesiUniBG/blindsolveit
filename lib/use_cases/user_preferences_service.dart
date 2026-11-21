@@ -1,3 +1,4 @@
+import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/user_preferences.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 import 'package:blindsolveit/use_cases/method_config_service.dart';
@@ -20,6 +21,12 @@ import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
 /// categoria. Il metodo e lo schema si salvano insieme alle altre ma non si
 /// rimettono ancora in memoria: oggi l'app ha un solo metodo e un solo
 /// schema, e non c'è una scelta.
+///
+/// L'esportazione legge ciò che l'app usa ([currentPreferences],
+/// [currentSetupMoves]) e l'importazione lo sostituisce con
+/// [applyPreferences] e [applySetupMoves]: a differenza di chi cambia una
+/// scelta, queste due scrivono prima sul telefono e mettono in memoria solo
+/// se la scrittura riesce, così un'importazione fallita non cambia niente.
 class UserPreferencesService {
   /// Crea il servizio sul deposito [_repository] e sulle preferenze in
   /// memoria date.
@@ -66,23 +73,50 @@ class UserPreferencesService {
     return complete;
   }
 
+  /// Le preferenze che l'app usa adesso: metodo, schema e orientazione in
+  /// memoria.
+  UserPreferences get currentPreferences => UserPreferences(
+    method: _methodConfig.method,
+    scheme: _methodConfig.scheme,
+    orientation: _orientation.current,
+  );
+
+  /// Le setup moves e gli algoritmi che l'app usa adesso.
+  SetupMovesData get currentSetupMoves => _setupMoves.current;
+
   /// Salva le preferenze in memoria (metodo, schema e orientazione) al posto
   /// di quelle salvate. Lancia l'errore del deposito se il salvataggio
   /// fallisce: la scelta in memoria resta valida per questa sessione.
   Future<void> savePreferences() {
-    return _repository.savePreferences(
-      UserPreferences(
-        method: _methodConfig.method,
-        scheme: _methodConfig.scheme,
-        orientation: _orientation.current,
-      ),
-    );
+    return _repository.savePreferences(currentPreferences);
   }
 
   /// Salva le setup moves e gli algoritmi in memoria al posto di quelli
   /// salvati. Lancia l'errore del deposito se il salvataggio fallisce: i dati
   /// in memoria restano in uso per questa sessione.
   Future<void> saveSetupMoves() {
-    return _repository.saveSetupMoves(_setupMoves.current);
+    return _repository.saveSetupMoves(currentSetupMoves);
+  }
+
+  /// Sostituisce le preferenze con [preferences], come fa l'importazione: le
+  /// salva al posto di quelle salvate e, se il salvataggio riesce, mette in
+  /// memoria l'orientazione. Lancia l'errore del deposito se il salvataggio
+  /// fallisce, e allora la memoria non cambia.
+  ///
+  /// Il metodo e lo schema si salvano ma non si mettono in memoria, come in
+  /// [restore]: l'app ha un solo metodo e un solo schema.
+  Future<void> applyPreferences(UserPreferences preferences) async {
+    await _repository.savePreferences(preferences);
+    _orientation.choose(preferences.orientation);
+  }
+
+  /// Sostituisce le setup moves e gli algoritmi con [data], come fa
+  /// l'importazione: li salva al posto di quelli salvati e, se il salvataggio
+  /// riesce, li mette in uso per i tentativi che partono da ora. Lancia
+  /// l'errore del deposito se il salvataggio fallisce, e allora la memoria non
+  /// cambia.
+  Future<void> applySetupMoves(SetupMovesData data) async {
+    await _repository.saveSetupMoves(data);
+    _setupMoves.replace(data);
   }
 }

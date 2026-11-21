@@ -7,6 +7,8 @@ import 'package:blindsolveit/entities/saved_attempt.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/user_preferences.dart';
+import 'package:blindsolveit/entities/word_associations.dart';
+import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 
 /// Deposito finto dei dati dell'utente, per i test dei casi d'uso: tiene in
@@ -24,6 +26,15 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// ha il suo errore ([preferencesFailure], [setupMovesFailure], che vale per
 /// la lettura e per la scrittura) e i suoi contatori ([preferencesLoadCalls],
 /// [preferencesSaveCalls], [setupMovesLoadCalls], [setupMovesSaveCalls]).
+/// Le associazioni tra lettere e parole stanno in [wordAssociations] (vuote
+/// finché non se ne salvano), con il loro errore ([wordAssociationsFailure],
+/// per la lettura e per la scrittura) e i loro contatori
+/// ([wordAssociationsLoadCalls], [wordAssociationsSaveCalls]).
+/// L'esportazione e l'importazione delle solve usano `loadAllAttempts`
+/// (conta in [loadAllCalls] e può fallire con [loadFailure]) e `addAttempts`
+/// (conta in [addCalls] e può fallire con [addFailure]); una solve già
+/// presente (stesso istante di salvataggio, scramble, tre istanti ed esito)
+/// non si aggiunge, come nel database.
 class FakeUserDataRepository implements IUserDataRepository {
   /// L'istante di salvataggio che il deposito finto dà a ogni tentativo.
   static final DateTime savedAt = DateTime.utc(2026, 11, 12, 10);
@@ -38,7 +49,8 @@ class FakeUserDataRepository implements IUserDataRepository {
   /// I tentativi salvati con successo, nell'ordine. L'id del primo è 1.
   final List<SavedAttempt> saved = [];
 
-  /// Se non è null, `loadAttempt` e `loadSummaries` lanciano questo errore.
+  /// Se non è null, `loadAttempt`, `loadSummaries` e `loadAllAttempts`
+  /// lanciano questo errore.
   Object? loadFailure;
 
   /// Se non è null, `saveNote` lancia questo errore (dopo l'attesa di
@@ -82,6 +94,29 @@ class FakeUserDataRepository implements IUserDataRepository {
 
   /// Quante volte è stato chiamato `saveSetupMoves`, anche con errore.
   int setupMovesSaveCalls = 0;
+
+  /// Le associazioni salvate; vuote se nessuno le ha mai salvate. Un test può
+  /// impostarle per far trovare all'app associazioni già salvate.
+  WordAssociations wordAssociations = WordAssociations.empty;
+
+  /// Se non è null, `loadWordAssociations` e `saveWordAssociations` lanciano
+  /// questo errore.
+  Object? wordAssociationsFailure;
+
+  /// Quante volte è stato chiamato `loadWordAssociations`, anche con errore.
+  int wordAssociationsLoadCalls = 0;
+
+  /// Quante volte è stato chiamato `saveWordAssociations`, anche con errore.
+  int wordAssociationsSaveCalls = 0;
+
+  /// Se non è null, `addAttempts` lancia questo errore.
+  Object? addFailure;
+
+  /// Quante volte è stato chiamato `loadAllAttempts`, anche con errore.
+  int loadAllCalls = 0;
+
+  /// Quante volte è stato chiamato `addAttempts`, anche con errore.
+  int addCalls = 0;
 
   /// Quante volte è stato chiamato `saveAttempt`, anche con errore.
   int saveCalls = 0;
@@ -217,6 +252,65 @@ class FakeUserDataRepository implements IUserDataRepository {
     setupMovesSaveCalls++;
     _throwIfSet(setupMovesFailure);
     setupMoves = data;
+  }
+
+  @override
+  Future<WordAssociations> loadWordAssociations() async {
+    wordAssociationsLoadCalls++;
+    _throwIfSet(wordAssociationsFailure);
+    return wordAssociations;
+  }
+
+  @override
+  Future<void> saveWordAssociations(WordAssociations associations) async {
+    wordAssociationsSaveCalls++;
+    _throwIfSet(wordAssociationsFailure);
+    wordAssociations = associations;
+  }
+
+  @override
+  Future<List<SavedAttempt>> loadAllAttempts() async {
+    loadAllCalls++;
+    _throwIfLoadFails();
+    return List.of(saved);
+  }
+
+  @override
+  Future<int> addAttempts(List<SavedAttempt> attempts) async {
+    addCalls++;
+    _throwIfSet(addFailure);
+    final known = {for (final item in saved) _identityOf(item)};
+    var added = 0;
+    for (final item in attempts) {
+      if (known.add(_identityOf(item))) {
+        saved.add(
+          SavedAttempt(
+            id: ++_lastId,
+            savedAt: item.savedAt,
+            attempt: item.attempt,
+            outcome: item.outcome,
+            note: item.note,
+            userCause: item.userCause,
+          ),
+        );
+        added++;
+      }
+    }
+    return added;
+  }
+
+  /// Il testo che riconosce una solve: come nel database, l'istante di
+  /// salvataggio, lo scramble, i tre istanti e l'esito.
+  static String _identityOf(SavedAttempt item) {
+    final attempt = item.attempt;
+    return [
+      item.savedAt.toUtc().millisecondsSinceEpoch,
+      AttemptCodec.encodeMoves(attempt.scramble),
+      attempt.memoStartedAt,
+      attempt.executionStartedAt ?? '-',
+      attempt.endedAt,
+      item.outcome.name,
+    ].join(';');
   }
 
   void _throwIfSet(Object? failure) {

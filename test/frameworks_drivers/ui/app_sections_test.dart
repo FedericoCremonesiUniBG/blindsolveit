@@ -23,10 +23,10 @@ void main() {
       ]);
     });
 
-    test('sono disponibili le prime cinque sezioni', () {
-      // Cubo, tentativo, storico, trascrizione e setup moves con algoritmi.
-      // Ogni card che realizza una sezione la rende disponibile e aggiorna
-      // questo elenco.
+    test('sono disponibili le prime sette sezioni', () {
+      // Cubo, tentativo, storico, trascrizione, setup moves con algoritmi,
+      // associazioni e dati. Ogni card che realizza una sezione la rende
+      // disponibile e aggiorna questo elenco.
       final available = [
         for (final section in AppSections.all)
           if (section.isAvailable) section.title,
@@ -38,6 +38,8 @@ void main() {
         AppStrings.sectionReview,
         AppStrings.sectionTranscription,
         AppStrings.sectionAlgorithms,
+        AppStrings.sectionAssociations,
+        AppStrings.sectionData,
       ]);
     });
 

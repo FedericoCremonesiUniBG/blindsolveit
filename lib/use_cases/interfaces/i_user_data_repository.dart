@@ -5,6 +5,7 @@ import 'package:blindsolveit/entities/saved_attempt.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/user_preferences.dart';
+import 'package:blindsolveit/entities/word_associations.dart';
 
 /// Il deposito dei dati dell'utente sul telefono: i tentativi e tutto ciò che
 /// deve restare dopo la chiusura dell'app.
@@ -13,7 +14,9 @@ import 'package:blindsolveit/entities/user_preferences.dart';
 /// produzione lo realizza `SqfliteUserDataRepository`, con un database
 /// SQLite. Le operazioni sui dati si aggiungono qui con le card che le usano:
 /// il salvataggio e la lettura del tentativo con la card #64, lo storico e le
-/// note con la card #73, le preferenze e le setup moves con la card #75.
+/// note con la card #73, le preferenze e le setup moves con la card #75, le
+/// associazioni tra lettere e parole e il passaggio di tutte le solve da e
+/// verso un file con la card #76.
 abstract interface class IUserDataRepository {
   /// Salva [attempt] con il suo [outcome] e dà l'id con cui si ritrova.
   ///
@@ -86,6 +89,38 @@ abstract interface class IUserDataRepository {
   /// Salva le setup moves e gli algoritmi [data] al posto di quelli che
   /// c'erano. I tentativi già salvati non cambiano: ognuno tiene la sua copia.
   Future<void> saveSetupMoves(SetupMovesData data);
+
+  /// Le associazioni tra coppie di lettere e parole salvate dall'utente. Se
+  /// non ne ha mai salvate sono vuote: non ce ne sono di predefinite. Lancia
+  /// un [FormatException] se i dati salvati non si leggono.
+  Future<WordAssociations> loadWordAssociations();
+
+  /// Salva le associazioni [associations] al posto di quelle che c'erano. Il
+  /// salvataggio è completo o non avviene.
+  Future<void> saveWordAssociations(WordAssociations associations);
+
+  /// Tutte le solve salvate, con le mosse, la nota e la causa, dalla più
+  /// vecchia alla più recente (a parità di istante di salvataggio, in ordine
+  /// di id). Serve all'esportazione. Se non c'è nessun tentativo l'elenco è
+  /// vuoto.
+  ///
+  /// Ogni tentativo ha lo stesso contenuto che dà [loadAttempt]. Lancia un
+  /// [FormatException] se un dato salvato non si legge.
+  Future<List<SavedAttempt>> loadAllAttempts();
+
+  /// Aggiunge le solve [attempts] a quelle salvate, come fa l'importazione.
+  /// Dà quante ne ha aggiunte.
+  ///
+  /// Ogni solve aggiunta ha un id nuovo (quello che porta in [attempts] non
+  /// conta) e tiene l'istante di salvataggio, l'esito, la nota e la causa che
+  /// ha. Una solve già presente non si aggiunge e non cambia quella che c'è:
+  /// è già presente quella con lo stesso istante di salvataggio, lo stesso
+  /// scramble, gli stessi tre istanti e lo stesso esito. Vale anche per due
+  /// solve uguali dentro [attempts]: se ne aggiunge una sola.
+  ///
+  /// L'aggiunta è completa o non avviene: se fallisce non resta niente a
+  /// metà.
+  Future<int> addAttempts(List<SavedAttempt> attempts);
 
   /// Chiude il deposito e libera le sue risorse. Si può chiamare più volte;
   /// dopo la chiusura le altre operazioni non si possono più usare.

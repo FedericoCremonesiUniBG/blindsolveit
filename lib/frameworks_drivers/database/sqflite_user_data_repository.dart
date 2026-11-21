@@ -13,8 +13,10 @@ import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/user_preferences.dart';
+import 'package:blindsolveit/entities/word_associations.dart';
 import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
 import 'package:blindsolveit/frameworks_drivers/database/setup_moves_codec.dart';
+import 'package:blindsolveit/frameworks_drivers/database/word_associations_codec.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 
 /// Il deposito dei dati dell'utente con un database SQLite, aperto con
@@ -28,10 +30,14 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// nota dell'utente sta in due colonne della stessa riga (testo libero e
 /// causa scelta). Le preferenze salvate stanno in `user_preferences`, una
 /// riga per chiave: metodo, schema e orientazione da una parte, le setup
-/// moves e gli algoritmi dall'altra, due categorie che l'esportazione tratta
-/// a parte. Le altre operazioni si aggiungono con le card che le usano (vedi
-/// `IUserDataRepository`). Sul telefono si prova solo la connessione vera; la
-/// logica si prova sul computer, con `sqflite_common_ffi`.
+/// moves e gli algoritmi da un'altra e le associazioni tra lettere e parole
+/// da un'altra ancora, tre categorie che l'esportazione tratta a parte. Per
+/// l'esportazione legge tutti i tentativi in una volta ([loadAllAttempts]) e
+/// per l'importazione li aggiunge senza duplicati ([addAttempts]), con
+/// un'identità ricavata dalle colonne della riga. Le altre operazioni si
+/// aggiungono con le card che le usano (vedi `IUserDataRepository`). Sul
+/// telefono si prova solo la connessione vera; la logica si prova sul
+/// computer, con `sqflite_common_ffi`.
 class SqfliteUserDataRepository implements IUserDataRepository {
   /// Crea il deposito sul database [_database], già aperto. Lo chiude
   /// [close].
@@ -48,6 +54,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   static const String _schemeKey = 'letter_scheme';
   static const String _orientationKey = 'orientation';
   static const String _setupMovesKey = 'setup_moves';
+  static const String _wordAssociationsKey = 'word_associations';
 
   /// Vero finché il database non è stato chiuso.
   bool get isOpen => _database.isOpen;
@@ -56,9 +63,27 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   Future<int> saveAttempt(Attempt attempt, Outcome outcome) async {
     // Le righe si preparano prima di aprire la transazione: un tentativo che
     // il formato non sa scrivere (metodo sconosciuto) non tocca il database.
+    final attemptRow = _attemptRow(
+      attempt,
+      outcome,
+      _now().toUtc().millisecondsSinceEpoch,
+    );
+    return _database.transaction(
+      (transaction) => _insertAttempt(transaction, attemptRow, attempt),
+    );
+  }
+
+  /// La riga di `attempts` per [attempt] con il suo [outcome], salvato
+  /// all'istante [savedAt] (millisecondi dal 1970, UTC). La nota e la causa
+  /// non ci sono: partono vuote.
+  static Map<String, Object?> _attemptRow(
+    Attempt attempt,
+    Outcome outcome,
+    int savedAt,
+  ) {
     final preferences = attempt.preferences;
-    final attemptRow = <String, Object?>{
-      'saved_at': _now().toUtc().millisecondsSinceEpoch,
+    return <String, Object?>{
+      'saved_at': savedAt,
       'scramble': AttemptCodec.encodeMoves(attempt.scramble),
       'method': AttemptCodec.encodeMethod(preferences.method),
       'letter_scheme': AttemptCodec.encodeScheme(preferences.scheme),
@@ -69,21 +94,28 @@ class SqfliteUserDataRepository implements IUserDataRepository {
       'ended_at': attempt.endedAt,
       'outcome': outcome.name,
     };
-    return _database.transaction((transaction) async {
-      final id = await transaction.insert('attempts', attemptRow);
-      final batch = transaction.batch();
-      for (var position = 0; position < attempt.moves.length; position++) {
-        final timed = attempt.moves[position];
-        batch.insert('attempt_moves', {
-          'attempt_id': id,
-          'position': position,
-          'move': AttemptCodec.encodeMove(timed.move),
-          'timestamp': timed.timestamp,
-        });
-      }
-      await batch.commit(noResult: true);
-      return id;
-    });
+  }
+
+  /// Scrive la riga [attemptRow] e le mosse di [attempt] nella [transaction],
+  /// e dà l'id della riga nuova.
+  static Future<int> _insertAttempt(
+    Transaction transaction,
+    Map<String, Object?> attemptRow,
+    Attempt attempt,
+  ) async {
+    final id = await transaction.insert('attempts', attemptRow);
+    final batch = transaction.batch();
+    for (var position = 0; position < attempt.moves.length; position++) {
+      final timed = attempt.moves[position];
+      batch.insert('attempt_moves', {
+        'attempt_id': id,
+        'position': position,
+        'move': AttemptCodec.encodeMove(timed.move),
+        'timestamp': timed.timestamp,
+      });
+    }
+    await batch.commit(noResult: true);
+    return id;
   }
 
   @override
@@ -96,13 +128,109 @@ class SqfliteUserDataRepository implements IUserDataRepository {
     if (rows.isEmpty) {
       return null;
     }
-    final row = rows.single;
     final moveRows = await _database.query(
       'attempt_moves',
       where: 'attempt_id = ?',
       whereArgs: [id],
       orderBy: 'position',
     );
+    return _savedAttemptOf(rows.single, moveRows);
+  }
+
+  @override
+  Future<List<SavedAttempt>> loadAllAttempts() async {
+    // Due sole letture, una per i tentativi e una per tutte le mosse, che si
+    // dividono per tentativo: una lettura per ogni tentativo sarebbe lenta
+    // con uno storico lungo.
+    final rows = await _database.query('attempts', orderBy: 'saved_at, id');
+    final moveRows = await _database.query(
+      'attempt_moves',
+      orderBy: 'attempt_id, position',
+    );
+    final movesOfAttempt = <int, List<Map<String, Object?>>>{};
+    for (final moveRow in moveRows) {
+      (movesOfAttempt[moveRow['attempt_id'] as int] ??= []).add(moveRow);
+    }
+    return [
+      for (final row in rows)
+        _savedAttemptOf(row, movesOfAttempt[row['id'] as int] ?? const []),
+    ];
+  }
+
+  @override
+  Future<int> addAttempts(List<SavedAttempt> attempts) async {
+    // Le righe si preparano prima di aprire la transazione: una solve che il
+    // formato non sa scrivere non tocca il database.
+    final rows = [for (final saved in attempts) _importedRow(saved)];
+    return _database.transaction((transaction) async {
+      final known = await _knownIdentities(transaction);
+      var added = 0;
+      for (var index = 0; index < rows.length; index++) {
+        // `add` dà falso se l'identità c'era già: nel database o in una solve
+        // aggiunta poco prima.
+        if (known.add(_identityOf(rows[index]))) {
+          await _insertAttempt(
+            transaction,
+            rows[index],
+            attempts[index].attempt,
+          );
+          added++;
+        }
+      }
+      return added;
+    });
+  }
+
+  /// La riga di `attempts` per una solve importata: come [_attemptRow], con
+  /// l'istante di salvataggio, la nota e la causa della solve.
+  static Map<String, Object?> _importedRow(SavedAttempt saved) {
+    final cause = saved.userCause;
+    return {
+      ..._attemptRow(
+        saved.attempt,
+        saved.outcome,
+        saved.savedAt.toUtc().millisecondsSinceEpoch,
+      ),
+      'note': saved.note,
+      'user_cause': cause == null ? null : AttemptCodec.encodeCause(cause),
+    };
+  }
+
+  /// Le identità di tutti i tentativi già salvati.
+  static Future<Set<String>> _knownIdentities(Transaction transaction) async {
+    final rows = await transaction.query(
+      'attempts',
+      columns: [
+        'saved_at',
+        'scramble',
+        'memo_started_at',
+        'execution_started_at',
+        'ended_at',
+        'outcome',
+      ],
+    );
+    return {for (final row in rows) _identityOf(row)};
+  }
+
+  /// Il testo che riconosce una solve: l'istante di salvataggio, lo scramble,
+  /// i tre istanti e l'esito. Due solve con la stessa identità sono la stessa
+  /// solve. Vale per una riga letta dal database e per una riga preparata, che
+  /// hanno le stesse colonne.
+  static String _identityOf(Map<String, Object?> row) => [
+    row['saved_at'],
+    row['scramble'],
+    row['memo_started_at'],
+    row['execution_started_at'] ?? '-',
+    row['ended_at'],
+    row['outcome'],
+  ].join(';');
+
+  /// Il tentativo della riga [row] di `attempts`, con le righe [moveRows] di
+  /// `attempt_moves`, già in ordine di posizione.
+  static SavedAttempt _savedAttemptOf(
+    Map<String, Object?> row,
+    List<Map<String, Object?>> moveRows,
+  ) {
     return SavedAttempt(
       id: row['id'] as int,
       savedAt: DateTime.fromMillisecondsSinceEpoch(
@@ -297,6 +425,28 @@ class SqfliteUserDataRepository implements IUserDataRepository {
     await _database.insert('user_preferences', {
       'key': _setupMovesKey,
       'value': SetupMovesCodec.encode(data),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  @override
+  Future<WordAssociations> loadWordAssociations() async {
+    final rows = await _database.query(
+      'user_preferences',
+      columns: ['value'],
+      where: 'key = ?',
+      whereArgs: [_wordAssociationsKey],
+    );
+    if (rows.isEmpty) {
+      return WordAssociations.empty;
+    }
+    return WordAssociationsCodec.decode(rows.single['value'] as String);
+  }
+
+  @override
+  Future<void> saveWordAssociations(WordAssociations associations) async {
+    await _database.insert('user_preferences', {
+      'key': _wordAssociationsKey,
+      'value': WordAssociationsCodec.encode(associations),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
