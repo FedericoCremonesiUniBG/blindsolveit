@@ -16,3 +16,8 @@ const cubeFaceColors = <Face, Color>{
   Face.left: Colors.orange,
   Face.back: Colors.blue,
 };
+
+/// Il colore di uno sticker che non è in evidenza: il suo, scurito verso il
+/// nero, così quelli in evidenza risaltano. Lo usano la vista 3D e lo
+/// sviluppo piatto del tutorial.
+Color dimmedStickerColor(Color color) => Color.lerp(color, Colors.black, 0.7)!;

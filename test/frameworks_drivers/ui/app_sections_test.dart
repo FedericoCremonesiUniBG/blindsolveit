@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/frameworks_drivers/ui/app_sections.dart';
@@ -23,10 +24,10 @@ void main() {
       ]);
     });
 
-    test('sono disponibili le prime sette sezioni', () {
+    test('sono disponibili tutte le sezioni', () {
       // Cubo, tentativo, storico, trascrizione, setup moves con algoritmi,
-      // associazioni e dati. Ogni card che realizza una sezione la rende
-      // disponibile e aggiorna questo elenco.
+      // associazioni, dati e guida. Ogni card che realizza una sezione la
+      // rende disponibile e aggiorna questo elenco.
       final available = [
         for (final section in AppSections.all)
           if (section.isAvailable) section.title,
@@ -40,7 +41,29 @@ void main() {
         AppStrings.sectionAlgorithms,
         AppStrings.sectionAssociations,
         AppStrings.sectionData,
+        AppStrings.sectionGuide,
       ]);
+    });
+
+    test('solo la guida apre un gruppo a parte', () {
+      // La guida non è un'attività sui dati: la schermata iniziale la stacca
+      // dalle altre sezioni con uno spazio.
+      final grouped = [
+        for (final section in AppSections.all)
+          if (section.startsGroup) section.title,
+      ];
+
+      expect(grouped, [AppStrings.sectionGuide]);
+    });
+
+    test('una sezione apre un gruppo solo se lo dice', () {
+      const section = AppSection(
+        title: 'Prova',
+        description: 'Una sezione di prova',
+        icon: Icons.star,
+      );
+
+      expect(section.startsGroup, isFalse);
     });
 
     test('titoli e descrizioni sono tutti diversi', () {

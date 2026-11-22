@@ -4,6 +4,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/cube_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/data_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/guide_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_history_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/transcription_screen.dart';
@@ -14,12 +15,17 @@ import 'package:blindsolveit/frameworks_drivers/ui/word_associations_screen.dart
 /// Con [builder] la sezione è disponibile e il tocco apre la schermata che
 /// costruisce. Senza, la sezione è prevista ma non ancora realizzata: la
 /// schermata iniziale la mostra spenta, con la scritta "In arrivo".
+///
+/// Con [startsGroup] la schermata iniziale stacca la sezione da quelle prima
+/// con uno spazio, come stacca da loro la scheda del cubo: la guida non è
+/// un'attività sui dati ma serve a usare l'app, e sta in un gruppo a parte.
 final class AppSection {
   const AppSection({
     required this.title,
     required this.description,
     required this.icon,
     this.builder,
+    this.startsGroup = false,
   });
 
   /// Il nome della sezione.
@@ -32,6 +38,11 @@ final class AppSection {
 
   /// La schermata della sezione, o `null` se non è ancora disponibile.
   final WidgetBuilder? builder;
+
+  /// Vero se la sezione apre un gruppo nuovo: la schermata iniziale la mette
+  /// più in basso delle sezioni prima, con lo stesso spazio che c'è tra la
+  /// scheda del cubo e la prima sezione.
+  final bool startsGroup;
 
   /// Vero se la sezione si può aprire.
   bool get isAvailable => builder != null;
@@ -74,11 +85,15 @@ final class AppSection {
 /// la sezione dei dati (card #76), con l'esportazione e l'importazione per
 /// categoria, ha la stessa struttura: non ha collegamenti ad altre sezioni, non
 /// usa il cubo e i fogli del telefono che apre (salvataggio, scelta del file)
-/// non toccano nessuna attività. I test di `one_activity_rule_test.dart`, di
-/// `transcription_screen_test.dart`, di `setup_moves_screen_test.dart`, di
-/// `setup_moves_exercise_screen_test.dart`, di
-/// `word_associations_screen_test.dart` e di `data_screen_test.dart` fissano
-/// la parte di navigazione.
+/// non toccano nessuna attività. La guida (card #77), con la panoramica delle
+/// schermate e il tutorial, ha la stessa struttura: le sue schermate sono di
+/// sola lettura (il tutorial ha una scena 3D sua), non hanno collegamenti ad
+/// altre sezioni e non usano il cubo connesso. I test di
+/// `one_activity_rule_test.dart`, di `transcription_screen_test.dart`, di
+/// `setup_moves_screen_test.dart`, di `setup_moves_exercise_screen_test.dart`,
+/// di `word_associations_screen_test.dart`, di `data_screen_test.dart`, di
+/// `guide_screen_test.dart`, di `overview_page_screen_test.dart` e di
+/// `tutorial_screen_test.dart` fissano la parte di navigazione.
 abstract final class AppSections {
   static final List<AppSection> all = List.unmodifiable([
     AppSection(
@@ -123,10 +138,12 @@ abstract final class AppSections {
       icon: Icons.import_export,
       builder: (_) => const DataScreen(),
     ),
-    const AppSection(
+    AppSection(
       title: AppStrings.sectionGuide,
       description: AppStrings.sectionGuideHint,
       icon: Icons.school,
+      builder: (_) => const GuideScreen(),
+      startsGroup: true,
     ),
   ]);
 }

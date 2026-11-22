@@ -6,8 +6,10 @@ import 'package:blindsolveit/entities/letter_comparison.dart';
 import 'package:blindsolveit/entities/letter_pair.dart'
     show LetterFace, LetterPair;
 import 'package:blindsolveit/entities/outcome.dart';
+import 'package:blindsolveit/entities/overview_page.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
+import 'package:blindsolveit/entities/tutorial_step.dart';
 import 'package:blindsolveit/interface_adapters/presenters/data_transfer_view_state.dart'
     show DataTransferNotice, DataTransferNoticeKind;
 import 'package:blindsolveit/use_cases/data_transfer_service.dart'
@@ -868,4 +870,392 @@ abstract final class AppStrings {
         return dataImportFailed;
     }
   }
+
+  // Tutorial del metodo Old Pochmann (card #77)
+  static const tutorialTitle = 'Tutorial: Old Pochmann';
+  static const tutorialPrevious = 'Passo precedente';
+  static const tutorialNext = 'Passo successivo';
+  static const tutorialFlatNetTitle = 'Sviluppo piatto';
+  static const tutorialFlatNetHint =
+      'Mostra anche gli sticker che il cubo in 3D nasconde. Le lettere sono '
+      'quelle dello schema Speffz e stanno sugli sticker, non sui posti: ogni '
+      'sticker ha la lettera del posto in cui sta a cubo risolto, e quando le '
+      'mosse lo spostano la lettera si sposta con lui.';
+  static const tutorialMovesTitle = 'Mosse del passo';
+  static const tutorialNoMoves =
+      'In questo passo non ci sono mosse: guardare il cubo.';
+  static const tutorialDefaultsNote =
+      'Il tutorial spiega il metodo con i dati di base (lettere Speffz, '
+      'bianco in alto e verde davanti), non con le impostazioni in uso.';
+
+  /// Il numero del passo mostrato: `Passo 3 di 10`.
+  static String tutorialStepOf(int number, int total) =>
+      'Passo $number di $total';
+
+  /// Il titolo di un passo del tutorial: lo scramble che risolve e che cosa
+  /// si fa, con il tipo di pezzo e le lettere. Per esempio `Scramble 1 -
+  /// Setup spigolo L` o `Scramble 1 - Setup, scambio e undo setup angoli W e
+  /// D`. Il passo sul cubo risolto non ha lo scramble.
+  static String tutorialStepTitle(TutorialStep step) {
+    final target = _tutorialTarget(step);
+    final whole = 'Setup, scambio e undo setup $target';
+    final action = switch (step.topic) {
+      TutorialTopic.letters => 'Le lettere e i buffer',
+      TutorialTopic.buffer => 'Memo di spigoli e angoli',
+      TutorialTopic.setup => 'Setup $target',
+      TutorialTopic.swap => 'Scambio $target',
+      TutorialTopic.undo => 'Undo setup $target',
+      TutorialTopic.repeat => whole,
+      TutorialTopic.corners => whole,
+      TutorialTopic.sideEffects => whole,
+      TutorialTopic.parity => 'Parità',
+      TutorialTopic.finish => whole,
+    };
+    final scramble = step.scramble;
+    return scramble == null ? action : 'Scramble $scramble - $action';
+  }
+
+  /// Il tipo di pezzo e le lettere di un passo: `spigolo L`, `angoli W e D`.
+  /// Le lettere sono quelle delle parti del passo, senza ripetizioni.
+  static String _tutorialTarget(TutorialStep step) {
+    final letters = <String>[];
+    BlockKind? kind;
+    for (final part in step.parts) {
+      final letter = part.letter;
+      if (letter != null && !letters.contains(letter)) {
+        letters.add(letter);
+        kind ??= part.kind;
+      }
+    }
+    if (letters.isEmpty) return '';
+    final many = letters.length > 1;
+    final String noun;
+    if (kind == BlockKind.edge) {
+      noun = many ? 'spigoli' : 'spigolo';
+    } else {
+      noun = many ? 'angoli' : 'angolo';
+    }
+    final last = letters.removeLast();
+    final list = letters.isEmpty ? last : '${letters.join(', ')} e $last';
+    return '$noun $list';
+  }
+
+  /// Il nome di una parte delle mosse di un passo, con la lettera a cui
+  /// appartiene: `Setup, lettera L`, `T-perm, lettera L`, `Ra-perm (parità)`.
+  static String tutorialPartLabel(TutorialPart part) {
+    final name = switch ((part.kind, part.part)) {
+      (BlockKind.parity, _) => 'Ra-perm (parità)',
+      (BlockKind.edge, BlockPart.algorithm) => 'T-perm',
+      (BlockKind.corner, BlockPart.algorithm) => 'Y-perm ridotta',
+      (_, BlockPart.setup) => 'Setup',
+      (_, BlockPart.undo) => 'Annullamento del setup',
+    };
+    final letter = part.letter;
+    return letter == null ? name : '$name, lettera $letter';
+  }
+
+  /// Il testo che spiega un passo del tutorial, con le lettere e le mosse
+  /// del passo.
+  static String tutorialText(TutorialStep step) {
+    String movesOf(BlockPart role) =>
+        step.parts.where((part) => part.part == role).first.moves.join(' ');
+    final edges = step.edgeMemo.join(', ');
+    final corners = step.cornerMemo.join(', ');
+    final letter = step.parts.isEmpty ? '' : step.parts.first.letter ?? '';
+    return switch (step.topic) {
+      TutorialTopic.letters =>
+        'Ogni sticker ha la sua lettera, da A a X (schema Speffz): una serie '
+            'per gli spigoli e una per gli angoli. La lettera è quella del '
+            'posto in cui lo sticker sta a cubo risolto e lo segue quando le '
+            'mosse lo spostano: a cubo mescolato le lettere non sono in '
+            'ordine. Il buffer è il pezzo che si scambia a ogni lettera e non '
+            'cambia mai. Per gli spigoli è lo spigolo UR, con lo sticker B '
+            "(quello sulla faccia U). Per gli angoli è l'angolo LBU, con lo "
+            'sticker E (quello sulla faccia L), che il cubo in 3D nasconde: si '
+            'vede nello sviluppo piatto. Sono i due sticker in evidenza.',
+      TutorialTopic.buffer =>
+        'Il cubo è mescolato, quindi le lettere sugli sticker non sono in '
+            'ordine. Per ogni lettera si guarda lo sticker che sta nel '
+            'buffer: la sua lettera è il posto in cui deve andare, ed è la '
+            "lettera da memorizzare. Nel buffer degli spigoli c'è lo sticker "
+            '${step.edgeMemo.first}: va nel posto ${step.edgeMemo.first}. '
+            "Nel buffer degli angoli c'è lo sticker ${step.cornerMemo.first}: "
+            'va nel posto ${step.cornerMemo.first}. Poi si guarda lo sticker '
+            'che sta in quel posto: la sua lettera è la successiva, e così '
+            'via finché il ciclo si chiude. La memo degli spigoli è $edges e '
+            'quella degli angoli è $corners. In evidenza ci sono gli sticker '
+            'toccati dai due cicli: il buffer e i posti delle lettere della '
+            'memo, per gli spigoli e per gli angoli. Le memo si fanno tutte '
+            'prima di eseguire qualsiasi mossa.',
+      TutorialTopic.setup =>
+        'Il bersaglio è il posto D, cioè lo sticker sulla faccia U dello '
+            "spigolo UL: l'algoritmo scambia il buffer con lo sticker che "
+            'sta lì. Lo sticker del buffer deve andare nel posto $letter, '
+            'quindi il setup porta nel bersaglio lo sticker che ora sta nel '
+            'posto $letter, senza spostare gli angoli UBR e URF: quello '
+            'sticker è in evidenza e si segue mentre si sposta. Per $letter '
+            'il setup è ${movesOf(BlockPart.setup)}.',
+      TutorialTopic.swap =>
+        "L'algoritmo per gli spigoli è la T-perm "
+            '(${movesOf(BlockPart.algorithm)}): scambia lo spigolo del '
+            'buffer con quello del bersaglio, i due in evidenza. Lo sticker '
+            '$letter, quello del buffer, arriva così nel bersaglio. Ogni '
+            'T-perm scambia anche gli angoli UBR e URF.',
+      TutorialTopic.undo =>
+        'Il setup si annulla con le sue mosse al contrario '
+            '(${movesOf(BlockPart.undo)}): lo sticker $letter, che sta nel '
+            'bersaglio ed è in evidenza, arriva al suo posto, il posto '
+            '$letter, girato nel verso giusto, e il resto del cubo torna '
+            "com'era.",
+      TutorialTopic.repeat =>
+        'Per ogni altra lettera si ripetono gli stessi tre passi: setup, '
+            "T-perm, annullamento del setup. Ora nel buffer c'è lo sticker "
+            '$letter, che va nel posto $letter: il setup è '
+            '${movesOf(BlockPart.setup)}. Si eseguono tutte le lettere degli '
+            'spigoli ($edges), poi quelle degli angoli ($corners), o '
+            "all'inverso, ma mai mescolate.",
+      TutorialTopic.corners =>
+        "Per gli angoli il buffer è E (l'angolo LBU) e il bersaglio è V, "
+            "lo sticker D dell'angolo DFR. In evidenza ci sono il buffer e "
+            'lo sticker che sta nel posto della prima lettera, che il setup '
+            "porta nel bersaglio. L'algoritmo è la Y-perm senza la prima e "
+            "l'ultima mossa, che scambia LBU e DFR. Il setup non deve "
+            "spostare gli spigoli UB e UL, che l'algoritmo scambia ogni "
+            'volta. Anche qui, per ogni lettera ($corners): setup, '
+            'algoritmo, annullamento del setup. Alla fine il cubo è '
+            'risolto.',
+      TutorialTopic.sideEffects =>
+        'Questo è un altro scramble, con una lettera per gli spigoli '
+            '($edges) e una per gli angoli ($corners). Ogni T-perm scambia '
+            'anche gli angoli UBR e URF, e ogni Y-perm ridotta gli spigoli '
+            'UB e UL. Con un numero pari di lettere questi scambi si '
+            'annullano a due a due, ma qui la lettera è una sola. In '
+            'evidenza ci sono i due sticker degli spigoli che la T-perm '
+            'scambia volutamente (il buffer e lo sticker che il setup '
+            'porta nel bersaglio) e i due angoli interi UBR e URF, che la '
+            'T-perm scambia senza volerlo: dopo la T-perm restano '
+            'scambiati.',
+      TutorialTopic.parity =>
+        'Con un numero dispari di lettere gli scambi non si annullano. Tra '
+            "l'esecuzione degli spigoli e quella degli angoli si esegue la "
+            'Ra-perm (${movesOf(BlockPart.algorithm)}), che scambia proprio '
+            'gli angoli UBR e URF e gli spigoli UB e UL, in evidenza. Dopo '
+            'la Ra-perm gli angoli UBR e URF sono a posto e gli spigoli UB e '
+            'UL restano scambiati: li rimette a posto la Y-perm ridotta '
+            'della lettera degli angoli, nel passo dopo.',
+      TutorialTopic.finish =>
+        'Resta la lettera degli angoli ($corners): il setup, la Y-perm '
+            "ridotta e l'annullamento del setup rimettono a posto i due "
+            'angoli e, scambiando di nuovo UB e UL, anche i due spigoli. In '
+            'evidenza ci sono i due sticker degli angoli che la Y-perm '
+            'scambia volutamente (il buffer e lo sticker che il setup '
+            'porta nel bersaglio) e i due spigoli interi UB e UL, che scambia '
+            'senza volerlo. Alla fine il cubo è risolto.',
+    };
+  }
+
+  // Guida: panoramica delle schermate (card #77)
+  static const guideOverviewHeading = 'Panoramica';
+  static const guideOverviewIntro =
+      'Che cosa si può fare in ogni schermata. Scegliere una schermata: una '
+      'replica con dati di esempio ne mostra le zone, una alla volta.';
+  static const guideTutorialHeading = 'Tutorial';
+  static const guideTutorialSummary =
+      'Il metodo Old Pochmann passo per passo, con il cubo in 3D';
+  static const overviewPreviousZone = 'Zona precedente';
+  static const overviewNextZone = 'Zona successiva';
+  static const overviewReplicaNote =
+      'La replica usa dati di esempio: i pulsanti non si possono toccare e il '
+      'cubo in 3D non è quello connesso.';
+
+  /// Il numero della zona in evidenza: `Zona 2 di 4`.
+  static String overviewZoneOf(int number, int total) =>
+      'Zona $number di $total';
+
+  /// Il titolo di una schermata della panoramica: quello che la schermata ha
+  /// nella sua barra, dove c'è (la schermata iniziale ha il nome dell'app).
+  static String overviewPageTitle(OverviewPage page) => switch (page) {
+    OverviewPage.home => 'Schermata iniziale',
+    OverviewPage.connection => connectionTitle,
+    OverviewPage.cube => sectionCube,
+    OverviewPage.attempt => sectionAttempt,
+    OverviewPage.history => sectionReview,
+    OverviewPage.review => reviewTitle,
+    OverviewPage.transcription => sectionTranscription,
+    OverviewPage.algorithms => sectionAlgorithms,
+    OverviewPage.associations => sectionAssociations,
+    OverviewPage.data => sectionData,
+  };
+
+  /// La riga che dice a che cosa serve una schermata della panoramica.
+  static String overviewPageSummary(OverviewPage page) => switch (page) {
+    OverviewPage.home =>
+      'Il punto di partenza: la scheda del cubo e le sezioni',
+    OverviewPage.connection => 'Cercare il cubo e confermarne lo stato',
+    OverviewPage.cube => 'Il cubo connesso, in 3D',
+    OverviewPage.attempt => 'Scramble, memo ed esecuzione, con il tempo',
+    OverviewPage.history => 'Le solve salvate, una voce ciascuna',
+    OverviewPage.review =>
+      'Una solve rivista in 3D, con mosse, lettere e cause',
+    OverviewPage.transcription =>
+      'Scrivere in notazione le mosse fatte con il cubo',
+    OverviewPage.algorithms => 'Elenco, modifica ed esercizio',
+    OverviewPage.associations => 'Una parola per ogni coppia di lettere',
+    OverviewPage.data => 'Esportare e importare per categoria',
+  };
+
+  /// L'etichetta breve di una zona, scritta dentro la sua scatola nello
+  /// schema.
+  static String overviewZoneLabel(OverviewZone zone) => switch (zone) {
+    OverviewZone.homeConnection => 'Scheda del cubo',
+    OverviewZone.homeSections => 'Le sezioni',
+    OverviewZone.connectionSearch => 'Cubi trovati',
+    OverviewZone.connectionStatus => 'Stato della connessione',
+    OverviewZone.connectionConfirm => 'Stato del cubo',
+    OverviewZone.cubeBluetooth => 'Pulsante Bluetooth',
+    OverviewZone.cubeView => 'Cubo in 3D',
+    OverviewZone.cubeRotation => 'Rotazione della vista',
+    OverviewZone.attemptOrientation => 'Orientamento',
+    OverviewZone.attemptStart => 'Nuovo tentativo',
+    OverviewZone.attemptScramble => 'Scramble',
+    OverviewZone.attemptMemoExecution => 'Memo ed esecuzione',
+    OverviewZone.attemptResult => 'Risultato',
+    OverviewZone.historyList => 'Elenco delle solve',
+    OverviewZone.historyEntry => 'Dentro una voce',
+    OverviewZone.historyOpen => 'Aprire la revisione',
+    OverviewZone.reviewHeader => 'Esito e tempi',
+    OverviewZone.reviewReplay => 'Riproduzione in 3D',
+    OverviewZone.reviewSections => 'Mosse, lettere, esito',
+    OverviewZone.reviewNote => 'Causa e nota',
+    OverviewZone.transcriptionOrientation => 'Come si tiene il cubo',
+    OverviewZone.transcriptionStart => 'Iniziare',
+    OverviewZone.transcriptionMoves => 'Mosse trascritte',
+    OverviewZone.transcriptionRewrite => 'Riscrittura',
+    OverviewZone.algorithmsList => 'Elenco delle voci',
+    OverviewZone.algorithmsEdit => 'Modifica di una voce',
+    OverviewZone.algorithmsExercise => 'Esercizio',
+    OverviewZone.associationsLetters => 'Scelta della coppia',
+    OverviewZone.associationsWord => 'Parola',
+    OverviewZone.associationsTable => 'Tabella',
+    OverviewZone.associationsExercise => 'Esercizio',
+    OverviewZone.dataCategories => 'Una scheda per categoria',
+    OverviewZone.dataExport => 'Esportare',
+    OverviewZone.dataImport => 'Importare',
+  };
+
+  /// Il testo che spiega una zona di una schermata della panoramica.
+  static String overviewZoneText(OverviewZone zone) => switch (zone) {
+    OverviewZone.homeConnection =>
+      'In alto la scheda dice se il cubo è connesso, con il nome e la '
+          'batteria. Toccarla apre la schermata di connessione.',
+    OverviewZone.homeSections =>
+      "Una scheda per ogni sezione dell'app, con una riga che dice a che "
+          'cosa serve. Toccarne una per aprirla.',
+    OverviewZone.connectionSearch =>
+      'La ricerca elenca i cubi Bluetooth vicini. Toccare il nome del proprio '
+          'cubo per connettersi; se la ricerca non riesce, si può cercare di '
+          'nuovo.',
+    OverviewZone.connectionStatus =>
+      'Dice se il cubo non è connesso, si sta connettendo o è connesso, con '
+          "la batteria. Quando è connesso c'è il pulsante per disconnetterlo; "
+          'se la connessione non riesce, dice come riprovare.',
+    OverviewZone.connectionConfirm =>
+      "Appena connesso, l'app legge lo stato del cubo e chiede di "
+          'confermarlo: coincide con il cubo in mano? È risolto? La vista 3D '
+          'e il tentativo partono da questa conferma.',
+    OverviewZone.cubeBluetooth =>
+      'Il pulsante del Bluetooth nella barra in alto apre la connessione, '
+          'per connettere il cubo o controllarne lo stato.',
+    OverviewZone.cubeView =>
+      'Il cubo connesso, in 3D, che segue le mosse una per una. Se il cubo '
+          'non è connesso, o il suo stato è sconosciuto, la vista lo dice.',
+    OverviewZone.cubeRotation =>
+      'Pulsanti per girare la vista del cubo e per ripristinarla. Girano '
+          'solo la vista: il cubo vero non cambia.',
+    OverviewZone.attemptOrientation =>
+      'Si sceglie come si tiene il cubo durante memo ed esecuzione. Lo '
+          'scramble resta con il bianco in alto e il verde davanti.',
+    OverviewZone.attemptStart =>
+      'Il pulsante fa partire un tentativo da cubo risolto. Serve il cubo '
+          'connesso.',
+    OverviewZone.attemptScramble =>
+      "Lo scramble si esegue sul cubo e l'app ne segue le mosse. Se una "
+          'mossa è sbagliata, mostra quali mosse fare per tornare al punto '
+          'raggiunto.',
+    OverviewZone.attemptMemoExecution =>
+      'Dopo lo scramble il tempo scorre in due fasi, memo ed esecuzione. Il '
+          'tentativo si chiude toccando lo schermo.',
+    OverviewZone.attemptResult =>
+      "Alla fine compare l'esito (successo, +2 o DNF) con i tempi: memo, "
+          'esecuzione, totale e tempo ufficiale. Il tentativo si salva e si '
+          'può rivedere subito.',
+    OverviewZone.historyList =>
+      'Una voce per ogni solve salvata. Se non ce ne sono, lo storico lo '
+          'dice.',
+    OverviewZone.historyEntry =>
+      "Ogni voce mostra l'esito con il tempo ufficiale, la data, i tempi di "
+          "memo, esecuzione e totale, la causa scelta e un'icona se c'è una "
+          "nota. L'icona del cestino elimina la solve, dopo una conferma.",
+    OverviewZone.historyOpen =>
+      'Toccare una voce apre la revisione di quella solve.',
+    OverviewZone.reviewHeader =>
+      "In alto l'esito, la data di salvataggio e i tempi della solve, con i "
+          'pulsanti per copiare la solve negli appunti e per eliminarla.',
+    OverviewZone.reviewReplay =>
+      'La solve rivista sul cubo in 3D: mossa avanti e indietro, barra, '
+          'riproduzione continua e velocità. Sotto si vede lo scramble.',
+    OverviewZone.reviewSections =>
+      'Tre viste da scegliere: le mosse divise in blocchi (toccare un blocco '
+          'porta la riproduzione a quel punto), le lettere eseguite '
+          "confrontate con quelle attese, e l'esito con le cause.",
+    OverviewZone.reviewNote =>
+      "Nella vista dell'esito si sceglie la causa che si ritiene più adatta "
+          'e si scrive una nota sulla solve.',
+    OverviewZone.transcriptionOrientation =>
+      'Si sceglie come si tiene il cubo: le mosse si scrivono con il nome '
+          'della faccia che si vede.',
+    OverviewZone.transcriptionStart =>
+      'Il pulsante fa partire la trascrizione. Serve il cubo connesso.',
+    OverviewZone.transcriptionMoves =>
+      'Le mosse eseguite sul cubo compaiono scritte in notazione, con il '
+          'loro numero. Finita la trascrizione, il testo si può copiare.',
+    OverviewZone.transcriptionRewrite =>
+      'A trascrizione finita le mosse si possono scrivere in un altro modo '
+          '(wide, strati centrali, rotazioni) con la tastiera della '
+          'notazione: il testo nuovo deve fare le stesse mosse. Se si arriva '
+          'da una voce da modificare, le mosse si inseriscono lì.',
+    OverviewZone.algorithmsList =>
+      'Le setup moves, le scorciatoie e gli algoritmi in uso, divisi in '
+          'gruppi. Le voci modificate sono segnate; toccarne una per '
+          'cambiarla.',
+    OverviewZone.algorithmsEdit =>
+      'Le mosse si scrivono con la tastiera oppure eseguendole sul cubo, poi '
+          'si salva; si può anche tornare al predefinito. Le mosse nuove '
+          'valgono per i tentativi successivi.',
+    OverviewZone.algorithmsExercise =>
+      'Il pulsante Esercitarsi propone una domanda alla volta su spigoli, '
+          'angoli o soli algoritmi: si risponde eseguendo le mosse sul cubo.',
+    OverviewZone.associationsLetters =>
+      'In alto un conto dice quante coppie sono compilate. Si sceglie la '
+          'prima e la seconda lettera, per gruppi di lettere (A-D, E-H e così '
+          'via).',
+    OverviewZone.associationsWord =>
+      'Per la coppia scelta si scrive la parola e si salva; lasciare il '
+          'campo vuoto per cancellarla.',
+    OverviewZone.associationsTable =>
+      'La tabella di tutte le coppie: quelle senza parola sono in rosso. '
+          'Toccare una cella per modificarla.',
+    OverviewZone.associationsExercise =>
+      'Mette alla prova le associazioni già compilate, dalla coppia alla '
+          'parola o dalla parola alla coppia.',
+    OverviewZone.dataCategories =>
+      'Solve salvate, preferenze, setup moves e algoritmi, associazioni: '
+          'ogni categoria ha la sua scheda e il suo file.',
+    OverviewZone.dataExport =>
+      "Salva un file con i dati della categoria, nella cartella scelta "
+          "dall'utente.",
+    OverviewZone.dataImport =>
+      'Legge un file e, dopo una conferma, aggiunge le solve nuove senza '
+          'duplicati; per le altre categorie sostituisce i dati attuali.',
+  };
 }

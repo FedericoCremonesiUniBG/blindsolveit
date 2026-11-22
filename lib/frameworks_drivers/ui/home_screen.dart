@@ -17,7 +17,9 @@ import 'package:blindsolveit/use_cases/connection_status.dart';
 /// tornare qui bisogna chiudere quella aperta. Le sezioni sono quelle di
 /// [AppSections], o quelle date in [sections] (le usano i test): una
 /// disponibile apre la sua schermata, una non ancora realizzata è spenta e
-/// porta la scritta "In arrivo".
+/// porta la scritta "In arrivo". Una sezione che apre un gruppo nuovo
+/// ([AppSection.startsGroup], la guida) è staccata dalle prima con lo stesso
+/// spazio che c'è tra la scheda del cubo e la prima sezione.
 ///
 /// Non decide niente: della connessione mostra l'ultimo stato del
 /// `ConnectionPresenter` e rimanda alla schermata di connessione.
@@ -44,8 +46,10 @@ class HomeScreen extends ConsumerWidget {
               },
             ),
             const SizedBox(height: AppSpacing.large),
-            for (final section in sections ?? AppSections.all)
+            for (final section in sections ?? AppSections.all) ...[
+              if (section.startsGroup) const SizedBox(height: AppSpacing.large),
               _SectionCard(section: section),
+            ],
           ],
         ),
       ),

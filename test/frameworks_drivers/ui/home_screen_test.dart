@@ -145,6 +145,66 @@ void main() {
     });
   });
 
+  group('spazi tra le schede', () {
+    /// La scheda che contiene il testo [text].
+    Finder cardOf(String text) =>
+        find.ancestor(of: find.text(text), matching: find.byType(Card));
+
+    /// Lo spazio in verticale tra la scheda [above] e la scheda [below].
+    double gap(WidgetTester tester, Finder above, Finder below) =>
+        tester.getTopLeft(below).dy - tester.getBottomLeft(above).dy;
+
+    testWidgets("tra Dati e Guida c'è lo spazio che sta sotto il cubo", (
+      tester,
+    ) async {
+      await showHome(tester);
+
+      final afterCubeCard = gap(
+        tester,
+        cardOf(AppStrings.connectionDisconnected),
+        cardOf(AppStrings.sectionCube),
+      );
+      final beforeGuide = gap(
+        tester,
+        cardOf(AppStrings.sectionData),
+        cardOf(AppStrings.sectionGuide),
+      );
+
+      expect(beforeGuide, closeTo(afterCubeCard, 0.01));
+    });
+
+    testWidgets('le altre sezioni restano più vicine tra loro', (tester) async {
+      await showHome(tester);
+
+      final beforeGuide = gap(
+        tester,
+        cardOf(AppStrings.sectionData),
+        cardOf(AppStrings.sectionGuide),
+      );
+      final between = gap(
+        tester,
+        cardOf(AppStrings.sectionCube),
+        cardOf(AppStrings.sectionAttempt),
+      );
+
+      // Il margine di una scheda fa parte della scheda stessa: tra due schede
+      // vicine lo spazio è zero.
+      expect(between, greaterThanOrEqualTo(0));
+      expect(between, lessThan(beforeGuide));
+    });
+
+    testWidgets('la guida resta dopo Dati, in fondo alla schermata', (
+      tester,
+    ) async {
+      await showHome(tester);
+
+      final data = tester.getTopLeft(cardOf(AppStrings.sectionData)).dy;
+      final guide = tester.getTopLeft(cardOf(AppStrings.sectionGuide)).dy;
+
+      expect(guide, greaterThan(data));
+    });
+  });
+
   group('stato del cubo', () {
     testWidgets('a cubo non connesso invita a connetterlo', (tester) async {
       await showHome(tester);

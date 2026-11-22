@@ -1,3 +1,5 @@
+import 'package:blindsolveit/entities/sticker.dart';
+
 /// Per ogni angolo, la posizione dei suoi tre sticker nella stringa di 54
 /// caratteri. L'ordine degli angoli è URF, UFL, ULB, UBR, DFR, DLF, DBL, DRB.
 const _cornerFaceletMap = [
@@ -58,3 +60,15 @@ String kociembaFacelets({
   }
   return facelets.join();
 }
+
+/// La posizione, nella stringa di 54 caratteri, del posto di angolo [place].
+///
+/// Il posto è quello che `CubeState` chiama con il numero d'angolo e il posto
+/// tra i tre dell'angolo: nel cubo risolto la lettera che sta in quella
+/// posizione è quella della faccia di [place].
+int cornerPlaceFacelet(CornerSticker place) =>
+    _cornerFaceletMap[place.cornerIndex][place.slot];
+
+/// La posizione, nella stringa di 54 caratteri, del posto di spigolo [place].
+int edgePlaceFacelet(EdgeSticker place) =>
+    _edgeFaceletMap[place.edgeIndex][place.slot];

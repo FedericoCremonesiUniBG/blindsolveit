@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' hide Orientation;
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/sticker_cell.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_view.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_colors.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_projection.dart';
@@ -44,6 +45,12 @@ class Cube3DRenderer extends ChangeNotifier implements IScene3D {
   CubeState _userState = CubeState.solved;
 
   Orientation _orientation = Orientation.standard;
+
+  /// L'orientazione con cui è mostrato il cubo: quella dell'ultimo
+  /// [showState], cioè come l'utente lo tiene e come la vista è girata. Le
+  /// caselle del renderer ([stickerColor]) sono nel riferimento dell'utente;
+  /// per portarci quelle del cubo vedi `StickerCell.inView`.
+  Orientation get orientation => _orientation;
 
   /// I colori nell'ordine di Kociemba: le facce U, R, F, D, L, B nelle
   /// posizioni dell'utente e, dentro ogni faccia, le nove caselle. Con una
@@ -138,10 +145,18 @@ class Cube3DRenderer extends ChangeNotifier implements IScene3D {
 /// ogni fotogramma dice al renderer quanto tempo è passato
 /// ([Cube3DRenderer.advance]), e lo ferma quando la mossa è finita: un cubo
 /// fermo non ridisegna nulla.
+///
+/// Con [highlight] (non vuoto) gli sticker che non ne fanno parte si vedono
+/// scuriti, così quelli in evidenza risaltano. Le caselle sono quelle del
+/// riferimento dell'utente, come i colori del renderer. Senza, o con un
+/// insieme vuoto, il cubo ha tutti i suoi colori.
 class Cube3DRendererView extends StatefulWidget {
-  const Cube3DRendererView({required this.renderer, super.key});
+  const Cube3DRendererView({required this.renderer, this.highlight, super.key});
 
   final Cube3DRenderer renderer;
+
+  /// Le caselle da mettere in evidenza, o `null` per non evidenziare niente.
+  final Set<StickerCell>? highlight;
 
   @override
   State<Cube3DRendererView> createState() => _Cube3DRendererViewState();
@@ -195,6 +210,9 @@ class _Cube3DRendererViewState extends State<Cube3DRendererView>
   @override
   Widget build(BuildContext context) {
     final renderer = widget.renderer;
+    final given = widget.highlight;
+    // Un insieme vuoto non mette in evidenza niente: il cubo resta com'è.
+    final highlight = given == null || given.isEmpty ? null : given;
     return ListenableBuilder(
       listenable: renderer,
       builder: (context, _) => Cube3DView(
@@ -203,8 +221,14 @@ class _Cube3DRendererViewState extends State<Cube3DRendererView>
         // Una funzione nuova a ogni costruzione, non un rimando a
         // renderer.stickerColor: il pittore ridisegna solo se la funzione è
         // cambiata, e due rimandi allo stesso metodo risultano uguali.
-        stickerColor: (position, index) =>
-            renderer.stickerColor(position, index),
+        stickerColor: (position, index) {
+          final color = renderer.stickerColor(position, index);
+          if (highlight == null ||
+              highlight.contains(StickerCell(position, index))) {
+            return color;
+          }
+          return dimmedStickerColor(color);
+        },
       ),
     );
   }
