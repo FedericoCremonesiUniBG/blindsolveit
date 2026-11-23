@@ -200,8 +200,8 @@ class _Question extends StatelessWidget {
   }
 }
 
-/// I comandi: "Mostrare" finché la risposta è nascosta, poi "Sbagliato" e
-/// "Giusto" per valutarsi.
+/// I comandi: "Mostrare" finché la risposta è nascosta, poi "Sbagliato" (in
+/// rosso) e "Giusto" (in verde) per valutarsi.
 class _Commands extends StatelessWidget {
   const _Commands({required this.state, required this.presenter});
 
@@ -210,7 +210,9 @@ class _Commands extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final success = theme.successColors;
     if (!state.isRevealed) {
       return FilledButton(
         key: associationExerciseRevealKey,
@@ -237,7 +239,11 @@ class _Commands extends StatelessWidget {
         Expanded(
           child: FilledButton(
             key: associationExerciseRightKey,
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 64)),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 64),
+              backgroundColor: success.color,
+              foregroundColor: success.onColor,
+            ),
             onPressed: presenter.markRight,
             child: const Text(AppStrings.associationsExerciseRight),
           ),

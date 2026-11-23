@@ -556,16 +556,12 @@ abstract final class AppStrings {
   static const setupExerciseTitle = 'Esercizio sulle mosse';
   static const setupExerciseChoicePrompt =
       'Scegliere che cosa esercitare con il cubo.';
-  static const setupExerciseWaiting =
-      'Eseguire le mosse sul cubo: compariranno qui. Se ci sono più modi '
-      'accettati (per esempio una scorciatoia o una variante), eseguire '
-      'quello che si preferisce.';
+  static const setupExerciseWaiting = 'Eseguire le mosse sul cubo.';
   static const setupExerciseCubeNotConnected =
-      'Cubo non connesso: connettere il cubo dalla schermata iniziale per '
-      'eseguire le mosse.';
+      'Cubo non connesso: connetterlo dalla schermata iniziale.';
   static const setupExerciseCheck = 'Controllare';
-  static const setupExerciseRetry = 'Ricominciare';
-  static const setupExerciseReveal = 'Mostrare le mosse';
+  static const setupExerciseRetry = 'Cancellare le mosse';
+  static const setupExerciseReveal = 'Rinunciare: mostrare la soluzione';
   static const setupExerciseNext = 'Prossima domanda';
   static const setupExerciseNone =
       'Nessuna voce di questo esercizio ha mosse da chiedere.';
@@ -606,10 +602,8 @@ abstract final class AppStrings {
   /// esegue lo scambio intero, così il cubo resta circa risolto.
   static String setupExercisePrompt(ExerciseCategory category) =>
       switch (category) {
-        ExerciseCategory.algorithms => "Eseguire sul cubo l'algoritmo:",
-        _ =>
-          'Eseguire sul cubo lo scambio completo (setup, algoritmo e '
-              'annullamento del setup) di:',
+        ExerciseCategory.algorithms => "Eseguire l'algoritmo:",
+        _ => 'Eseguire lo scambio completo di:',
       };
 
   /// Come tenere il cubo: le mosse in uso valgono per la presa scelta per i
@@ -639,7 +633,7 @@ abstract final class AppStrings {
   /// accettati dice che vale uno qualsiasi.
   static String setupExerciseSavedHeading(int count) => count == 1
       ? 'Mosse salvate in app'
-      : 'Mosse salvate in app (vale uno qualsiasi di questi modi)';
+      : 'Mosse salvate in app (vale uno qualsiasi)';
 
   /// Una riga del resoconto: le mosse di una parte con il suo nome, per
   /// esempio `Setup: R U`, o le sole mosse se non sono divise in parti.
@@ -650,10 +644,9 @@ abstract final class AppStrings {
   static String setupExerciseResult(ExerciseOutcome outcome) =>
       switch (outcome) {
         ExerciseOutcome.correct => 'Giusto.',
-        ExerciseOutcome.wrong =>
-          'Sbagliato: le mosse eseguite non coincidono con quelle in uso.',
+        ExerciseOutcome.wrong => 'Sbagliato.',
         ExerciseOutcome.revealed =>
-          'Mosse mostrate: la domanda conta come sbagliata.',
+          'Soluzione mostrata: la domanda conta come sbagliata.',
       };
 
   // Associazioni tra coppie di lettere e parole (card #76)

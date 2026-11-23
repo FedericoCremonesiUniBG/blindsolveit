@@ -10,6 +10,7 @@ import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/frameworks_drivers/app/setup_moves_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_sections.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_screen.dart';
@@ -103,13 +104,15 @@ void main() {
 
   /// L'esercizio dell'[category] che chiede per prima la voce [first] e poi, a
   /// ogni domanda, la prima voce possibile diversa dalla precedente. Con
-  /// [connected] il cubo finto è già connesso.
+  /// [connected] il cubo finto è già connesso. Con [theme] la schermata usa
+  /// quel tema, senza il tema di prova di Material.
   Future<void> showExercise(
     WidgetTester tester, {
     SetupMovesEntry first = _edgeL,
     ExerciseCategory category = ExerciseCategory.edges,
     Orientation orientation = Orientation.standard,
     bool connected = true,
+    ThemeData? theme,
   }) async {
     var calls = 0;
     exercise = SetupMovesExercise(
@@ -137,7 +140,10 @@ void main() {
           setupMovesExercisePresenterProvider(category)
               .overrideWithValue(presenter),
         ],
-        child: MaterialApp(home: SetupMovesExerciseScreen(category: category)),
+        child: MaterialApp(
+          theme: theme,
+          home: SetupMovesExerciseScreen(category: category),
+        ),
       ),
     );
     await tester.pump();
@@ -178,6 +184,15 @@ void main() {
   ColorScheme colorsOf(WidgetTester tester) =>
       Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
 
+  /// Il verde del tema della schermata.
+  SuccessColors successOf(WidgetTester tester) =>
+      Theme.of(tester.element(find.byType(Scaffold))).successColors;
+
+  /// Il riquadro del verdetto.
+  Card verdictCard(WidgetTester tester) => tester.widget<Card>(
+    find.ancestor(of: find.byKey(_resultKey), matching: find.byType(Card)),
+  );
+
   /// Il testo delle righe del resoconto con le chiavi date da [keyOf], finché
   /// ce ne sono.
   List<String> linesOf(
@@ -197,6 +212,20 @@ void main() {
   /// Le righe del modo accettato numero [group] da 0 nelle mosse salvate.
   List<String> savedLines(WidgetTester tester, int group) =>
       linesOf(tester, (index) => setupExerciseSavedLineKey(group, index));
+
+  /// Una risposta giusta data con le mosse del cubo di una sequenza salvata
+  /// con una wide: il resoconto ha la nota sulla convenzione.
+  Future<void> answerWithConvention(WidgetTester tester) async {
+    preference.replace(
+      preference.current.replaced(
+        const SetupMovesEntry.edgeShortcut('A', 0),
+        SetupAlgorithm.parse(_wide),
+      ),
+    );
+    await showExercise(tester, first: _edgeA);
+    await perform(tester, _wideOnCube);
+    await tapKey(tester, _checkKey);
+  }
 
   group('SetupMovesExerciseScreen: domanda', () {
     testWidgets('mostra il titolo, la domanda e il punteggio', (tester) async {
@@ -352,7 +381,7 @@ void main() {
       expect(textOf(tester, _performedKey), 'L D');
     });
 
-    testWidgets('Ricominciare toglie le mosse e riaspetta', (tester) async {
+    testWidgets('Cancellare le mosse le toglie e riaspetta', (tester) async {
       await showExercise(tester);
       await perform(tester, 'R U');
 
@@ -362,6 +391,117 @@ void main() {
       expect(find.text(AppStrings.setupExerciseWaiting), findsOneWidget);
       expect(isOn(tester, _checkKey), isFalse);
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 0));
+    });
+
+    testWidgets('i pulsanti per rifare e per rinunciare dicono cosa fanno', (
+      tester,
+    ) async {
+      await showExercise(tester);
+
+      expect(
+        find.descendant(
+          of: find.byKey(_retryKey),
+          matching: find.text(AppStrings.setupExerciseRetry),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(_revealKey),
+          matching: find.text(AppStrings.setupExerciseReveal),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Controllare, Cancellare e Rinunciare pesano sempre meno', (
+      tester,
+    ) async {
+      await showExercise(tester);
+
+      expect(tester.widget(find.byKey(_checkKey)), isA<FilledButton>());
+      expect(tester.widget(find.byKey(_retryKey)), isA<OutlinedButton>());
+      expect(tester.widget(find.byKey(_revealKey)), isA<TextButton>());
+    });
+  });
+
+  group('SetupMovesExerciseScreen: disposizione', () {
+    testWidgets('la domanda sta in alto e i comandi in fondo', (tester) async {
+      await showExercise(tester);
+
+      final label = tester.getTopLeft(find.byKey(_questionKey)).dy;
+      final check = tester.getTopLeft(find.byKey(_checkKey)).dy;
+      final retry = tester.getTopLeft(find.byKey(_retryKey)).dy;
+      final reveal = tester.getTopLeft(find.byKey(_revealKey)).dy;
+      final score = tester.getBottomLeft(find.byKey(_scoreKey)).dy;
+      expect(label, lessThan(400));
+      expect(check, greaterThan(3000));
+      expect(retry, greaterThan(check));
+      expect(reveal, greaterThan(retry));
+      expect(score, greaterThan(3900));
+    });
+
+    testWidgets('dopo la risposta Prossima domanda sta in fondo', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final next = tester.getTopLeft(find.byKey(_nextKey)).dy;
+      final report = tester.getTopLeft(find.byKey(_performedHeadingKey)).dy;
+      expect(next, greaterThan(report));
+      expect(next, greaterThan(3500));
+      expect(tester.getBottomLeft(find.byKey(_scoreKey)).dy, greaterThan(3900));
+    });
+
+    testWidgets('dopo la risposta restano il nome della voce e non la presa', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      expect(find.byKey(_questionKey), findsOneWidget);
+      expect(
+        textOf(tester, _questionKey),
+        AppStrings.setupExerciseLabel(_edgeL),
+      );
+      expect(find.byKey(_holdKey), findsNothing);
+      expect(find.byKey(_promptKey), findsNothing);
+    });
+
+    testWidgets('i pulsanti principali sono larghi quanto il contenuto', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      final check = tester.getSize(find.byKey(_checkKey));
+      expect(check.width, 400 - 2 * AppSpacing.medium);
+      expect(check.height, greaterThanOrEqualTo(64));
+
+      await tapKey(tester, _checkKey);
+
+      final next = tester.getSize(find.byKey(_nextKey));
+      expect(next.width, 400 - 2 * AppSpacing.medium);
+      expect(next.height, greaterThanOrEqualTo(64));
+    });
+
+    testWidgets('su uno schermo basso la schermata scorre senza sforare', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+      await tester.binding.setSurfaceSize(const Size(400, 300));
+
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(_checkKey), findsOneWidget);
+      expect(find.byKey(_scoreKey), findsOneWidget);
     });
   });
 
@@ -390,7 +530,7 @@ void main() {
       expect(find.byKey(_conventionKey), findsNothing);
     });
 
-    testWidgets('il verdetto giusto è in evidenza, con la spunta', (
+    testWidgets('il verdetto giusto è in evidenza, verde e con la spunta', (
       tester,
     ) async {
       await showExercise(tester);
@@ -398,13 +538,35 @@ void main() {
 
       await tapKey(tester, _checkKey);
 
-      final colors = colorsOf(tester);
-      final card = tester.widget<Card>(
-        find.ancestor(of: find.byKey(_resultKey), matching: find.byType(Card)),
-      );
-      expect(card.color, colors.primaryContainer);
+      expect(verdictCard(tester).color, successOf(tester).container);
       expect(find.byIcon(Icons.check_circle), findsOneWidget);
       expect(find.byIcon(Icons.cancel), findsNothing);
+    });
+
+    testWidgets('il testo e la spunta del verdetto giusto sono verdi', (
+      tester,
+    ) async {
+      await showExercise(tester);
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final success = successOf(tester);
+      final text = tester.widget<Text>(find.byKey(_resultKey));
+      final icon = tester.widget<Icon>(find.byIcon(Icons.check_circle));
+      expect(text.style?.color, success.onContainer);
+      expect(icon.color, success.onContainer);
+    });
+
+    testWidgets('il verdetto giusto segue il tema scuro', (tester) async {
+      await showExercise(tester, theme: AppTheme.dark());
+      await perform(tester, "R U F U' R'");
+
+      await tapKey(tester, _checkKey);
+
+      final dark = AppTheme.dark().successColors;
+      expect(verdictCard(tester).color, dark.container);
+      expect(dark.container, isNot(AppTheme.light().successColors.container));
     });
 
     testWidgets('lo scambio sbagliato dice sbagliato e non divide', (
@@ -431,12 +593,21 @@ void main() {
       await tapKey(tester, _checkKey);
 
       final colors = colorsOf(tester);
-      final card = tester.widget<Card>(
-        find.ancestor(of: find.byKey(_resultKey), matching: find.byType(Card)),
-      );
-      expect(card.color, colors.errorContainer);
+      expect(verdictCard(tester).color, colors.errorContainer);
+      expect(verdictCard(tester).color, isNot(successOf(tester).container));
       expect(find.byIcon(Icons.cancel), findsOneWidget);
       expect(find.byIcon(Icons.check_circle), findsNothing);
+    });
+
+    testWidgets('le mosse mostrate non hanno il verde del giusto', (
+      tester,
+    ) async {
+      await showExercise(tester);
+
+      await tapKey(tester, _revealKey);
+
+      expect(verdictCard(tester).color, colorsOf(tester).errorContainer);
+      expect(find.byIcon(Icons.cancel), findsOneWidget);
     });
 
     testWidgets('il verdetto compare sopra il resoconto', (tester) async {
@@ -504,6 +675,30 @@ void main() {
       );
     });
 
+    testWidgets('la nota sulla convenzione è più piccola del resoconto', (
+      tester,
+    ) async {
+      await answerWithConvention(tester);
+
+      final theme = Theme.of(tester.element(find.byKey(_conventionKey)));
+      final note = tester.widget<Text>(find.byKey(_conventionKey));
+      final line = tester.element(find.byKey(setupExerciseSavedLineKey(0, 0)));
+      final lineSize = DefaultTextStyle.of(line).style.fontSize;
+      expect(note.style?.fontSize, theme.textTheme.bodySmall?.fontSize);
+      expect(note.style!.fontSize!, lessThan(lineSize!));
+    });
+
+    testWidgets('la nota sulla convenzione ha il colore più chiaro', (
+      tester,
+    ) async {
+      await answerWithConvention(tester);
+
+      final colors = colorsOf(tester);
+      final note = tester.widget<Text>(find.byKey(_conventionKey));
+      expect(note.style?.color, colors.onSurfaceVariant);
+      expect(note.style?.color, isNot(colors.onSurface));
+    });
+
     testWidgets("senza wide la nota sulla convenzione non c'è", (tester) async {
       await showExercise(tester);
       await perform(tester, "R U F U' R'");
@@ -530,7 +725,9 @@ void main() {
       expect(find.byKey(_conventionKey), findsNothing);
     });
 
-    testWidgets('mostrare le mosse conta come sbagliata', (tester) async {
+    testWidgets('rinunciare mostra la soluzione e conta come sbagliata', (
+      tester,
+    ) async {
       await showExercise(tester);
 
       await tapKey(tester, _revealKey);
@@ -547,7 +744,7 @@ void main() {
       expect(textOf(tester, _scoreKey), AppStrings.setupExerciseScore(0, 1));
     });
 
-    testWidgets('mostrare le mosse dopo averne eseguite alcune le riporta', (
+    testWidgets('rinunciare dopo alcune mosse riporta quelle eseguite', (
       tester,
     ) async {
       await showExercise(tester);

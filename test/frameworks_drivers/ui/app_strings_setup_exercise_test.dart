@@ -34,13 +34,21 @@ void main() {
       expect(AppStrings.setupExerciseChoicePrompt, startsWith('Scegliere'));
       expect(AppStrings.setupExerciseWaiting, startsWith('Eseguire'));
       expect(AppStrings.setupExerciseCheck, startsWith('Controllare'));
-      expect(AppStrings.setupExerciseRetry, startsWith('Ricominciare'));
-      expect(AppStrings.setupExerciseReveal, startsWith('Mostrare'));
+      expect(AppStrings.setupExerciseRetry, startsWith('Cancellare'));
+      expect(AppStrings.setupExerciseReveal, startsWith('Rinunciare'));
       expect(AppStrings.setupExerciseHold('Bianco'), startsWith('Tenere'));
       for (final category in ExerciseCategory.values) {
         final prompt = AppStrings.setupExercisePrompt(category);
         expect(prompt, startsWith('Eseguire'));
       }
+    });
+
+    test('i due pulsanti dei comandi hanno i testi chiesti', () {
+      expect(AppStrings.setupExerciseRetry, 'Cancellare le mosse');
+      expect(
+        AppStrings.setupExerciseReveal,
+        'Rinunciare: mostrare la soluzione',
+      );
     });
 
     test('i testi non hanno il trattino lungo né la barra verticale', () {
@@ -123,15 +131,42 @@ void main() {
       ]) {
         final prompt = AppStrings.setupExercisePrompt(category);
 
-        expect(prompt, contains('scambio completo'));
-        expect(prompt, contains('annullamento del setup'));
+        expect(prompt, 'Eseguire lo scambio completo di:');
       }
     });
 
     test("per i soli algoritmi si chiede l'algoritmo", () {
       expect(
         AppStrings.setupExercisePrompt(ExerciseCategory.algorithms),
-        "Eseguire sul cubo l'algoritmo:",
+        "Eseguire l'algoritmo:",
+      );
+    });
+
+    test('le frasi della schermata della domanda sono brevi', () {
+      expect(AppStrings.setupExerciseWaiting.length, lessThanOrEqualTo(40));
+      expect(
+        AppStrings.setupExerciseCubeNotConnected.length,
+        lessThanOrEqualTo(60),
+      );
+      for (final category in ExerciseCategory.values) {
+        final prompt = AppStrings.setupExercisePrompt(category);
+
+        expect(prompt.length, lessThanOrEqualTo(40), reason: prompt);
+      }
+    });
+
+    test('la frase di attesa non spiega le alternative', () {
+      expect(AppStrings.setupExerciseWaiting, 'Eseguire le mosse sul cubo.');
+      expect(
+        AppStrings.setupExerciseWaiting.toLowerCase(),
+        isNot(contains('scorciatoia')),
+      );
+    });
+
+    test("l'avviso del cubo non connesso dice dove connetterlo", () {
+      expect(
+        AppStrings.setupExerciseCubeNotConnected,
+        'Cubo non connesso: connetterlo dalla schermata iniziale.',
       );
     });
 
@@ -259,11 +294,19 @@ void main() {
       );
     });
 
-    test('il testo di una risposta sbagliata dice sbagliato', () {
+    test('il testo di una risposta sbagliata dice solo sbagliato', () {
       expect(
         AppStrings.setupExerciseResult(ExerciseOutcome.wrong),
-        startsWith('Sbagliato'),
+        'Sbagliato.',
       );
+    });
+
+    test('i testi del giusto e del sbagliato sono brevi', () {
+      for (final outcome in [ExerciseOutcome.correct, ExerciseOutcome.wrong]) {
+        final text = AppStrings.setupExerciseResult(outcome);
+
+        expect(text.length, lessThanOrEqualTo(12), reason: text);
+      }
     });
 
     test('una risposta mostrata non dice giusto', () {
@@ -271,6 +314,21 @@ void main() {
         AppStrings.setupExerciseResult(ExerciseOutcome.revealed),
         isNot(startsWith('Giusto')),
       );
+    });
+
+    test('la soluzione mostrata conta come sbagliata', () {
+      expect(
+        AppStrings.setupExerciseResult(ExerciseOutcome.revealed),
+        'Soluzione mostrata: la domanda conta come sbagliata.',
+      );
+    });
+
+    test('pulsante ed esito parlano entrambi di soluzione', () {
+      final button = AppStrings.setupExerciseReveal.toLowerCase();
+      final result = AppStrings.setupExerciseResult(ExerciseOutcome.revealed);
+
+      expect(button, contains('soluzione'));
+      expect(result.toLowerCase(), contains('soluzione'));
     });
   });
 }

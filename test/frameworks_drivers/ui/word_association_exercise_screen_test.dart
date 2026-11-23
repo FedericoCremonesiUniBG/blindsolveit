@@ -7,6 +7,7 @@ import 'package:blindsolveit/entities/word_associations.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_sections.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/word_association_exercise_screen.dart';
 import 'package:blindsolveit/use_cases/word_association_exercise.dart';
 
@@ -29,12 +30,14 @@ void main() {
 
   /// L'esercizio nel [direction] con le [associations] date, su uno schermo
   /// alto. Con [settle] falso si ferma subito dopo la prima immagine, quando
-  /// le associazioni non sono ancora lette.
+  /// le associazioni non sono ancora lette. Con [theme] la schermata usa quel
+  /// tema, senza il tema di prova di Material.
   Future<void> showExercise(
     WidgetTester tester,
     AssociationDirection direction, {
     WordAssociations? associations,
     bool settle = true,
+    ThemeData? theme,
   }) async {
     repository.wordAssociations =
         associations ?? WordAssociations({_wf: 'Wi-Fi'});
@@ -49,6 +52,7 @@ void main() {
           userDataRepositoryProvider.overrideWith((ref) => repository),
         ],
         child: MaterialApp(
+          theme: theme,
           home: WordAssociationExerciseScreen(direction: direction),
         ),
       ),
@@ -192,6 +196,40 @@ void main() {
       expect(find.byKey(associationExerciseRevealKey), findsNothing);
       expect(find.text(AppStrings.associationsExerciseWrong), findsOneWidget);
       expect(find.text(AppStrings.associationsExerciseRight), findsOneWidget);
+    });
+
+    testWidgets('Giusto è verde e Sbagliato è rosso', (tester) async {
+      await showExercise(tester, _toWord);
+      await tapKey(tester, associationExerciseRevealKey);
+
+      final theme = Theme.of(tester.element(find.byType(Scaffold)));
+      final right = tester.widget<FilledButton>(
+        find.byKey(associationExerciseRightKey),
+      );
+      final wrong = tester.widget<FilledButton>(
+        find.byKey(associationExerciseWrongKey),
+      );
+      final success = theme.successColors;
+      expect(right.style?.backgroundColor?.resolve({}), success.color);
+      expect(right.style?.foregroundColor?.resolve({}), success.onColor);
+      expect(
+        wrong.style?.backgroundColor?.resolve({}),
+        theme.colorScheme.errorContainer,
+      );
+      expect(wrong.style?.backgroundColor?.resolve({}), isNot(success.color));
+    });
+
+    testWidgets('il Giusto verde segue il tema scuro', (tester) async {
+      await showExercise(tester, _toWord, theme: AppTheme.dark());
+      await tapKey(tester, associationExerciseRevealKey);
+
+      final right = tester.widget<FilledButton>(
+        find.byKey(associationExerciseRightKey),
+      );
+      final dark = AppTheme.dark().successColors;
+      expect(right.style?.backgroundColor?.resolve({}), dark.color);
+      expect(right.style?.foregroundColor?.resolve({}), dark.onColor);
+      expect(dark.color, isNot(AppTheme.light().successColors.color));
     });
 
     testWidgets('Giusto conta e porta alla domanda seguente', (tester) async {
