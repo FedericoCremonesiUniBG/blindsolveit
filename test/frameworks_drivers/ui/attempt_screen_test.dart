@@ -13,6 +13,7 @@ import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/interruption_reason.dart';
@@ -25,7 +26,7 @@ import '../../fixtures/stream_helpers.dart';
 
 const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
-/// Il selettore dell'orientamento.
+/// Le rotelle dell'orientamento.
 const _pickerKey = ValueKey('attempt-orientation');
 
 /// Il pulsante che apre la revisione della solve appena salvata.
@@ -139,15 +140,13 @@ void main() {
     }
   }
 
-  /// Sceglie [orientation] nel selettore, come farebbe l'utente.
+  /// Sceglie [orientation] con le rotelle, come farebbe l'utente.
   Future<void> chooseOrientation(
     WidgetTester tester,
     Orientation orientation,
   ) async {
-    final picker = tester.widget<DropdownButton<Orientation>>(
-      find.byKey(_pickerKey),
-    );
-    picker.onChanged!(orientation);
+    final picker = tester.widget<OrientationWheels>(find.byKey(_pickerKey));
+    picker.onChanged(orientation);
     await refresh(tester);
   }
 
@@ -200,6 +199,38 @@ void main() {
       await connectCube(tester, CubeState.solved);
 
       await chooseOrientation(tester, _yellowTop());
+
+      expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
+
+      await tapStart(tester);
+
+      final orchestrator = containerOf(tester)
+          .read(sessionOrchestratorProvider)
+          .requireValue;
+      expect(orchestrator.preferences!.orientation, _yellowTop());
+    });
+
+    testWidgets('a riposo ci sono le due rotelle, non un elenco', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      expect(find.byKey(orientationTopWheelKey), findsOneWidget);
+      expect(find.byKey(orientationFrontWheelKey), findsOneWidget);
+      expect(find.byType(DropdownButton<Orientation>), findsNothing);
+    });
+
+    testWidgets('girando le rotelle si sceglie e vale per il tentativo', (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+
+      await tester.drag(
+        find.byKey(orientationTopWheelKey),
+        const Offset(0, -orientationWheelItemExtent),
+      );
+      await tester.pumpAndSettle();
 
       expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
 

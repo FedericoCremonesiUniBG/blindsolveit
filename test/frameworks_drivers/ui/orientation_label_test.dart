@@ -37,34 +37,32 @@ void main() {
     });
   });
 
-  group('orientationChoices', () {
-    test('sono le 24 orientazioni, ognuna una volta', () {
-      expect(orientationChoices, hasLength(24));
-      expect(orientationChoices.toSet(), hasLength(24));
-      expect(orientationChoices.toSet(), Orientation.all.toSet());
-    });
-
-    test('ogni orientazione ha un nome diverso', () {
-      final labels = orientationChoices.map(orientationLabel).toSet();
-
-      expect(labels, hasLength(24));
-    });
-
-    test('lo standard è il primo', () {
-      expect(orientationChoices.first, Orientation.standard);
-    });
-
-    test('le altre sono in ordine alfabetico del nome', () {
-      final labels = orientationChoices.skip(1).map(orientationLabel).toList();
-
-      expect(labels, [...labels]..sort());
-    });
-
-    test("l'elenco non si può modificare", () {
+  group('faceColorName e faceColorTitle', () {
+    test('ogni faccia ha il colore del suo centro', () {
       expect(
-        () => orientationChoices.add(Orientation.standard),
-        throwsUnsupportedError,
+        {for (final face in Face.values) face: faceColorName(face)},
+        {
+          Face.up: 'bianco',
+          Face.down: 'giallo',
+          Face.front: 'verde',
+          Face.back: 'blu',
+          Face.right: 'rosso',
+          Face.left: 'arancione',
+        },
       );
+    });
+
+    test("il titolo è il colore con l'iniziale maiuscola", () {
+      expect(
+        [for (final face in Face.values) faceColorTitle(face)],
+        ['Bianco', 'Rosso', 'Verde', 'Giallo', 'Arancione', 'Blu'],
+      );
+    });
+
+    test('i sei colori sono diversi', () {
+      final names = {for (final face in Face.values) faceColorName(face)};
+
+      expect(names, hasLength(6));
     });
   });
 }

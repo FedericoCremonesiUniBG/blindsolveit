@@ -8,7 +8,9 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_edit_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_exercise_choice_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_view_state.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/setup_moves_editor.dart';
 
 /// La chiave della riga di una voce nell'elenco, per ritrovarla nei test.
@@ -21,8 +23,18 @@ ValueKey<String> setupMovesRowKey(SetupMovesEntry entry) => ValueKey(
 const setupExerciseOpenKey = ValueKey('setup-exercise-open');
 
 /// La sezione delle setup moves e degli algoritmi: l'elenco delle mosse che
-/// l'utente usa, a gruppi, da ogni riga la modifica della voce e, in alto, il
-/// pulsante dell'esercizio.
+/// l'utente usa, in tre sezioni a scelta, da ogni riga la modifica della voce
+/// e, in alto, il pulsante dell'esercizio.
+///
+/// Sotto la spiegazione ci sono i pulsanti delle sezioni
+/// ([SetupMovesSectionSelector]), fatti come quelli della revisione di una
+/// solve: si sceglie una sezione e sotto si vedono solo le sue voci. Le
+/// sezioni sono le stesse della scelta dell'esercizio: Spigoli (i setup delle
+/// lettere e, in fondo, le scorciatoie), Angoli (i setup delle lettere e, in
+/// fondo, le scorciatoie degli angoli, che per ora non ci sono) e Soli
+/// algoritmi (lo scambio degli spigoli, quello degli angoli e la parità). Si
+/// comincia dagli spigoli, e la scelta resta finché la schermata è aperta,
+/// anche dopo aver modificato una voce.
 ///
 /// Le righe dicono la voce, le sue mosse in notazione e se l'utente le ha
 /// cambiate rispetto a quelle di default. Dopo un salvataggio una scritta
@@ -55,15 +67,24 @@ class SetupMovesScreen extends ConsumerWidget {
   }
 }
 
-/// L'elenco: la spiegazione e, per ogni gruppo di voci, il titolo e le righe.
-class _SetupMovesList extends StatelessWidget {
+/// L'elenco: la spiegazione, il pulsante dell'esercizio, i pulsanti delle
+/// sezioni e le righe della sezione scelta.
+class _SetupMovesList extends StatefulWidget {
   const _SetupMovesList({required this.state});
 
   final SetupMovesViewState state;
 
   @override
+  State<_SetupMovesList> createState() => _SetupMovesListState();
+}
+
+class _SetupMovesListState extends State<_SetupMovesList> {
+  /// La sezione che si vede. Si comincia dagli spigoli.
+  ExerciseCategory _selected = ExerciseCategory.edges;
+
+  @override
   Widget build(BuildContext context) {
-    final titleStyle = Theme.of(context).textTheme.titleMedium;
+    final sections = widget.state.sections;
     final children = <Widget>[
       const Text(AppStrings.setupMovesIntro),
       const SizedBox(height: AppSpacing.small),
@@ -71,24 +92,28 @@ class _SetupMovesList extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: FilledButton.tonal(
           key: setupExerciseOpenKey,
-          onPressed: () => _openExercise(context),
+          onPressed: _openExercise,
           child: const Text(AppStrings.setupExerciseOpen),
         ),
       ),
     ];
-    String? lastGroup;
-    for (final row in state.rows) {
-      final group = AppStrings.setupMovesGroup(row.entry.kind);
-      if (group != lastGroup) {
-        lastGroup = group;
-        children.add(
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.medium),
-            child: Text(group, style: titleStyle),
+    if (sections.isNotEmpty) {
+      // Se la sezione scelta non ha righe, si vede la prima che ne ha.
+      final shown = sections.firstWhere(
+        (section) => section.category == _selected,
+        orElse: () => sections.first,
+      );
+      children
+        ..add(const SizedBox(height: AppSpacing.medium))
+        ..add(
+          SetupMovesSectionSelector(
+            sections: [for (final section in sections) section.category],
+            selected: shown.category,
+            onSelected: (category) => setState(() => _selected = category),
           ),
-        );
-      }
-      children.add(_SetupMovesTile(row: row));
+        )
+        ..add(const SizedBox(height: AppSpacing.small))
+        ..addAll([for (final row in shown.rows) _SetupMovesTile(row: row)]);
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpacing.medium),
@@ -100,7 +125,7 @@ class _SetupMovesList extends StatelessWidget {
   }
 
   /// Apre la scelta dell'esercizio sopra l'elenco.
-  void _openExercise(BuildContext context) {
+  void _openExercise() {
     Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => const SetupMovesExerciseChoiceScreen()),
     );

@@ -13,6 +13,8 @@ import 'package:blindsolveit/frameworks_drivers/ui/home_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input_state.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_edit_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_screen.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
 
@@ -24,6 +26,12 @@ const _edgeD = SetupMovesEntry.edgeSetup('D');
 const _cornerV = SetupMovesEntry.cornerSetup('V');
 const _saveKey = ValueKey('setup-edit-save');
 const _clearKey = ValueKey('notation-clear');
+
+/// Se [after] viene dopo [before] nell'ordine di lettura: più in basso, o sulla
+/// stessa riga più a destra. I pulsanti delle sezioni vanno a capo se lo
+/// schermo è stretto (e nei test il carattere è molto largo).
+bool _readsAfter(Offset after, Offset before) =>
+    after.dy > before.dy || (after.dy == before.dy && after.dx > before.dx);
 
 void main() {
   late FakeUserDataRepository repository;
@@ -63,6 +71,45 @@ void main() {
   Finder inRow(SetupMovesEntry entry, String text) =>
       find.descendant(of: row(entry), matching: find.text(text));
 
+  Finder chip(ExerciseCategory category) =>
+      find.byKey(setupMovesSectionKey(category));
+
+  bool isSelected(WidgetTester tester, ExerciseCategory category) =>
+      tester.widget<ChoiceChip>(chip(category)).selected;
+
+  /// Sceglie la sezione [category] toccando il suo pulsante.
+  Future<void> chooseSection(
+    WidgetTester tester,
+    ExerciseCategory category,
+  ) async {
+    await tester.tap(chip(category));
+    await tester.pumpAndSettle();
+  }
+
+  /// Dove sta, dall'alto, la riga della [entry].
+  double rowTop(WidgetTester tester, SetupMovesEntry entry) =>
+      tester.getTopLeft(row(entry)).dy;
+
+  /// Le voci in uso di un tipo, nell'ordine dei dati.
+  List<SetupMovesEntry> entriesOf(SetupMovesKind kind) => [
+    for (final entry in preference.current.entries)
+      if (entry.kind == kind) entry,
+  ];
+
+  /// Controlla che le righe visibili siano proprio quelle di [expected]: ogni
+  /// altra voce dell'elenco non c'è, e di righe non ce ne sono altre.
+  void expectShown(List<SetupMovesEntry> expected) {
+    expect(expected, isNotEmpty);
+    for (final entry in preference.current.entries) {
+      expect(
+        row(entry),
+        expected.contains(entry) ? findsOneWidget : findsNothing,
+        reason: '$entry',
+      );
+    }
+    expect(find.byType(ListTile), findsNWidgets(expected.length));
+  }
+
   Future<void> tapRow(WidgetTester tester, SetupMovesEntry entry) async {
     await tester.tap(row(entry));
     await tester.pumpAndSettle();
@@ -90,26 +137,168 @@ void main() {
       expect(find.text(AppStrings.setupMovesIntro), findsOneWidget);
     });
 
-    testWidgets('mostra i cinque gruppi di voci', (tester) async {
+    testWidgets('ha i pulsanti delle tre sezioni, in ordine', (tester) async {
       await showScreen(tester);
 
-      final groups = {
-        for (final kind in SetupMovesKind.values)
-          AppStrings.setupMovesGroup(kind),
-      };
-      expect(groups, hasLength(5));
-      for (final group in groups) {
-        expect(find.text(group), findsOneWidget, reason: group);
+      final corners = [
+        for (final category in ExerciseCategory.values)
+          tester.getTopLeft(chip(category)),
+      ];
+      for (var i = 1; i < corners.length; i++) {
+        expect(
+          _readsAfter(corners[i], corners[i - 1]),
+          isTrue,
+          reason: '${ExerciseCategory.values[i]}',
+        );
+      }
+      for (final category in ExerciseCategory.values) {
+        expect(chip(category), findsOneWidget, reason: '$category');
+        expect(
+          find.descendant(
+            of: chip(category),
+            matching: find.text(AppStrings.setupMovesSection(category)),
+          ),
+          findsOneWidget,
+          reason: '$category',
+        );
       }
     });
 
-    testWidgets('ha una riga per ogni voce', (tester) async {
+    testWidgets('i pulsanti stanno sopra le righe', (tester) async {
       await showScreen(tester);
 
-      expect(
-        find.byType(ListTile),
-        findsNWidgets(preference.current.entries.length),
-      );
+      final chipsBottom = tester.getBottomLeft(chip(ExerciseCategory.edges)).dy;
+      expect(rowTop(tester, _edgeL), greaterThan(chipsBottom));
+    });
+
+    testWidgets('si comincia dagli spigoli', (tester) async {
+      await showScreen(tester);
+
+      expect(isSelected(tester, ExerciseCategory.edges), isTrue);
+      expect(isSelected(tester, ExerciseCategory.corners), isFalse);
+      expect(isSelected(tester, ExerciseCategory.algorithms), isFalse);
+    });
+
+    testWidgets('gli spigoli hanno i setup delle lettere e le scorciatoie', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      expectShown([
+        ...entriesOf(SetupMovesKind.edgeSetup),
+        ...entriesOf(SetupMovesKind.edgeShortcut),
+      ]);
+    });
+
+    testWidgets('le scorciatoie stanno in fondo agli spigoli', (tester) async {
+      await showScreen(tester);
+
+      final setupTops = [
+        for (final entry in entriesOf(SetupMovesKind.edgeSetup))
+          rowTop(tester, entry),
+      ];
+      final lastSetup = setupTops.reduce((a, b) => a > b ? a : b);
+      for (final shortcut in entriesOf(SetupMovesKind.edgeShortcut)) {
+        expect(rowTop(tester, shortcut), greaterThan(lastSetup));
+      }
+    });
+
+    testWidgets('gli angoli hanno solo i setup delle lettere', (tester) async {
+      await showScreen(tester);
+
+      await chooseSection(tester, ExerciseCategory.corners);
+
+      expectShown(entriesOf(SetupMovesKind.cornerSetup));
+    });
+
+    testWidgets('i soli algoritmi hanno gli scambi e la parità', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await chooseSection(tester, ExerciseCategory.algorithms);
+
+      expectShown([
+        ...entriesOf(SetupMovesKind.edgeAlgorithm),
+        ...entriesOf(SetupMovesKind.cornerAlgorithm),
+        ...entriesOf(SetupMovesKind.parityAlgorithm),
+      ]);
+    });
+
+    testWidgets("nei soli algoritmi l'ordine è spigoli, angoli, parità", (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await chooseSection(tester, ExerciseCategory.algorithms);
+
+      final edge = rowTop(tester, const SetupMovesEntry.edgeAlgorithm());
+      final corner = rowTop(tester, const SetupMovesEntry.cornerAlgorithm());
+      final parity = rowTop(tester, const SetupMovesEntry.parityAlgorithm(0));
+      expect(edge, lessThan(corner));
+      expect(corner, lessThan(parity));
+    });
+
+    testWidgets('scegliendo una sezione si evidenzia solo il suo pulsante', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await chooseSection(tester, ExerciseCategory.corners);
+
+      expect(isSelected(tester, ExerciseCategory.edges), isFalse);
+      expect(isSelected(tester, ExerciseCategory.corners), isTrue);
+      expect(isSelected(tester, ExerciseCategory.algorithms), isFalse);
+    });
+
+    testWidgets('le righe di una sezione spariscono cambiando sezione', (
+      tester,
+    ) async {
+      await showScreen(tester);
+      expect(row(_edgeL), findsOneWidget);
+
+      await chooseSection(tester, ExerciseCategory.corners);
+      expect(row(_edgeL), findsNothing);
+      expect(row(_cornerV), findsOneWidget);
+
+      await chooseSection(tester, ExerciseCategory.edges);
+      expect(row(_edgeL), findsOneWidget);
+      expect(row(_cornerV), findsNothing);
+    });
+
+    testWidgets('toccare la sezione già scelta non cambia niente', (
+      tester,
+    ) async {
+      await showScreen(tester);
+      final before = find.byType(ListTile).evaluate().length;
+
+      await chooseSection(tester, ExerciseCategory.edges);
+
+      expect(isSelected(tester, ExerciseCategory.edges), isTrue);
+      expect(find.byType(ListTile), findsNWidgets(before));
+    });
+
+    testWidgets('ogni voce sta in una sezione e in una sola', (tester) async {
+      await showScreen(tester);
+
+      var total = 0;
+      for (final category in ExerciseCategory.values) {
+        await chooseSection(tester, category);
+        total += find.byType(ListTile).evaluate().length;
+      }
+
+      expect(total, preference.current.entries.length);
+    });
+
+    testWidgets("il pulsante dell'esercizio sta sopra le sezioni", (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      final exerciseTop = tester.getTopLeft(find.byKey(setupExerciseOpenKey));
+      for (final category in ExerciseCategory.values) {
+        expect(exerciseTop.dy, lessThan(tester.getTopLeft(chip(category)).dy));
+      }
     });
 
     testWidgets('una riga mostra il nome e le mosse in uso', (tester) async {
@@ -125,6 +314,7 @@ void main() {
       await showScreen(tester);
 
       expect(inRow(_edgeD, AppStrings.setupMovesNoMoves), findsOneWidget);
+      await chooseSection(tester, ExerciseCategory.corners);
       expect(inRow(_cornerV, AppStrings.setupMovesNoMoves), findsOneWidget);
     });
 
@@ -133,7 +323,10 @@ void main() {
     ) async {
       await showScreen(tester);
 
-      expect(find.text(AppStrings.setupMovesCustomized), findsNothing);
+      for (final category in ExerciseCategory.values) {
+        await chooseSection(tester, category);
+        expect(find.text(AppStrings.setupMovesCustomized), findsNothing);
+      }
     });
 
     testWidgets('una voce già modificata è segnata', (tester) async {
@@ -146,6 +339,20 @@ void main() {
       expect(inRow(_edgeL, AppStrings.setupMovesCustomized), findsOneWidget);
       expect(inRow(_edgeL, 'R U'), findsOneWidget);
       expect(find.text(AppStrings.setupMovesCustomized), findsOneWidget);
+    });
+
+    testWidgets('una voce modificata si vede solo nella sua sezione', (
+      tester,
+    ) async {
+      preference.replace(
+        preference.current.replaced(_cornerV, SetupAlgorithm.parse('R U')),
+      );
+
+      await showScreen(tester);
+      expect(find.text(AppStrings.setupMovesCustomized), findsNothing);
+
+      await chooseSection(tester, ExerciseCategory.corners);
+      expect(inRow(_cornerV, AppStrings.setupMovesCustomized), findsOneWidget);
     });
   });
 
@@ -173,6 +380,19 @@ void main() {
       expect(find.byType(SetupMovesScreen), findsOneWidget);
       expect(inRow(_edgeL, 'R U'), findsOneWidget);
       expect(inRow(_edgeL, AppStrings.setupMovesCustomized), findsOneWidget);
+    });
+
+    testWidgets('dopo la modifica resta la sezione che si stava vedendo', (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await chooseSection(tester, ExerciseCategory.corners);
+
+      await rewriteWithRU(tester, _cornerV);
+
+      expect(isSelected(tester, ExerciseCategory.corners), isTrue);
+      expect(row(_cornerV), findsOneWidget);
+      expect(row(_edgeL), findsNothing);
     });
 
     testWidgets('salvando le mosse sono in uso e salvate sul telefono', (
@@ -227,11 +447,14 @@ void main() {
       await showScreen(tester);
 
       await rewriteWithRU(tester, _edgeL);
+      await chooseSection(tester, ExerciseCategory.corners);
       await rewriteWithRU(tester, _cornerV);
 
-      expect(inRow(_edgeL, 'R U'), findsOneWidget);
       expect(inRow(_cornerV, 'R U'), findsOneWidget);
-      expect(find.text(AppStrings.setupMovesCustomized), findsNWidgets(2));
+      expect(inRow(_cornerV, AppStrings.setupMovesCustomized), findsOneWidget);
+      await chooseSection(tester, ExerciseCategory.edges);
+      expect(inRow(_edgeL, 'R U'), findsOneWidget);
+      expect(inRow(_edgeL, AppStrings.setupMovesCustomized), findsOneWidget);
       expect(repository.setupMovesSaveCalls, 2);
     });
   });

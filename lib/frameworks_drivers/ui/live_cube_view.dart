@@ -1,10 +1,12 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
 
@@ -25,6 +27,11 @@ import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.d
 /// schermata che contiene la vista (la schermata del cubo lo mette nella barra
 /// del titolo), perché in un tentativo uscire dalla schermata lo interrompe.
 /// Così ogni schermata che mostra il cubo vero in 3D usa la vista com'è.
+///
+/// Il tentativo cronometrato porta la vista nell'orientamento scelto da memo
+/// ed esecuzione (`LiveCubePresenter.holdAs`): in quel caso il ripristino non
+/// porta al bianco in alto e al verde davanti ma a quell'orientamento, e una
+/// nota sotto il pulsante lo dice.
 ///
 /// Senza lo stato noto il cubo è attenuato: la scena mostra l'ultimo stato che
 /// ha avuto, e non va scambiata per il cubo che si ha in mano.
@@ -72,6 +79,11 @@ class LiveCubeView extends ConsumerWidget {
                   isTurned: presenter.isViewTurned,
                   onRotate: presenter.rotateView,
                   onReset: presenter.resetView,
+                  resetNote: presenter.hand == Orientation.standard
+                      ? null
+                      : AppStrings.viewResetNote(
+                          orientationLabel(presenter.hand),
+                        ),
                 );
               },
             ),

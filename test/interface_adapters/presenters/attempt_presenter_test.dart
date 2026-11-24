@@ -35,6 +35,10 @@ Future<void> _afterWait() =>
 Orientation _yellowTop() =>
     Orientation.fromTopAndFront(top: Face.down, front: Face.front);
 
+/// Bianco in alto e rosso davanti: la rotazione `y` rispetto allo standard.
+Orientation _redFront() =>
+    Orientation.fromTopAndFront(top: Face.up, front: Face.right);
+
 /// Gli stati dei passi dello scramble, nell'ordine.
 List<ScrambleMoveStatus> _statuses(AttemptViewState state) => [
   for (final step in state.scramble!) step.status,
@@ -49,7 +53,11 @@ void main() {
   late OrientationPreference orientationPreference;
   late int nowMs;
 
+  /// Gli orientamenti dati alla vista del cubo dal presenter, nell'ordine.
+  final viewOrientations = <Orientation>[];
+
   setUp(() {
+    viewOrientations.clear();
     connection = FakeCubeConnection();
     repository = FakeUserDataRepository();
     manager = ConnectionManager(connection);
@@ -69,6 +77,7 @@ void main() {
       orchestrator,
       now: () => nowMs,
       orientation: orientationPreference,
+      onViewOrientation: viewOrientations.add,
     );
     addTearDown(manager.dispose);
     addTearDown(orchestrator.dispose);
@@ -515,6 +524,144 @@ void main() {
       expect(presenter.state.phase, SessionPhase.idle);
       expect(presenter.state.result, isNull);
       expect(repository.saved, hasLength(1));
+    });
+  });
+
+  group('AttemptPresenter: vista del cubo', () {
+    test('durante lo scramble non avvisa', () async {
+      presenter.chooseOrientation(_yellowTop());
+
+      await startSolved();
+
+      expect(presenter.state.phase, SessionPhase.scramble);
+      expect(viewOrientations, isEmpty);
+    });
+
+    test('il memo parte con lo standard se non si è scelto niente', () async {
+      await reachMemo();
+
+      expect(presenter.state.phase, SessionPhase.memo);
+      expect(viewOrientations, [Orientation.standard]);
+    });
+
+    test("il memo parte con l'orientamento scelto", () async {
+      presenter.chooseOrientation(_yellowTop());
+
+      await reachMemo();
+
+      expect(viewOrientations, [_yellowTop()]);
+    });
+
+    test("vale la scelta che c'era all'avvio del tentativo", () async {
+      await startSolved();
+      presenter.chooseOrientation(_yellowTop());
+
+      await userMoves("R U' F F");
+
+      expect(presenter.state.phase, SessionPhase.memo);
+      expect(viewOrientations, [Orientation.standard]);
+    });
+
+    test('dentro memo ed esecuzione non avvisa di nuovo', () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+
+      await userMoves('U', from: 2000);
+
+      expect(presenter.state.phase, SessionPhase.execution);
+      expect(viewOrientations, [_yellowTop()]);
+    });
+
+    test('il tocco riporta lo standard', () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+      nowMs = 5000;
+
+      expect(presenter.finish(), isTrue);
+      await settle();
+
+      expect(presenter.state.phase, SessionPhase.ending);
+      expect(viewOrientations, [_yellowTop(), Orientation.standard]);
+    });
+
+    test("l'interruzione riporta lo standard", () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+
+      expect(presenter.interrupt(InterruptionReason.appInBackground), isTrue);
+      await settle();
+
+      expect(viewOrientations, [_yellowTop(), Orientation.standard]);
+    });
+
+    test('la disconnessione riporta lo standard', () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+
+      connection.dropConnection();
+      await settle();
+
+      expect(presenter.state.phase, SessionPhase.idle);
+      expect(viewOrientations, [_yellowTop(), Orientation.standard]);
+    });
+
+    test("l'uscita dalla schermata riporta lo standard", () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+
+      presenter.leave();
+      await settle();
+
+      expect(viewOrientations, [_yellowTop(), Orientation.standard]);
+    });
+
+    test('uscire durante lo scramble non cambia la vista', () async {
+      presenter.chooseOrientation(_yellowTop());
+      await startSolved();
+
+      presenter.leave();
+      await settle();
+
+      expect(presenter.state.phase, SessionPhase.idle);
+      expect(viewOrientations, isEmpty);
+    });
+
+    test('ogni tentativo avvisa con la sua scelta', () async {
+      presenter.chooseOrientation(_yellowTop());
+      await reachMemo();
+      presenter.leave();
+      await settle();
+      presenter.chooseOrientation(_redFront());
+      connection.setKnownState(CubeState.solved);
+      await settle();
+      presenter.start();
+      await settle();
+
+      await userMoves("R U' F F");
+
+      expect(presenter.state.phase, SessionPhase.memo);
+      expect(viewOrientations, [
+        _yellowTop(),
+        Orientation.standard,
+        _redFront(),
+      ]);
+    });
+
+    test('senza chi ascolta il tentativo va avanti lo stesso', () async {
+      final alone = AttemptPresenter(
+        orchestrator,
+        now: () => nowMs,
+        orientation: orientationPreference,
+      );
+      addTearDown(alone.dispose);
+
+      await reachMemo();
+      nowMs = 5000;
+
+      expect(alone.state.phase, SessionPhase.memo);
+      expect(alone.finish(), isTrue);
+      await settle();
+      expect(alone.state.phase, SessionPhase.ending);
     });
   });
 

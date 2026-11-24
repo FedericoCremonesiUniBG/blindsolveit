@@ -62,6 +62,12 @@ abstract final class AppStrings {
   static String viewRotate(String move) => 'Ruotare la vista con $move';
   static const viewReset = 'Ripristinare la vista';
 
+  /// La nota sotto il ripristino quando la vista non è nello standard: durante
+  /// memo ed esecuzione porta all'orientamento scelto per il tentativo
+  /// ([orientation], come lo scrive `orientationLabel`).
+  static String viewResetNote(String orientation) =>
+      "Ripristinare porta all'orientamento scelto: $orientation";
+
   // Schermata di connessione (card #33)
   static const connectionOpen = 'Connettere il cubo';
   static const connectionTitle = 'Connessione al cubo';
@@ -179,6 +185,10 @@ abstract final class AppStrings {
   static const colorOrange = 'arancione';
   static String orientationOption(String top, String front) =>
       '$top in alto, $front davanti';
+
+  /// I nomi delle due rotelle con cui si sceglie l'orientamento.
+  static const orientationWheelTop = 'Faccia in alto';
+  static const orientationWheelFront = 'Faccia davanti';
 
   /// L'esito di un tentativo, come lo scrivono il risultato, lo storico e la
   /// revisione.
@@ -496,16 +506,10 @@ abstract final class AppStrings {
   static const setupMovesNoMoves = 'Nessuna mossa';
   static const setupMovesCustomized = 'Modificata';
 
-  /// Il titolo del gruppo di voci a cui appartiene [kind]. I due algoritmi di
-  /// scambio, degli spigoli e degli angoli, stanno nello stesso gruppo.
-  static String setupMovesGroup(SetupMovesKind kind) => switch (kind) {
-    SetupMovesKind.edgeSetup => 'Setup moves degli spigoli',
-    SetupMovesKind.cornerSetup => 'Setup moves degli angoli',
-    SetupMovesKind.edgeShortcut => 'Scorciatoie degli spigoli',
-    SetupMovesKind.edgeAlgorithm ||
-    SetupMovesKind.cornerAlgorithm => 'Algoritmi di scambio',
-    SetupMovesKind.parityAlgorithm => 'Algoritmi di parità',
-  };
+  /// Il titolo di una sezione dell'elenco: lo stesso nome dell'ambito nella
+  /// scelta dell'esercizio, cioè `Spigoli`, `Angoli`, `Soli algoritmi`.
+  static String setupMovesSection(ExerciseCategory category) =>
+      setupExerciseCategory(category);
 
   /// Il nome di una voce: `Spigoli, lettera L`, `Algoritmo degli angoli`,
   /// `Parità, variante 2`. Le varianti si contano da 1.
@@ -1164,10 +1168,14 @@ abstract final class AppStrings {
           'non è connesso, o il suo stato è sconosciuto, la vista lo dice.',
     OverviewZone.cubeRotation =>
       'Pulsanti per girare la vista del cubo e per ripristinarla. Girano '
-          'solo la vista: il cubo vero non cambia.',
+          'solo la vista: il cubo vero non cambia. In memo ed esecuzione il '
+          "ripristino porta all'orientamento scelto.",
     OverviewZone.attemptOrientation =>
-      'Si sceglie come si tiene il cubo durante memo ed esecuzione. Lo '
-          'scramble resta con il bianco in alto e il verde davanti.',
+      'Si sceglie come si tiene il cubo durante memo ed esecuzione, con due '
+          'rotelle: una per il colore in alto e una per quello davanti. '
+          'Davanti non compaiono né il colore in alto né il suo opposto. Lo '
+          'scramble resta con il bianco in alto e il verde davanti, e il cubo '
+          "in 3D si gira nell'orientamento scelto quando parte il tempo.",
     OverviewZone.attemptStart =>
       'Il pulsante fa partire un tentativo da cubo risolto. Serve il cubo '
           'connesso.',
@@ -1205,7 +1213,8 @@ abstract final class AppStrings {
       "Nella vista dell'esito si sceglie la causa che si ritiene più adatta "
           'e si scrive una nota sulla solve.',
     OverviewZone.transcriptionOrientation =>
-      'Si sceglie come si tiene il cubo: le mosse si scrivono con il nome '
+      'Si sceglie come si tiene il cubo, con due rotelle: una per il colore '
+          'in alto e una per quello davanti. Le mosse si scrivono con il nome '
           'della faccia che si vede.',
     OverviewZone.transcriptionStart =>
       'Il pulsante fa partire la trascrizione. Serve il cubo connesso.',
@@ -1218,9 +1227,10 @@ abstract final class AppStrings {
           'notazione: il testo nuovo deve fare le stesse mosse. Se si arriva '
           'da una voce da modificare, le mosse si inseriscono lì.',
     OverviewZone.algorithmsList =>
-      'Le setup moves, le scorciatoie e gli algoritmi in uso, divisi in '
-          'gruppi. Le voci modificate sono segnate; toccarne una per '
-          'cambiarla.',
+      'Le setup moves, le scorciatoie e gli algoritmi in uso. Si sceglie una '
+          'delle tre sezioni (spigoli, angoli, soli algoritmi) e sotto '
+          'compaiono le sue voci. Le voci modificate sono segnate; toccarne '
+          'una per cambiarla.',
     OverviewZone.algorithmsEdit =>
       'Le mosse si scrivono con la tastiera oppure eseguendole sul cubo, poi '
           'si salva; si può anche tornare al predefinito. Le mosse nuove '

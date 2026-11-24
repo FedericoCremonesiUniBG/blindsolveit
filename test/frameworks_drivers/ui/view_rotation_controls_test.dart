@@ -26,7 +26,11 @@ void main() {
   });
 
   /// I comandi dentro un'app minima, che ricorda che cosa è stato premuto.
-  Future<void> showControls(WidgetTester tester, {bool isTurned = false}) {
+  Future<void> showControls(
+    WidgetTester tester, {
+    bool isTurned = false,
+    String? resetNote,
+  }) {
     return tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -34,6 +38,7 @@ void main() {
             isTurned: isTurned,
             onRotate: (axis, turn) => rotated.add((axis, turn)),
             onReset: () => resets++,
+            resetNote: resetNote,
           ),
         ),
       ),
@@ -120,6 +125,59 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(OutlinedButton), findsNWidgets(6));
+    });
+  });
+
+  group('ViewRotationControls: nota sul ripristino', () {
+    const note = 'Ripristinare porta a un altro orientamento';
+
+    testWidgets('senza la nota non compare niente sotto il ripristino', (
+      tester,
+    ) async {
+      await showControls(tester, isTurned: true);
+
+      expect(find.byKey(ViewRotationControls.resetNoteKey), findsNothing);
+    });
+
+    testWidgets('con la nota la mostra sotto il ripristino', (tester) async {
+      await showControls(tester, isTurned: true, resetNote: note);
+
+      expect(find.byKey(ViewRotationControls.resetNoteKey), findsOneWidget);
+      expect(find.text(note), findsOneWidget);
+      final noteY = tester.getCenter(find.text(note)).dy;
+      final resetY = tester.getCenter(resetButton()).dy;
+      expect(noteY, greaterThan(resetY));
+    });
+
+    testWidgets("la nota c'è anche a vista dritta, con il ripristino spento", (
+      tester,
+    ) async {
+      await showControls(tester, resetNote: note);
+
+      expect(find.text(note), findsOneWidget);
+      expect(tester.widget<TextButton>(resetButton()).onPressed, isNull);
+    });
+
+    testWidgets('la nota non cambia il ripristino', (tester) async {
+      await showControls(tester, isTurned: true, resetNote: note);
+
+      await tester.tap(resetButton());
+
+      expect(resets, 1);
+      expect(rotated, isEmpty);
+    });
+
+    testWidgets('la nota è centrata e a capo su uno schermo stretto', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(260, 600));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await showControls(tester, isTurned: true, resetNote: note);
+
+      expect(tester.takeException(), isNull);
+      final text = tester.widget<Text>(find.text(note));
+      expect(text.textAlign, TextAlign.center);
     });
   });
 }

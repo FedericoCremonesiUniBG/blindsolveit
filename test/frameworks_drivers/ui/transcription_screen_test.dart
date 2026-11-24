@@ -14,6 +14,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/home_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input_state.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/transcription_screen.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 import 'package:blindsolveit/use_cases/orientation_preference.dart';
@@ -158,15 +159,13 @@ void main() {
     }
   }
 
-  /// Sceglie [orientation] nel selettore, come farebbe l'utente.
+  /// Sceglie [orientation] con le rotelle, come farebbe l'utente.
   Future<void> chooseOrientation(
     WidgetTester tester,
     Orientation orientation,
   ) async {
-    final picker = tester.widget<DropdownButton<Orientation>>(
-      find.byKey(_pickerKey),
-    );
-    picker.onChanged!(orientation);
+    final picker = tester.widget<OrientationWheels>(find.byKey(_pickerKey));
+    picker.onChanged(orientation);
     await refresh(tester);
   }
 
@@ -220,14 +219,29 @@ void main() {
       expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
     });
 
-    testWidgets('propone tutte le 24 orientazioni', (tester) async {
+    testWidgets('a riposo ci sono le due rotelle, non un elenco', (
+      tester,
+    ) async {
       await showScreen(tester);
 
-      final picker = tester.widget<DropdownButton<Orientation>>(
-        find.byKey(_pickerKey),
-      );
+      expect(find.byKey(orientationTopWheelKey), findsOneWidget);
+      expect(find.byKey(orientationFrontWheelKey), findsOneWidget);
+      expect(find.byType(DropdownButton<Orientation>), findsNothing);
+    });
 
-      expect(picker.items, hasLength(24));
+    testWidgets('girando le rotelle si sceglie, senza toccare le preferenze', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await tester.drag(
+        find.byKey(orientationTopWheelKey),
+        const Offset(0, -orientationWheelItemExtent),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(orientationLabel(_yellowTop())), findsOneWidget);
+      expect(preference.current, Orientation.standard);
     });
 
     testWidgets('la scelta si vede e non cambia le preferenze', (tester) async {

@@ -477,6 +477,109 @@ void main() {
       });
     });
 
+    group('holdAs', () {
+      /// I colori del cubo risolto in ogni posizione (U, R, F, D, L, B, nove
+      /// caselle ciascuna), dalle lettere dei centri che l'utente vede.
+      String solvedSeen(String centers) =>
+          [for (final c in centers.split('')) c * 9].join();
+
+      /// Il cubo risolto tenuto standard.
+      final standardSolved = solvedSeen('URFDLB');
+
+      /// Con il giallo in alto e il verde davanti: in alto il centro D, a
+      /// destra L, davanti F, in basso U, a sinistra R, dietro B.
+      final yellowTopSolved = solvedSeen('DLFURB');
+
+      /// Con il bianco in alto e il rosso davanti: a destra il blu, a sinistra
+      /// il verde, dietro l'arancione.
+      final redFrontSolved = solvedSeen('UBRDFL');
+
+      test('mostra lo stato di colpo, nella nuova orientazione', () {
+        final held = _held(Face.down, Face.front);
+
+        presenter.holdAs(held);
+
+        expect(scene.calls, ['showState']);
+        expect(presenter.hand, held);
+        expect(presenter.view, held);
+        expect(presenter.isAligned, isTrue);
+        expect(scene.screen, yellowTopSolved);
+      });
+
+      test("mostra anche un'altra orientazione", () {
+        presenter.holdAs(_held(Face.up, Face.right));
+
+        expect(scene.screen, redFrontSolved);
+      });
+
+      test('non cambia lo stato del cubo', () {
+        presenter.showState(_state(_singleScramble), Orientation.standard);
+        final held = _held(Face.down, Face.front);
+
+        presenter.holdAs(held);
+
+        expect(presenter.cubeState, _state(_singleScramble));
+        expect(scene.userState, held.userStateFor(_state(_singleScramble)));
+        expect(scene.orientation, held);
+      });
+
+      test('azzera la rotazione della vista', () {
+        presenter.rotateView(RotationAxis.x, Turn.clockwise);
+        presenter.rotateView(RotationAxis.y, Turn.clockwise);
+        expect(presenter.isViewTurned, isTrue);
+
+        presenter.holdAs(_held(Face.down, Face.front));
+
+        expect(presenter.isViewTurned, isFalse);
+        expect(presenter.viewTurn, Orientation.standard);
+        expect(scene.screen, yellowTopSolved);
+      });
+
+      test('azzera la rotazione anche se la mano è la stessa', () {
+        presenter.rotateView(RotationAxis.z, Turn.clockwise);
+        scene.calls.clear();
+
+        presenter.holdAs(Orientation.standard);
+
+        expect(scene.calls, ['showState']);
+        expect(presenter.isViewTurned, isFalse);
+        expect(scene.screen, standardSolved);
+      });
+
+      test('il ripristino riporta alla nuova orientazione', () {
+        final held = _held(Face.down, Face.front);
+        presenter.holdAs(held);
+        presenter.rotateView(RotationAxis.x, Turn.clockwise);
+        expect(scene.screen, isNot(yellowTopSolved));
+
+        presenter.resetView();
+
+        expect(presenter.isViewTurned, isFalse);
+        expect(presenter.hand, held);
+        expect(scene.screen, yellowTopSolved);
+      });
+
+      test('una mossa del cubo gira la faccia dove la vista la mostra', () {
+        presenter.holdAs(_held(Face.down, Face.front));
+        scene.calls.clear();
+
+        // La faccia U del cubo, con il giallo in alto, sta in basso.
+        presenter.showCubeMove(readMoves('U').single);
+
+        expect(scene.calls, ['animateMove D']);
+      });
+
+      test('un nuovo stato si mostra nella stessa orientazione', () {
+        final held = _held(Face.down, Face.front);
+        presenter.holdAs(held);
+
+        presenter.showState(CubeState.solved, held);
+
+        expect(presenter.hand, held);
+        expect(scene.screen, yellowTopSolved);
+      });
+    });
+
     group('con lo stato e le mosse', () {
       test('uno stato nuovo mantiene la vista girata', () {
         presenter.showState(CubeState.solved, Orientation.standard);

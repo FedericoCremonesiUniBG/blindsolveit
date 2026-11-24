@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/interface_adapters/presenters/cube_3d_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
@@ -73,6 +74,50 @@ const _turnedMoves = <_TurnedMove>[
     seen: 'UULBFFFRRFUULUDBBRRUUBRDDLRBFDRBLLRBFDDRDUDFLBLLFLBUDF',
   ),
 ];
+
+/// Un cubo tenuto con [top] in alto e [front] davanti: i colori dello stato
+/// `_start` ([start]), una mossa del cubo ([move]), la posizione in cui la
+/// scena la gira ([position]) e i colori dopo ([after]). Vengono dal modello in
+/// Python della card #52, come gli stessi valori del test del presenter.
+typedef _HoldCase = ({
+  Face top,
+  Face front,
+  String start,
+  String move,
+  String position,
+  String after,
+});
+
+const _holdCases = <_HoldCase>[
+  (
+    top: Face.down,
+    front: Face.front,
+    start: 'DRFFDDLUDFBULLDBFUDBRRFURFLFUULUDBBRLRBLRURDULBFRBFBLD',
+    move: 'U',
+    position: 'D',
+    after: 'DRFFDDLUDFBULLDRFLDBRRFURDUBLFBUURDULRBLRUBLDLBFRBFBFU',
+  ),
+  (
+    top: Face.left,
+    front: Face.back,
+    start: 'BLFFLBUDUFDDRDUDFLBRLLBBDFFRLLDRRUUBUDRUUBFLBRULBFFDRR',
+    move: "F'",
+    position: "B'",
+    after: 'FUUFLBUDUFDBRDLDFFBRLLBBDFFRLLDRRLUDUDRUUBBLBLFRUFRRBD',
+  ),
+  (
+    top: Face.right,
+    front: Face.up,
+    start: 'LRBLRURDURRDFFBLURBLFBUURDUUFBDLLUBFFFDBBLLRBLFDUDRDDF',
+    move: 'L2',
+    position: 'D2',
+    after: 'LRBLRURDURRDFFBLRBBLFBUUDDFFBULLDBFUFFDBBLLURLFDUDRRDU',
+  ),
+];
+
+/// Il cubo tenuto come in [row].
+Orientation _heldAs(_HoldCase row) =>
+    Orientation.fromTopAndFront(top: row.top, front: row.front);
 
 /// Lo stato che il cubo ha dopo le mosse del cubo [notation], dal risolto.
 CubeState _state(String notation) =>
@@ -179,6 +224,139 @@ void main() {
 
       expect(live.isViewTurned, isFalse);
       expect(scene.screen, _startScreen);
+    });
+  });
+
+  group('LiveCubePresenter, orientamento della vista', () {
+    test("all'inizio la vista è nello standard", () {
+      createLive();
+
+      expect(live.hand, Orientation.standard);
+    });
+
+    for (final row in _holdCases) {
+      final held = _heldAs(row);
+
+      test('holdAs mostra lo stato noto con $held', () async {
+        createLive();
+        await connectAndKnow(_start);
+
+        live.holdAs(held);
+
+        expect(live.hand, held);
+        expect(live.isViewTurned, isFalse);
+        expect(scene.orientation, held);
+        expect(scene.screen, row.start);
+      });
+
+      test('una mossa del cubo gira dove la vista la mostra: $held', () async {
+        createLive();
+        await connectAndKnow(_start);
+        live.holdAs(held);
+        scene.calls.clear();
+
+        connection.setKnownState(_state('$_start ${row.move}'));
+        await settle();
+
+        expect(scene.calls, ['animateMove ${row.position}']);
+        expect(scene.screen, row.after);
+      });
+
+      test('un nuovo stato noto si mostra con $held', () async {
+        createLive();
+        live.holdAs(held);
+
+        await connectAndKnow(_start);
+
+        expect(live.hand, held);
+        expect(scene.screen, row.start);
+      });
+    }
+
+    test('holdAs azzera la rotazione fatta a mano', () async {
+      createLive();
+      await connectAndKnow(_start);
+      _turn(live, 'x y');
+      expect(live.isViewTurned, isTrue);
+      final row = _holdCases.first;
+
+      live.holdAs(_heldAs(row));
+
+      expect(live.isViewTurned, isFalse);
+      expect(scene.screen, row.start);
+    });
+
+    test('holdAs senza cambiare niente non tocca la scena', () async {
+      createLive();
+      await connectAndKnow(_start);
+      scene.calls.clear();
+
+      live.holdAs(Orientation.standard);
+
+      expect(scene.calls, isEmpty);
+      expect(scene.screen, _startScreen);
+    });
+
+    test('holdAs con la stessa orientazione raddrizza la vista', () async {
+      createLive();
+      await connectAndKnow(_start);
+      _turn(live, 'y');
+      scene.calls.clear();
+
+      live.holdAs(Orientation.standard);
+
+      expect(scene.calls, ['showState']);
+      expect(live.isViewTurned, isFalse);
+      expect(scene.screen, _startScreen);
+    });
+
+    test("il ripristino porta all'orientazione, non allo standard", () async {
+      createLive();
+      await connectAndKnow(_start);
+      final row = _holdCases.first;
+      live.holdAs(_heldAs(row));
+      _turn(live, 'x');
+      expect(live.isViewTurned, isTrue);
+
+      live.resetView();
+
+      expect(live.isViewTurned, isFalse);
+      expect(live.hand, _heldAs(row));
+      expect(scene.screen, row.start);
+    });
+
+    test("tornando allo standard la vista è com'era", () async {
+      createLive();
+      await connectAndKnow(_start);
+      live.holdAs(_heldAs(_holdCases.first));
+
+      live.holdAs(Orientation.standard);
+
+      expect(live.hand, Orientation.standard);
+      expect(scene.screen, _startScreen);
+    });
+
+    test('a cubo non connesso la vista cambia orientazione lo stesso', () {
+      createLive();
+      final held = _heldAs(_holdCases.first);
+
+      live.holdAs(held);
+
+      expect(live.status, LiveCubeStatus.disconnected);
+      expect(live.hand, held);
+      expect(scene.orientation, held);
+    });
+
+    test("uno stato sconosciuto lascia la scena sull'ultimo stato", () async {
+      createLive();
+      await connectAndKnow(_start);
+      manager.setStateUnknown();
+      await settle();
+
+      live.holdAs(_heldAs(_holdCases.first));
+
+      expect(live.status, LiveCubeStatus.unknownState);
+      expect(scene.screen, _holdCases.first.start);
     });
   });
 }

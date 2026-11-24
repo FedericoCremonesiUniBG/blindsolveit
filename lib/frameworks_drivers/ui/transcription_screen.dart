@@ -1,14 +1,13 @@
-import 'package:flutter/material.dart' hide Orientation;
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/frameworks_drivers/app/transcription_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input_state.dart';
-import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/interface_adapters/presenters/transcription_presenter.dart';
 import 'package:blindsolveit/interface_adapters/presenters/transcription_view_state.dart';
@@ -30,8 +29,10 @@ const _useKey = ValueKey('transcription-use');
 ///
 /// Segue la fase della trascrizione (vedi [TranscriptionPhase]):
 ///
-/// - **A riposo**: la scelta dell'orientamento con cui si tiene il cubo e il
-///   pulsante per cominciare. Senza il cubo connesso il pulsante avvisa.
+/// - **A riposo**: la scelta dell'orientamento con cui si tiene il cubo, con
+///   le stesse due rotelle della schermata del tentativo, e il pulsante per
+///   cominciare. Senza il cubo connesso il pulsante avvisa. La scelta vale
+///   solo per la trascrizione.
 /// - **In corso**: il testo che cresce a ogni mossa e il pulsante per finire.
 /// - **Finita**: il testo con il pulsante per copiarlo, la tastiera della
 ///   notazione per riscriverlo con le mosse wide, gli strati centrali o le
@@ -137,43 +138,6 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// La scelta di come si tiene il cubo: un elenco delle 24 orientazioni, con lo
-/// standard in cima. Come quello della schermata del tentativo, ma la scelta
-/// vale solo per la trascrizione.
-class _OrientationPicker extends StatelessWidget {
-  const _OrientationPicker({required this.selected, required this.onChanged});
-
-  final Orientation selected;
-  final ValueChanged<Orientation> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(AppStrings.transcriptionOrientationLabel),
-        DropdownButton<Orientation>(
-          key: _pickerKey,
-          isExpanded: true,
-          value: selected,
-          items: [
-            for (final orientation in orientationChoices)
-              DropdownMenuItem(
-                value: orientation,
-                child: Text(orientationLabel(orientation)),
-              ),
-          ],
-          onChanged: (orientation) {
-            if (orientation != null) {
-              onChanged(orientation);
-            }
-          },
-        ),
-      ],
-    );
-  }
-}
-
 /// La trascrizione scritta finora, in una scheda. Con [text] vuoto mostra
 /// [emptyText] al suo posto. Con [copyable] c'è anche l'icona per copiare il
 /// testo negli appunti, se il testo non è vuoto.
@@ -238,7 +202,9 @@ class _IdleBody extends StatelessWidget {
           ],
           const Text(AppStrings.transcriptionIdleHint),
           const SizedBox(height: AppSpacing.medium),
-          _OrientationPicker(
+          OrientationWheels(
+            key: _pickerKey,
+            label: AppStrings.transcriptionOrientationLabel,
             selected: state.orientation,
             onChanged: presenter.chooseOrientation,
           ),

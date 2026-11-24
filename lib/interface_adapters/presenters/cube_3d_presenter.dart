@@ -102,6 +102,19 @@ final class Cube3DPresenter {
     _show();
   }
 
+  /// Cambia come l'utente tiene il cubo in [orientation] e raddrizza la vista:
+  /// azzera la rotazione fatta con [rotateView] e mostra di colpo lo stato
+  /// attuale, senza animazione (annulla la mossa in corso). Lo stato del cubo
+  /// non cambia; cambia solo da che parte lo si guarda.
+  ///
+  /// Dopo la chiamata [resetView] riporta la vista a [orientation], perché è
+  /// l'orientazione con cui l'utente tiene il cubo.
+  void holdAs(Orientation orientation) {
+    _hand = orientation;
+    _viewTurn = Orientation.standard;
+    _show();
+  }
+
   /// Mostra [move], comunicata dal cubo, nella forma del cubo: gira la faccia
   /// che ha quel centro, nella posizione in cui la scena la mostra.
   ///

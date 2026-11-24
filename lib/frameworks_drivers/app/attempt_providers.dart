@@ -92,15 +92,22 @@ final sessionOrchestratorProvider = FutureProvider<SessionOrchestrator>((
 /// Il presenter della schermata del tentativo, sopra l'orchestratore. A ogni
 /// scelta dell'orientamento salva le preferenze sul telefono, senza aspettare:
 /// se il salvataggio non riesce la scelta vale lo stesso per questa sessione.
+///
+/// Collega il tentativo alla vista 3D del cubo connesso: da memo ed esecuzione
+/// la vista mostra il cubo nell'orientamento scelto, e alla fine del tentativo
+/// (tocco, interruzione, uscita dalla schermata) torna allo standard (card
+/// #81).
 final attemptPresenterProvider = FutureProvider<AttemptPresenter>((ref) async {
   final orchestrator = await ref.watch(sessionOrchestratorProvider.future);
   final preferences = await ref.watch(userPreferencesServiceProvider.future);
+  final liveCube = ref.watch(liveCubePresenterProvider);
   final presenter = AttemptPresenter(
     orchestrator,
     now: ref.watch(cubeClockProvider),
     orientation: ref.watch(orientationPreferenceProvider),
     onOrientationChosen: (_) =>
         unawaited(preferences.savePreferences().catchError((Object _) {})),
+    onViewOrientation: liveCube.holdAs,
   );
   ref.onDispose(presenter.dispose);
   return presenter;

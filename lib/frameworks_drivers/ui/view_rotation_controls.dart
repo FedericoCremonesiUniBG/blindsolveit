@@ -11,7 +11,9 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 /// Non conosce il presenter: dice che cosa è stato premuto con [onRotate] e
 /// [onReset], e chi lo usa decide che cosa farne (la `LiveCubeView` li collega
 /// al `LiveCubePresenter`). [isTurned] dice se la vista è girata: il
-/// ripristino è premibile solo in quel caso.
+/// ripristino è premibile solo in quel caso. Se [resetNote] c'è, compare sotto
+/// il ripristino: dice dove porta quando non porta al solito bianco in alto e
+/// verde davanti.
 ///
 /// I pulsanti hanno per scritta la mossa, come la scrive l'utente, e per
 /// descrizione (tooltip e lettura dello schermo) "Ruotare la vista con x",
@@ -23,6 +25,7 @@ class ViewRotationControls extends StatelessWidget {
     required this.isTurned,
     required this.onRotate,
     required this.onReset,
+    this.resetNote,
     super.key,
   });
 
@@ -34,6 +37,12 @@ class ViewRotationControls extends StatelessWidget {
 
   /// Chiamata quando si preme il ripristino.
   final VoidCallback onReset;
+
+  /// La nota sotto il ripristino; `null` se non serve.
+  final String? resetNote;
+
+  /// La chiave della nota sotto il ripristino.
+  static const resetNoteKey = ValueKey('view-reset-note');
 
   /// Le sei rotazioni offerte, nell'ordine in cui compaiono: x, x', y, y', z,
   /// z'. Il verso è quello delle mosse (x gira come R, y come U, z come F).
@@ -95,6 +104,13 @@ class ViewRotationControls extends StatelessWidget {
             ],
           ),
         ),
+        if (resetNote case final note?)
+          Text(
+            note,
+            key: resetNoteKey,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
       ],
     );
   }

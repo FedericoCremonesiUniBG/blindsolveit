@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/interface_adapters/presenters/cube_3d_presenter.dart';
@@ -68,6 +69,13 @@ enum LiveCubeStatus {
 /// si muove, cambia stato, si connette o si disconnette. Le mosse del cubo si
 /// vedono girare sulla faccia dove la vista mostra quella faccia. Il lavoro è
 /// del [Cube3DPresenter], che il presenter comanda.
+///
+/// **Orientamento della vista.** La vista parte con il bianco in alto e il
+/// verde davanti. [holdAs] la porta a un'altra orientazione, di colpo, e
+/// azzera la rotazione fatta a mano: serve al tentativo cronometrato, che da
+/// memo ed esecuzione mostra il cubo come l'utente lo tiene in mano. Dopo
+/// [holdAs] il ripristino ([resetView]) riporta la vista a quell'orientazione,
+/// e [hand] dice qual è.
 class LiveCubePresenter {
   /// Crea il presenter, si mette in ascolto di [_manager] e mostra subito lo
   /// stato del cubo, se è noto.
@@ -101,6 +109,25 @@ class LiveCubePresenter {
   /// Vero se la vista 3D è girata rispetto a come l'utente tiene il cubo.
   bool get isViewTurned => _cube3D.isViewTurned;
 
+  /// Come l'utente tiene il cubo secondo la vista: lo standard (bianco in alto,
+  /// verde davanti) finché nessuno chiama [holdAs]. È l'orientazione a cui
+  /// porta [resetView].
+  Orientation get hand => _cube3D.hand;
+
+  /// Mostra il cubo tenuto in [orientation], di colpo e senza animazione, e
+  /// azzera la rotazione della vista fatta con [rotateView]. Non cambia lo
+  /// stato noto né il cubo vero, e vale anche a cubo non connesso o di stato
+  /// sconosciuto (la scena resta sull'ultimo stato che ha mostrato).
+  ///
+  /// Non fa niente se la vista è già in [orientation] e non è girata, così una
+  /// mossa che sta girando non si interrompe per niente.
+  void holdAs(Orientation orientation) {
+    if (orientation == _cube3D.hand && !_cube3D.isViewTurned) {
+      return;
+    }
+    _cube3D.holdAs(orientation);
+  }
+
   /// Gira la sola vista 3D di [turn] attorno all'asse [axis], come una
   /// rotazione del cubo intero (`x` gira come R, `y` come U, `z` come F). Vale
   /// anche a cubo non connesso o di stato sconosciuto.
@@ -108,8 +135,8 @@ class LiveCubePresenter {
     _cube3D.rotateView(axis, turn);
   }
 
-  /// Riporta la vista 3D com'era prima di ogni [rotateView]. Non fa nulla se
-  /// la vista non è girata.
+  /// Riporta la vista 3D com'era prima di ogni [rotateView], cioè a [hand]. Non
+  /// fa nulla se la vista non è girata.
   void resetView() {
     _cube3D.resetView();
   }

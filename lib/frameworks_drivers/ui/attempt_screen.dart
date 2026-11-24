@@ -10,7 +10,7 @@ import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/live_cube_view.dart';
-import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/solve_review_screen.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_presenter.dart';
@@ -165,42 +165,6 @@ class _Notice extends StatelessWidget {
   }
 }
 
-/// La scelta dell'orientamento del cubo per il prossimo tentativo: un elenco
-/// delle 24 orientazioni, con lo standard in cima.
-class _OrientationPicker extends StatelessWidget {
-  const _OrientationPicker({required this.selected, required this.onChanged});
-
-  final Orientation selected;
-  final ValueChanged<Orientation> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(AppStrings.attemptOrientationLabel),
-        DropdownButton<Orientation>(
-          key: const ValueKey('attempt-orientation'),
-          isExpanded: true,
-          value: selected,
-          items: [
-            for (final orientation in orientationChoices)
-              DropdownMenuItem(
-                value: orientation,
-                child: Text(orientationLabel(orientation)),
-              ),
-          ],
-          onChanged: (orientation) {
-            if (orientation != null) {
-              onChanged(orientation);
-            }
-          },
-        ),
-      ],
-    );
-  }
-}
-
 /// A riposo: l'eventuale avviso, la scelta dell'orientamento e il pulsante per
 /// cominciare.
 class _IdleBody extends StatelessWidget {
@@ -232,7 +196,9 @@ class _IdleBody extends StatelessWidget {
           ],
           const Text(AppStrings.attemptIdleHint),
           const SizedBox(height: AppSpacing.medium),
-          _OrientationPicker(
+          OrientationWheels(
+            key: const ValueKey('attempt-orientation'),
+            label: AppStrings.attemptOrientationLabel,
             selected: state.orientation,
             onChanged: onOrientation,
           ),
@@ -548,7 +514,9 @@ class _ResultBody extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.medium),
-          _OrientationPicker(
+          OrientationWheels(
+            key: const ValueKey('attempt-orientation'),
+            label: AppStrings.attemptOrientationLabel,
             selected: state.orientation,
             onChanged: onOrientation,
           ),

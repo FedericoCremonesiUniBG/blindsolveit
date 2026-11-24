@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/data_category.dart';
 import 'package:blindsolveit/entities/data_package.dart';
 import 'package:blindsolveit/entities/letter_pair.dart';
+import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/overview_page.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
@@ -11,11 +12,14 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_sections.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/flat_net_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart';
+import 'package:blindsolveit/interface_adapters/presenters/setup_moves_view_state.dart';
 import 'package:blindsolveit/use_cases/exercise_question.dart';
 
 // Le repliche delle trentaquattro zone della panoramica (card #77): ognuna si
@@ -90,6 +94,9 @@ final _texts = <OverviewZone, List<String>>{
   OverviewZone.attemptOrientation: [
     AppStrings.attemptIdleHint,
     AppStrings.attemptOrientationLabel,
+    AppStrings.orientationWheelTop,
+    AppStrings.orientationWheelFront,
+    'Bianco in alto, verde davanti',
   ],
   OverviewZone.attemptStart: [AppStrings.attemptStart],
   OverviewZone.attemptScramble: [
@@ -148,6 +155,9 @@ final _texts = <OverviewZone, List<String>>{
   OverviewZone.transcriptionOrientation: [
     AppStrings.transcriptionIdleHint,
     AppStrings.transcriptionOrientationLabel,
+    AppStrings.orientationWheelTop,
+    AppStrings.orientationWheelFront,
+    'Bianco in alto, verde davanti',
   ],
   OverviewZone.transcriptionStart: [AppStrings.transcriptionStart],
   OverviewZone.transcriptionMoves: [
@@ -163,11 +173,15 @@ final _texts = <OverviewZone, List<String>>{
   ],
   OverviewZone.algorithmsList: [
     AppStrings.setupMovesIntro,
-    for (final (entry, notation) in OverviewExample.setupRows) ...[
-      AppStrings.setupMovesGroup(entry.kind),
-      AppStrings.setupMovesEntryLabel(entry),
-      notation,
-    ],
+    for (final category in ExerciseCategory.values)
+      AppStrings.setupMovesSection(category),
+    // Si vedono le voci della sezione scelta, gli spigoli.
+    for (final (entry, notation) in OverviewExample.setupRows)
+      if (SetupMovesViewState.sectionOf(entry.kind) ==
+          ExerciseCategory.edges) ...[
+        AppStrings.setupMovesEntryLabel(entry),
+        notation,
+      ],
   ],
   OverviewZone.algorithmsEdit: [
     AppStrings.setupMovesEditHint,
@@ -235,6 +249,12 @@ final _texts = <OverviewZone, List<String>>{
   ],
 };
 
+/// Se [after] viene dopo [before] nell'ordine di lettura: più in basso, o sulla
+/// stessa riga più a destra. I pulsanti delle sezioni vanno a capo se lo
+/// schermo è stretto (e nei test il carattere è molto largo).
+bool _readsAfter(Offset after, Offset before) =>
+    after.dy > before.dy || (after.dy == before.dy && after.dx > before.dx);
+
 void main() {
   /// Costruisce la replica della [zone], da sola, su uno schermo molto alto.
   Future<void> show(WidgetTester tester, OverviewZone zone) async {
@@ -277,6 +297,82 @@ void main() {
       expect(find.byIcon(Icons.bluetooth), findsOneWidget);
       expect(find.byTooltip(AppStrings.connectionOpen), findsOneWidget);
       expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    });
+
+    testWidgets("l'elenco ha i tre pulsanti delle sezioni, in ordine", (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.algorithmsList);
+
+      expect(find.byType(SetupMovesSectionSelector), findsOneWidget);
+      final corners = [
+        for (final category in ExerciseCategory.values)
+          tester.getTopLeft(find.byKey(setupMovesSectionKey(category))),
+      ];
+      expect(corners.toSet(), hasLength(3));
+      for (var i = 1; i < corners.length; i++) {
+        expect(
+          _readsAfter(corners[i], corners[i - 1]),
+          isTrue,
+          reason: '${ExerciseCategory.values[i]}',
+        );
+      }
+    });
+
+    testWidgets("l'elenco ha scelti gli spigoli e ne mostra solo le voci", (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.algorithmsList);
+
+      bool selected(ExerciseCategory category) => tester
+          .widget<ChoiceChip>(find.byKey(setupMovesSectionKey(category)))
+          .selected;
+      expect(selected(ExerciseCategory.edges), isTrue);
+      expect(selected(ExerciseCategory.corners), isFalse);
+      expect(selected(ExerciseCategory.algorithms), isFalse);
+      for (final (entry, notation) in OverviewExample.setupRows) {
+        final shown =
+            SetupMovesViewState.sectionOf(entry.kind) == ExerciseCategory.edges;
+        final label = find.text(AppStrings.setupMovesEntryLabel(entry));
+        expect(label, shown ? findsOneWidget : findsNothing, reason: '$entry');
+        expect(
+          find.text(notation),
+          shown ? findsOneWidget : findsNothing,
+          reason: '$entry',
+        );
+      }
+    });
+
+    testWidgets('la scelta del tentativo ha le vere rotelle sullo standard', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.attemptOrientation);
+
+      expect(find.byType(OrientationWheels), findsOneWidget);
+      expect(
+        tester.widget<FaceWheel>(find.byKey(orientationTopWheelKey)).selected,
+        Face.up,
+      );
+      expect(
+        tester.widget<FaceWheel>(find.byKey(orientationFrontWheelKey)).selected,
+        Face.front,
+      );
+    });
+
+    testWidgets('la trascrizione ha le vere rotelle sullo standard', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.transcriptionOrientation);
+
+      expect(find.byType(OrientationWheels), findsOneWidget);
+      expect(
+        tester.widget<FaceWheel>(find.byKey(orientationTopWheelKey)).selected,
+        Face.up,
+      );
+      expect(
+        tester.widget<FaceWheel>(find.byKey(orientationFrontWheelKey)).selected,
+        Face.front,
+      );
     });
 
     testWidgets('la vista del cubo mostra il cubo in 3D', (tester) async {

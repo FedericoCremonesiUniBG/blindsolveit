@@ -1,14 +1,17 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_colors.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/live_cube_view.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/use_cases/interfaces/i_cube_connection.dart';
 
 import '../../fixtures/fake_cube_connection.dart';
@@ -28,6 +31,15 @@ const _solvedAfterX = 'FFFFFFFFFRRRRRRRRRDDDDDDDDDBBBBBBBBBLLLLLLLLLUUUUUUUUU';
 
 /// Il cubo risolto dopo una mossa `R` del cubo, con la vista girata da una `y`.
 const _rightAfterY = 'UUUUUUFFFUBBUBBUBBRRRRRRRRRBBBDDDDDDFFDFFDFFDLLLLLLLLL';
+
+/// Il cubo risolto tenuto con il giallo in alto e il verde davanti: in alto il
+/// centro D, a destra L, davanti F, in basso U, a sinistra R, dietro B.
+const _solvedYellowTop =
+    'DDDDDDDDDLLLLLLLLLFFFFFFFFFUUUUUUUUURRRRRRRRRBBBBBBBBB';
+
+/// Giallo in alto e verde davanti.
+Orientation _yellowTop() =>
+    Orientation.fromTopAndFront(top: Face.down, front: Face.front);
 
 /// I 54 colori che [renderer] mostra, come lettere delle facce del cubo.
 String _screenOf(Cube3DRenderer renderer) {
@@ -250,6 +262,78 @@ void main() {
 
       expect(renderer.isAnimating, isFalse);
       expect(_screenOf(renderer), _rightAfterY);
+    });
+  });
+
+  group("l'orientamento scelto per il tentativo", () {
+    /// La nota sotto il ripristino.
+    Finder note() => find.byKey(ViewRotationControls.resetNoteKey);
+
+    /// Porta la vista nell'orientamento [orientation], come fa il tentativo.
+    Future<void> holdAs(WidgetTester tester, Orientation orientation) async {
+      containerOf(tester).read(liveCubePresenterProvider).holdAs(orientation);
+      await refresh(tester);
+    }
+
+    testWidgets("nello standard non c'è nessuna nota", (tester) async {
+      await showView(tester);
+
+      expect(note(), findsNothing);
+    });
+
+    testWidgets('con un orientamento scelto la nota dice dove porta', (
+      tester,
+    ) async {
+      await showView(tester);
+
+      await holdAs(tester, _yellowTop());
+
+      expect(note(), findsOneWidget);
+      expect(
+        find.text(AppStrings.viewResetNote(orientationLabel(_yellowTop()))),
+        findsOneWidget,
+      );
+      expect(canReset(tester), isFalse);
+    });
+
+    testWidgets("il cubo si vede nell'orientamento scelto", (tester) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      await connectAndKnow(tester, CubeState.solved);
+
+      await holdAs(tester, _yellowTop());
+
+      expect(_screenOf(renderer), _solvedYellowTop);
+    });
+
+    testWidgets("il ripristino porta all'orientamento scelto", (tester) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      await connectAndKnow(tester, CubeState.solved);
+      await holdAs(tester, _yellowTop());
+
+      await press(tester, find.widgetWithText(OutlinedButton, 'x'));
+
+      expect(_screenOf(renderer), isNot(_solvedYellowTop));
+      expect(canReset(tester), isTrue);
+
+      await press(tester, resetButton());
+
+      expect(_screenOf(renderer), _solvedYellowTop);
+      expect(canReset(tester), isFalse);
+      expect(note(), findsOneWidget);
+    });
+
+    testWidgets('tornando allo standard la nota sparisce', (tester) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      await connectAndKnow(tester, CubeState.solved);
+      await holdAs(tester, _yellowTop());
+
+      await holdAs(tester, Orientation.standard);
+
+      expect(note(), findsNothing);
+      expect(_screenOf(renderer), _solvedScreen);
     });
   });
 }

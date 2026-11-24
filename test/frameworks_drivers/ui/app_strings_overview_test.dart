@@ -186,6 +186,14 @@ void main() {
       );
     });
 
+    test("il testo dell'orientamento descrive le due rotelle", () {
+      final text = AppStrings.overviewZoneText(OverviewZone.attemptOrientation);
+
+      expect(text, contains('rotelle'));
+      expect(text, contains('in alto'));
+      expect(text, contains('davanti'));
+    });
+
     test('i testi delle associazioni dicono quello che la replica mostra', () {
       final letters = AppStrings.overviewZoneText(
         OverviewZone.associationsLetters,

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
+import 'package:blindsolveit/use_cases/exercise_question.dart';
 import 'package:blindsolveit/use_cases/setup_moves_editor.dart';
 
 void main() {
@@ -51,22 +52,33 @@ void main() {
     });
   });
 
-  group('AppStrings: gruppi e nomi delle voci', () {
-    test('ogni tipo ha un gruppo e i gruppi sono cinque', () {
-      final groups = {
-        for (final kind in SetupMovesKind.values)
-          AppStrings.setupMovesGroup(kind),
+  group('AppStrings: sezioni e nomi delle voci', () {
+    test('ogni ambito ha il titolo di una sezione e sono tre', () {
+      final titles = {
+        for (final category in ExerciseCategory.values)
+          AppStrings.setupMovesSection(category),
       };
 
-      expect(groups, hasLength(5));
-      expect(groups, everyElement(isNotEmpty));
+      expect(titles, hasLength(3));
+      expect(titles, everyElement(isNotEmpty));
     });
 
-    test('i due algoritmi di scambio stanno nello stesso gruppo', () {
-      expect(
-        AppStrings.setupMovesGroup(SetupMovesKind.edgeAlgorithm),
-        AppStrings.setupMovesGroup(SetupMovesKind.cornerAlgorithm),
-      );
+    test("i titoli sono quelli della scelta dell'esercizio", () {
+      for (final category in ExerciseCategory.values) {
+        expect(
+          AppStrings.setupMovesSection(category),
+          AppStrings.setupExerciseCategory(category),
+        );
+      }
+    });
+
+    test('i titoli sono Spigoli, Angoli e Soli algoritmi', () {
+      final titles = [
+        for (final category in ExerciseCategory.values)
+          AppStrings.setupMovesSection(category),
+      ];
+
+      expect(titles, ['Spigoli', 'Angoli', 'Soli algoritmi']);
     });
 
     test('il nome di un setup dice spigoli o angoli e la lettera', () {

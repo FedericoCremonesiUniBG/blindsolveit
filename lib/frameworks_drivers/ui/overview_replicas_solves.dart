@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/overview_page.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
 import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica_parts.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
@@ -57,18 +59,23 @@ Widget reviewZoneReplica(OverviewZone zone) => switch (zone) {
   _ => wrongZone(zone),
 };
 
-/// L'invito all'inizio e la scelta dell'orientamento.
+/// L'invito all'inizio e la scelta dell'orientamento: le vere rotelle, con
+/// lo standard scelto. Le repliche non si toccano, quindi non si muovono.
 class _AttemptOrientation extends StatelessWidget {
   const _AttemptOrientation();
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(AppStrings.attemptIdleHint),
-        SizedBox(height: AppSpacing.medium),
-        ReplicaOrientationPicker(label: AppStrings.attemptOrientationLabel),
+        const Text(AppStrings.attemptIdleHint),
+        const SizedBox(height: AppSpacing.medium),
+        OrientationWheels(
+          label: AppStrings.attemptOrientationLabel,
+          selected: Orientation.standard,
+          onChanged: (_) {},
+        ),
       ],
     );
   }

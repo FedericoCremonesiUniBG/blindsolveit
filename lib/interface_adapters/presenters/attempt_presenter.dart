@@ -25,6 +25,12 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// [OrientationPreference], la stessa che l'orchestratore legge all'avvio del
 /// tentativo, e lo stato la riporta in `orientation`.
 ///
+/// **Vista del cubo.** Il cubo in 3D si vede con il bianco in alto e il verde
+/// davanti durante lo scramble e si mostra nell'orientamento scelto da memo
+/// ed esecuzione, cioè mentre il cronometro corre. Il presenter non conosce la
+/// vista: quando il cronometro parte o si ferma avvisa chi gli ha dato
+/// `onViewOrientation`, con l'orientamento da mostrare.
+///
 /// **Cronometro.** Lo stato non contiene il tempo che corre, perché cambierebbe
 /// a ogni istante: la schermata lo legge con [elapsed] a intervalli regolari.
 /// L'orologio [now] è quello dell'orchestratore e del connettore, perché i
@@ -36,12 +42,16 @@ final class AttemptPresenter {
   /// l'orchestratore legge con `readOrientation`, altrimenti la scelta non
   /// arriva al tentativo. [onOrientationChosen], se c'è, si chiama a ogni
   /// scelta dell'orientazione, dopo che è in memoria: serve a salvarla sul
-  /// telefono.
+  /// telefono. [onViewOrientation], se c'è, si chiama quando il cronometro
+  /// parte, con l'orientamento scelto per il tentativo, e quando si ferma
+  /// (tocco, interruzione, uscita), con l'orientamento standard: serve a
+  /// portare la vista 3D del cubo nell'orientamento giusto.
   AttemptPresenter(
     this._orchestrator, {
     required this._now,
     required this._orientation,
     this._onOrientationChosen,
+    this._onViewOrientation,
   }) {
     _subscriptions.addAll([
       _orchestrator.phaseChanges.listen((_) => _onPhaseChanged()),
@@ -54,6 +64,7 @@ final class AttemptPresenter {
   final int Function() _now;
   final OrientationPreference _orientation;
   final void Function(Orientation orientation)? _onOrientationChosen;
+  final void Function(Orientation orientation)? _onViewOrientation;
 
   final List<StreamSubscription<Object?>> _subscriptions = [];
   final StreamController<AttemptViewState> _changes =
@@ -61,6 +72,10 @@ final class AttemptPresenter {
 
   /// Vero dopo un avvio rifiutato perché il cubo non è connesso.
   bool _startRefused = false;
+
+  /// Vero mentre il cronometro corre (memo ed esecuzione), cioè mentre la vista
+  /// 3D è nell'orientamento scelto.
+  bool _viewHeld = false;
 
   /// Ciò che la schermata mostra adesso.
   AttemptViewState get state {
@@ -161,7 +176,24 @@ final class AttemptPresenter {
 
   void _onPhaseChanged() {
     _startRefused = false;
+    _updateView();
     _emit();
+  }
+
+  /// Avvisa la vista 3D quando il cronometro parte (con l'orientamento scelto
+  /// per questo tentativo) e quando si ferma (con lo standard). Dentro memo ed
+  /// esecuzione non cambia niente, quindi non avvisa.
+  void _updateView() {
+    final phase = _orchestrator.phase;
+    final held = phase == SessionPhase.memo || phase == SessionPhase.execution;
+    if (held == _viewHeld) {
+      return;
+    }
+    _viewHeld = held;
+    final orientation = held
+        ? _orchestrator.preferences?.orientation ?? Orientation.standard
+        : Orientation.standard;
+    _onViewOrientation?.call(orientation);
   }
 
   void _emit() {

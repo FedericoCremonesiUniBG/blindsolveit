@@ -7,7 +7,6 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/notation_input_state.dart';
-import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 
@@ -163,36 +162,6 @@ class _ExampleNotationState extends State<ExampleNotation> {
   @override
   Widget build(BuildContext context) {
     return NotationInput(state: _state, label: widget.label);
-  }
-}
-
-/// La scelta dell'orientamento, con quello standard scelto: la domanda e
-/// l'elenco chiuso.
-class ReplicaOrientationPicker extends StatelessWidget {
-  const ReplicaOrientationPicker({required this.label, super.key});
-
-  /// La domanda sopra l'elenco.
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label),
-        DropdownButton<Orientation>(
-          isExpanded: true,
-          value: Orientation.standard,
-          items: [
-            DropdownMenuItem(
-              value: Orientation.standard,
-              child: Text(orientationLabel(Orientation.standard)),
-            ),
-          ],
-          onChanged: (_) {},
-        ),
-      ],
-    );
   }
 }
 

@@ -1,14 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 
 import 'package:blindsolveit/entities/data_category.dart';
 import 'package:blindsolveit/entities/data_package.dart';
 import 'package:blindsolveit/entities/letter_pair.dart';
+import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/overview_page.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica_parts.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
+import 'package:blindsolveit/interface_adapters/presenters/setup_moves_view_state.dart';
 import 'package:blindsolveit/use_cases/exercise_question.dart';
 
 // Le repliche delle zone della trascrizione, delle setup moves e degli
@@ -17,14 +21,7 @@ import 'package:blindsolveit/use_cases/exercise_question.dart';
 
 /// La replica della [zone] della trascrizione delle mosse.
 Widget transcriptionZoneReplica(OverviewZone zone) => switch (zone) {
-  OverviewZone.transcriptionOrientation => const Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(AppStrings.transcriptionIdleHint),
-      SizedBox(height: AppSpacing.medium),
-      ReplicaOrientationPicker(label: AppStrings.transcriptionOrientationLabel),
-    ],
-  ),
+  OverviewZone.transcriptionOrientation => const _TranscriptionOrientation(),
   OverviewZone.transcriptionStart => FilledButton(
     onPressed: noAction,
     child: const Text(AppStrings.transcriptionStart),
@@ -58,6 +55,28 @@ Widget dataZoneReplica(OverviewZone zone) => switch (zone) {
   OverviewZone.dataImport => const _DataImport(),
   _ => wrongZone(zone),
 };
+
+/// L'invito all'inizio e la scelta dell'orientamento: le vere rotelle, con lo
+/// standard scelto. Le repliche non si toccano, quindi non si muovono.
+class _TranscriptionOrientation extends StatelessWidget {
+  const _TranscriptionOrientation();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(AppStrings.transcriptionIdleHint),
+        const SizedBox(height: AppSpacing.medium),
+        OrientationWheels(
+          label: AppStrings.transcriptionOrientationLabel,
+          selected: Orientation.standard,
+          onChanged: (_) {},
+        ),
+      ],
+    );
+  }
+}
 
 /// La trascrizione finita: il numero di mosse, il testo e il pulsante per
 /// copiarlo.
@@ -139,39 +158,39 @@ class _TranscriptionRewrite extends StatelessWidget {
   }
 }
 
-/// L'elenco delle voci: la spiegazione e, per gruppo, le voci con le loro
-/// mosse.
+/// L'elenco delle voci: la spiegazione, i pulsanti delle tre sezioni (il vero
+/// [SetupMovesSectionSelector], con gli spigoli scelti) e le voci della
+/// sezione scelta con le loro mosse. Le sezioni le decide lo stesso stato
+/// della vista dell'elenco vero.
 class _AlgorithmsList extends StatelessWidget {
   const _AlgorithmsList();
 
   @override
   Widget build(BuildContext context) {
-    final titleStyle = Theme.of(context).textTheme.titleMedium;
-    final children = <Widget>[const Text(AppStrings.setupMovesIntro)];
-    String? lastGroup;
-    for (final (entry, notation) in OverviewExample.setupRows) {
-      final group = AppStrings.setupMovesGroup(entry.kind);
-      if (group != lastGroup) {
-        lastGroup = group;
-        children.add(
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.medium),
-            child: Text(group, style: titleStyle),
-          ),
-        );
-      }
-      children.add(
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(AppStrings.setupMovesEntryLabel(entry)),
-          subtitle: Text(notation),
-          trailing: const Icon(Icons.edit_outlined),
-        ),
-      );
-    }
+    final state = SetupMovesViewState([
+      for (final (entry, notation) in OverviewExample.setupRows)
+        SetupMovesRow(entry: entry, notation: notation, customized: false),
+    ]);
+    final sections = state.sections;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: children,
+      children: [
+        const Text(AppStrings.setupMovesIntro),
+        const SizedBox(height: AppSpacing.medium),
+        SetupMovesSectionSelector(
+          sections: [for (final section in sections) section.category],
+          selected: sections.first.category,
+          onSelected: (_) {},
+        ),
+        const SizedBox(height: AppSpacing.small),
+        for (final row in sections.first.rows)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(AppStrings.setupMovesEntryLabel(row.entry)),
+            subtitle: Text(row.notation),
+            trailing: const Icon(Icons.edit_outlined),
+          ),
+      ],
     );
   }
 }
