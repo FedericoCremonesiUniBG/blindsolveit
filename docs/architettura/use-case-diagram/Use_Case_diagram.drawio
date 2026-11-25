@@ -1,6 +1,6 @@
 <mxfile host="Electron">
   <diagram name="use-case" id="sUtbXpFxXYbGwZWfoAC4">
-    <mxGraphModel dx="1685" dy="522" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+    <mxGraphModel dx="1857" dy="626" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -16,7 +16,7 @@
         <mxCell id="qjUxOPYIK_RDwcy2vms9-4" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;outlineConnect=0;fillColor=#76608a;strokeColor=light-dark(#432D57,#CBB9DD);fontColor=#ffffff;" value="&lt;span style=&quot;color: light-dark(rgb(0, 0, 0), rgb(203, 185, 221));&quot;&gt;Smart cube&lt;/span&gt;" vertex="1">
           <mxGeometry height="80" width="40" x="700" y="960" as="geometry" />
         </mxCell>
-        <mxCell id="qjUxOPYIK_RDwcy2vms9-8" parent="1" style="swimlane;" value="Blind Solving Trainer" vertex="1">
+        <mxCell id="qjUxOPYIK_RDwcy2vms9-8" parent="1" style="swimlane;" value="BlindSolveIT " vertex="1">
           <mxGeometry height="3480" width="600" as="geometry">
             <mxRectangle height="30" width="150" as="alternateBounds" />
           </mxGeometry>
