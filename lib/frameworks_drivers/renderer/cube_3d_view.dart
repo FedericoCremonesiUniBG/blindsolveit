@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_model_3d.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_projection.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_rotation_3d.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_turn_3d.dart';
 
 /// Il colore dello sticker [index] (da 0 a 8) della faccia in posizione
@@ -26,6 +27,11 @@ typedef StickerColor = Color Function(Face position, int index);
 /// sono quelli del cubo prima della mossa: gli sticker dello strato li portano
 /// con sé.
 ///
+/// Con [rotation] è tutto il cubo a girare. Resta un solido convesso, quindi si
+/// disegnano i pannelli rivolti verso la camera, come a cubo fermo ma nella
+/// posizione girata. I colori sono quelli di prima della rotazione: gli sticker
+/// si muovono insieme al cubo. Una mossa e una rotazione non girano insieme.
+///
 /// Il cubo sta al centro e si ingrandisce fino a riempire lo spazio: la misura
 /// è la stessa con il cubo fermo e con uno strato a metà giro, perché si basa
 /// su [CubeProjection.turnExtent].
@@ -34,13 +40,18 @@ class Cube3DPainter extends CustomPainter {
     required this.projection,
     required this.stickerColor,
     this.turn,
-  });
+    this.rotation,
+  }) : assert(turn == null || rotation == null);
 
   final CubeProjection projection;
   final StickerColor stickerColor;
 
   /// Lo strato che gira, a che punto è. Senza, il cubo è fermo.
   final LayerTurn? turn;
+
+  /// Il cubo intero che gira, a che punto è. Senza, il cubo non gira tutto
+  /// insieme.
+  final CubeRotation3D? rotation;
 
   /// Il colore del corpo del cubo, che si vede nei bordi tra gli sticker.
   static const bodyColor = Color(0xFF1B1B1B);
@@ -74,6 +85,12 @@ class Cube3DPainter extends CustomPainter {
       }
     }
 
+    final turning = rotation;
+    if (turning != null) {
+      turning.panels().forEach(drawPanel);
+      return;
+    }
+
     final current = turn;
     if (current == null) {
       for (final face in CubeModel3D.faces) {
@@ -105,7 +122,8 @@ class Cube3DPainter extends CustomPainter {
   bool shouldRepaint(Cube3DPainter oldDelegate) =>
       oldDelegate.projection != projection ||
       oldDelegate.stickerColor != stickerColor ||
-      oldDelegate.turn != turn;
+      oldDelegate.turn != turn ||
+      oldDelegate.rotation != rotation;
 }
 
 /// Il widget che mostra il cubo 3D: un quadrato grande quanto lo spazio
@@ -115,6 +133,7 @@ class Cube3DView extends StatelessWidget {
     required this.projection,
     required this.stickerColor,
     this.turn,
+    this.rotation,
     super.key,
   });
 
@@ -123,6 +142,10 @@ class Cube3DView extends StatelessWidget {
 
   /// Lo strato che gira, a che punto è. Senza, il cubo è fermo.
   final LayerTurn? turn;
+
+  /// Il cubo intero che gira, a che punto è. Senza, il cubo non gira tutto
+  /// insieme.
+  final CubeRotation3D? rotation;
 
   @override
   Widget build(BuildContext context) {
@@ -133,6 +156,7 @@ class Cube3DView extends StatelessWidget {
           projection: projection,
           stickerColor: stickerColor,
           turn: turn,
+          rotation: rotation,
         ),
       ),
     );

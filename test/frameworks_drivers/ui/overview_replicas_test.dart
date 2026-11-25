@@ -107,6 +107,7 @@ final _texts = <OverviewZone, List<String>>{
     AppStrings.attemptMemo,
     formatAttemptTime(OverviewExample.timer, decimals: 1),
     AppStrings.attemptFinishHint,
+    AppStrings.viewRotationTitle,
   ],
   OverviewZone.attemptResult: [
     AppStrings.outcomeLabel(Outcome.success),
@@ -135,6 +136,7 @@ final _texts = <OverviewZone, List<String>>{
       OverviewExample.replayLength,
     ),
     AppStrings.reviewSpeedTitle,
+    AppStrings.viewRotationTitle,
   ],
   OverviewZone.reviewSections: [
     AppStrings.reviewMovesTitle,
@@ -415,6 +417,35 @@ void main() {
       await show(tester, OverviewZone.reviewReplay);
 
       expect(find.byType(Cube3DRendererView), findsOneWidget);
+    });
+
+    testWidgets('il cronometro e la riproduzione hanno i tasti della vista', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.attemptMemoExecution);
+
+      expect(find.byType(ViewRotationControls), findsOneWidget);
+      expect(find.text(AppStrings.viewReset), findsOneWidget);
+
+      await show(tester, OverviewZone.reviewReplay);
+
+      expect(find.byType(ViewRotationControls), findsOneWidget);
+      expect(find.text(AppStrings.viewReset), findsOneWidget);
+    });
+
+    testWidgets('i tasti della vista stanno sotto il cubo che girano', (
+      tester,
+    ) async {
+      for (final zone in [
+        OverviewZone.attemptMemoExecution,
+        OverviewZone.reviewReplay,
+      ]) {
+        await show(tester, zone);
+
+        final cube = tester.getBottomLeft(find.byType(Cube3DRendererView));
+        final controls = tester.getTopLeft(find.byType(ViewRotationControls));
+        expect(controls.dy, greaterThan(cube.dy), reason: zone.name);
+      }
     });
   });
 

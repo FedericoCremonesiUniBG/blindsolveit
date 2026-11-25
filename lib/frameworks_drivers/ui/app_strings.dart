@@ -59,6 +59,12 @@ abstract final class AppStrings {
 
   // Rotazione della vista (card #57)
   static const viewRotationTitle = 'Rotazione della vista';
+
+  /// Il suggerimento sotto il titolo: il cubo si gira anche con le dita (card
+  /// #82). Orizzontale è `y`, verticale è `x`, la torsione è `z`.
+  static const viewRotationHint =
+      'Girare il cubo anche con le dita: scorrere in orizzontale per y, in '
+      'verticale per x, ruotare due dita per z.';
   static String viewRotate(String move) => 'Ruotare la vista con $move';
   static const viewReset = 'Ripristinare la vista';
 
@@ -1062,8 +1068,8 @@ abstract final class AppStrings {
   static const overviewPreviousZone = 'Zona precedente';
   static const overviewNextZone = 'Zona successiva';
   static const overviewReplicaNote =
-      'La replica usa dati di esempio: i pulsanti non si possono toccare e il '
-      'cubo in 3D non è quello connesso.';
+      'La replica usa dati di esempio: i pulsanti non si possono toccare, il '
+      'cubo in 3D non si gira e non è quello connesso.';
 
   /// Il numero della zona in evidenza: `Zona 2 di 4`.
   static String overviewZoneOf(int number, int total) =>
@@ -1165,10 +1171,14 @@ abstract final class AppStrings {
           'per connettere il cubo o controllarne lo stato.',
     OverviewZone.cubeView =>
       'Il cubo connesso, in 3D, che segue le mosse una per una. Se il cubo '
-          'non è connesso, o il suo stato è sconosciuto, la vista lo dice.',
+          'non è connesso, o il suo stato è sconosciuto, la vista lo dice. Si '
+          'gira anche con le dita, al centro del cubo: uno scorrimento '
+          'orizzontale dà y, uno verticale x, una torsione con due dita z, e '
+          'ogni gesto fa un quarto di giro. Lì la pagina non scorre.',
     OverviewZone.cubeRotation =>
-      'Pulsanti per girare la vista del cubo e per ripristinarla. Girano '
-          'solo la vista: il cubo vero non cambia. In memo ed esecuzione il '
+      'Pulsanti per girare la vista del cubo e per ripristinarla. Sotto ogni '
+          'lettera una freccia mostra il verso del giro. Girano solo la '
+          'vista: il cubo vero non cambia. In memo ed esecuzione il '
           "ripristino porta all'orientamento scelto.",
     OverviewZone.attemptOrientation =>
       'Si sceglie come si tiene il cubo durante memo ed esecuzione, con due '
@@ -1184,8 +1194,10 @@ abstract final class AppStrings {
           'mossa è sbagliata, mostra quali mosse fare per tornare al punto '
           'raggiunto.',
     OverviewZone.attemptMemoExecution =>
-      'Dopo lo scramble il tempo scorre in due fasi, memo ed esecuzione. Il '
-          'tentativo si chiude toccando lo schermo.',
+      'Dopo lo scramble il tempo scorre in due fasi, memo ed esecuzione, con '
+          'il cubo in 3D e i comandi per girarne la vista. Il tentativo si '
+          'chiude toccando lo schermo, anche sul cubo: per girare la vista con '
+          'le dita basta scorrere il dito.',
     OverviewZone.attemptResult =>
       "Alla fine compare l'esito (successo, +2 o DNF) con i tempi: memo, "
           'esecuzione, totale e tempo ufficiale. Il tentativo si salva e si '
@@ -1204,7 +1216,8 @@ abstract final class AppStrings {
           'pulsanti per copiare la solve negli appunti e per eliminarla.',
     OverviewZone.reviewReplay =>
       'La solve rivista sul cubo in 3D: mossa avanti e indietro, barra, '
-          'riproduzione continua e velocità. Sotto si vede lo scramble.',
+          'riproduzione continua e velocità. Sotto ci sono i comandi per '
+          'girare la vista, che si gira anche con le dita, e lo scramble.',
     OverviewZone.reviewSections =>
       'Tre viste da scegliere: le mosse divise in blocchi (toccare un blocco '
           'porta la riproduzione a quel punto), le lettere eseguite '
@@ -1237,7 +1250,10 @@ abstract final class AppStrings {
           'valgono per i tentativi successivi.',
     OverviewZone.algorithmsExercise =>
       'Il pulsante Esercitarsi propone una domanda alla volta su spigoli, '
-          'angoli o soli algoritmi: si risponde eseguendo le mosse sul cubo.',
+          'angoli o soli algoritmi: si risponde eseguendo le mosse sul cubo e '
+          'poi con Controllare (giusto in verde, sbagliato in rosso). '
+          'Cancellare le mosse fa ricominciare la risposta; rinunciare mostra '
+          'la soluzione, e la domanda conta come sbagliata.',
     OverviewZone.associationsLetters =>
       'In alto un conto dice quante coppie sono compilate. Si sceglie la '
           'prima e la seconda lettera, per gruppi di lettere (A-D, E-H e così '

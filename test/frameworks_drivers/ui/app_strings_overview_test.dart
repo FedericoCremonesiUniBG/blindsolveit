@@ -186,6 +186,44 @@ void main() {
       );
     });
 
+    test('il testo della vista del cubo dice come si gira con le dita', () {
+      final text = AppStrings.overviewZoneText(OverviewZone.cubeView);
+
+      expect(text, contains('orizzontale'));
+      expect(text, contains('verticale'));
+      expect(text, contains('due dita'));
+      expect(text, contains('quarto di giro'));
+      expect(text, contains('al centro del cubo'));
+      expect(text, contains('la pagina non scorre'));
+    });
+
+    test('i testi dei comandi della vista dicono dove stanno e che fanno', () {
+      final rotation = AppStrings.overviewZoneText(OverviewZone.cubeRotation);
+      final memo = AppStrings.overviewZoneText(
+        OverviewZone.attemptMemoExecution,
+      );
+      final replay = AppStrings.overviewZoneText(OverviewZone.reviewReplay);
+
+      expect(rotation, contains('freccia'));
+      expect(memo, contains('girarne la vista'));
+      expect(memo, contains('anche sul cubo'));
+      expect(replay, contains('girare la vista'));
+      expect(replay, contains('con le dita'));
+    });
+
+    test("il testo dell'esercizio nomina i comandi della domanda", () {
+      final text = AppStrings.overviewZoneText(OverviewZone.algorithmsExercise);
+
+      expect(text, contains(AppStrings.setupExerciseCheck));
+      expect(text, contains(AppStrings.setupExerciseRetry));
+      expect(text, contains('soluzione'));
+      expect(text, contains('sbagliata'));
+    });
+
+    test('la nota della replica dice che il cubo non si gira', () {
+      expect(AppStrings.overviewReplicaNote, contains('non si gira'));
+    });
+
     test("il testo dell'orientamento descrive le due rotelle", () {
       final text = AppStrings.overviewZoneText(OverviewZone.attemptOrientation);
 

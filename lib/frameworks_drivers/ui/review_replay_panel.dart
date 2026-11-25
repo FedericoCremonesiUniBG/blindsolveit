@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/cube_touch_rotation.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/cube_3d_presenter.dart';
@@ -48,7 +49,10 @@ class ReviewReplayPanel extends StatelessWidget {
         Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: cubeMaxWidth),
-            child: Cube3DRendererView(renderer: renderer),
+            child: CubeTouchRotation(
+              onRotate: presenter.rotateView,
+              child: Cube3DRendererView(renderer: renderer),
+            ),
           ),
         ),
         if (player.length == 0)

@@ -71,11 +71,11 @@ enum LiveCubeStatus {
 /// del [Cube3DPresenter], che il presenter comanda.
 ///
 /// **Orientamento della vista.** La vista parte con il bianco in alto e il
-/// verde davanti. [holdAs] la porta a un'altra orientazione, di colpo, e
-/// azzera la rotazione fatta a mano: serve al tentativo cronometrato, che da
-/// memo ed esecuzione mostra il cubo come l'utente lo tiene in mano. Dopo
-/// [holdAs] il ripristino ([resetView]) riporta la vista a quell'orientazione,
-/// e [hand] dice qual è.
+/// verde davanti. [holdAs] la porta a un'altra orientazione, facendo girare il
+/// cubo, e azzera la rotazione fatta a mano: serve al tentativo cronometrato,
+/// che da memo ed esecuzione mostra il cubo come l'utente lo tiene in mano.
+/// Dopo [holdAs] il ripristino ([resetView]) riporta la vista a
+/// quell'orientazione, e [hand] dice qual è.
 class LiveCubePresenter {
   /// Crea il presenter, si mette in ascolto di [_manager] e mostra subito lo
   /// stato del cubo, se è noto.
@@ -114,10 +114,11 @@ class LiveCubePresenter {
   /// porta [resetView].
   Orientation get hand => _cube3D.hand;
 
-  /// Mostra il cubo tenuto in [orientation], di colpo e senza animazione, e
-  /// azzera la rotazione della vista fatta con [rotateView]. Non cambia lo
-  /// stato noto né il cubo vero, e vale anche a cubo non connesso o di stato
-  /// sconosciuto (la scena resta sull'ultimo stato che ha mostrato).
+  /// Mostra il cubo tenuto in [orientation], facendolo girare, e azzera la
+  /// rotazione della vista fatta con [rotateView]. Non cambia lo stato noto né
+  /// il cubo vero, e vale anche a cubo non connesso o di stato sconosciuto (la
+  /// scena resta sull'ultimo stato che ha mostrato). Se una mossa sta ancora
+  /// girando, la rotazione parte quando ha finito.
   ///
   /// Non fa niente se la vista è già in [orientation] e non è girata, così una
   /// mossa che sta girando non si interrompe per niente.

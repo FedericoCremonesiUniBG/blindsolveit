@@ -319,10 +319,10 @@ void main() {
     });
 
     group('rotateView', () {
-      test('mostra lo stato di colpo, senza animazione', () {
+      test('fa girare il cubo intero di quella rotazione', () {
         presenter.rotateView(RotationAxis.x, Turn.clockwise);
 
-        expect(scene.calls, ['showState']);
+        expect(scene.calls, ['animateRotation x']);
         expect(presenter.isViewTurned, isTrue);
       });
 
@@ -458,7 +458,12 @@ void main() {
 
           presenter.resetView();
 
-          expect(scene.calls, ['showState'], reason: row.turns);
+          expect(scene.calls, hasLength(1), reason: row.turns);
+          expect(
+            scene.calls.single,
+            startsWith('animateRotation'),
+            reason: row.turns,
+          );
           expect(scene.screen, row.plain, reason: row.turns);
           expect(presenter.isViewTurned, isFalse, reason: row.turns);
           expect(presenter.viewTurn, Orientation.standard, reason: row.turns);
@@ -494,12 +499,12 @@ void main() {
       /// il verde, dietro l'arancione.
       final redFrontSolved = solvedSeen('UBRDFL');
 
-      test('mostra lo stato di colpo, nella nuova orientazione', () {
+      test('fa girare il cubo fino alla nuova orientazione', () {
         final held = _held(Face.down, Face.front);
 
         presenter.holdAs(held);
 
-        expect(scene.calls, ['showState']);
+        expect(scene.calls, ['animateRotation z2']);
         expect(presenter.hand, held);
         expect(presenter.view, held);
         expect(presenter.isAligned, isTrue);
@@ -541,7 +546,7 @@ void main() {
 
         presenter.holdAs(Orientation.standard);
 
-        expect(scene.calls, ['showState']);
+        expect(scene.calls, ["animateRotation z'"]);
         expect(presenter.isViewTurned, isFalse);
         expect(scene.screen, standardSolved);
       });

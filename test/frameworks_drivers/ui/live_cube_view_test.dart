@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:blindsolveit/entities/cube_state.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_colors.dart';
@@ -108,12 +109,43 @@ void main() {
     return tester.widget<Opacity>(opacity).opacity;
   }
 
-  /// Porta in vista [button], che sta sotto il cubo, lo preme e ridisegna.
+  /// Lascia finire la rotazione del cubo intero, che dura meno di 300 ms.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+
+  /// Porta in vista [button], che sta sotto il cubo, lo preme, ridisegna e
+  /// lascia finire la rotazione del cubo.
   Future<void> press(WidgetTester tester, Finder button) async {
     await tester.ensureVisible(button);
     await tester.pump();
     await tester.tap(button);
     await tester.pump();
+    await settle(tester);
+  }
+
+  /// Fa scorrere un dito sul cubo di [total] e lascia finire la rotazione.
+  Future<void> swipeOnCube(WidgetTester tester, Offset total) async {
+    final cube = find.byType(Cube3DRendererView);
+    await tester.ensureVisible(cube);
+    await tester.pump();
+    final gesture = await tester.startGesture(tester.getCenter(cube));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(total / 6);
+    }
+    await gesture.up();
+    await tester.pump();
+    await settle(tester);
+  }
+
+  /// Il cubo risolto, tenuto come dopo la rotazione [axis] di [turn].
+  String solvedAfter(RotationAxis axis, Turn turn) {
+    final reference = Cube3DRenderer();
+    reference.showState(
+      CubeState.solved,
+      Orientation.standard.rotated(axis, turn),
+    );
+    return _screenOf(reference);
   }
 
   /// Il pulsante di ripristino della vista.
@@ -246,6 +278,42 @@ void main() {
       expect(canReset(tester), isFalse);
     });
 
+    testWidgets('uno scorrimento in alto sul cubo gira la vista come x', (
+      tester,
+    ) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+
+      await swipeOnCube(tester, const Offset(0, -90));
+
+      expect(_screenOf(renderer), _solvedAfterX);
+      expect(canReset(tester), isTrue);
+    });
+
+    testWidgets('uno scorrimento a sinistra sul cubo gira la vista come y', (
+      tester,
+    ) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+
+      await swipeOnCube(tester, const Offset(-90, 0));
+
+      expect(_screenOf(renderer), solvedAfter(RotationAxis.y, Turn.clockwise));
+    });
+
+    testWidgets('dopo uno scorrimento il ripristino riporta il cubo', (
+      tester,
+    ) async {
+      await showView(tester);
+      final renderer = containerOf(tester).read(liveCubeRendererProvider);
+      await swipeOnCube(tester, const Offset(0, -90));
+
+      await press(tester, resetButton());
+
+      expect(_screenOf(renderer), _solvedScreen);
+      expect(canReset(tester), isFalse);
+    });
+
     testWidgets('una mossa del cubo gira dove la vista mostra la faccia', (
       tester,
     ) async {
@@ -273,6 +341,7 @@ void main() {
     Future<void> holdAs(WidgetTester tester, Orientation orientation) async {
       containerOf(tester).read(liveCubePresenterProvider).holdAs(orientation);
       await refresh(tester);
+      await settle(tester);
     }
 
     testWidgets("nello standard non c'è nessuna nota", (tester) async {

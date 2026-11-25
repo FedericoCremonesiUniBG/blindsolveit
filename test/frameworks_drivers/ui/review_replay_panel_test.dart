@@ -1,7 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Orientation;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:blindsolveit/entities/attempt.dart';
+import 'package:blindsolveit/entities/move.dart';
+import 'package:blindsolveit/entities/orientation.dart';
+import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
@@ -269,6 +272,28 @@ void main() {
       await tester.pump();
 
       expect(presenter.isViewTurned, isFalse);
+    });
+
+    testWidgets('uno scorrimento sul cubo gira la vista, come i pulsanti', (
+      tester,
+    ) async {
+      await showPanel(tester);
+      expect(presenter.isViewTurned, isFalse);
+
+      final cube = find.byType(Cube3DRendererView);
+      final gesture = await tester.startGesture(tester.getCenter(cube));
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(-15, 0));
+      }
+      await gesture.up();
+      await tester.pump();
+
+      expect(presenter.isViewTurned, isTrue);
+      expect(
+        presenter.viewTurn,
+        Orientation.standard.rotated(RotationAxis.y, Turn.clockwise),
+      );
+      expect(renderer.orientation, presenter.view);
     });
 
     testWidgets('la rotazione resta mentre le mosse si susseguono', (

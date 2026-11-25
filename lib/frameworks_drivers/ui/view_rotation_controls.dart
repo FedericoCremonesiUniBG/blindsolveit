@@ -4,6 +4,7 @@ import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/written_move.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/rotation_arrow.dart';
 
 /// I comandi per girare la sola vista 3D: sei pulsanti per le rotazioni del
 /// cubo intero (x, y, z e le loro inverse) e uno per ripristinare la vista.
@@ -15,11 +16,16 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 /// il ripristino: dice dove porta quando non porta al solito bianco in alto e
 /// verde davanti.
 ///
-/// I pulsanti hanno per scritta la mossa, come la scrive l'utente, e per
-/// descrizione (tooltip e lettura dello schermo) "Ruotare la vista con x",
-/// perché la sola lettera dice poco a chi non conosce la notazione. Per un
-/// mezzo giro si premono due volte. Le rotazioni vanno a capo su uno schermo
-/// stretto.
+/// Sotto il titolo un suggerimento ([AppStrings.viewRotationHint]) ricorda che
+/// il cubo si gira anche con le dita (`CubeTouchRotation`): i gesti hanno lo
+/// stesso effetto dei pulsanti.
+///
+/// I pulsanti hanno per scritta la mossa, come la scrive l'utente, e sotto la
+/// scritta una freccia ([RotationArrow]) che mostra il verso del giro, per chi
+/// non conosce la notazione. Per descrizione (tooltip e lettura dello
+/// schermo) hanno "Ruotare la vista con x": la freccia è solo per chi vede.
+/// Per un mezzo giro si premono due volte. Le rotazioni vanno a capo su uno
+/// schermo stretto.
 class ViewRotationControls extends StatelessWidget {
   const ViewRotationControls({
     required this.isTurned,
@@ -43,6 +49,9 @@ class ViewRotationControls extends StatelessWidget {
 
   /// La chiave della nota sotto il ripristino.
   static const resetNoteKey = ValueKey('view-reset-note');
+
+  /// La chiave del suggerimento sui gesti.
+  static const hintKey = ValueKey('view-gesture-hint');
 
   /// Le sei rotazioni offerte, nell'ordine in cui compaiono: x, x', y, y', z,
   /// z'. Il verso è quello delle mosse (x gira come R, y come U, z come F).
@@ -70,6 +79,12 @@ class ViewRotationControls extends StatelessWidget {
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.titleSmall,
         ),
+        Text(
+          AppStrings.viewRotationHint,
+          key: hintKey,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
         const SizedBox(height: AppSpacing.small),
         Wrap(
           alignment: WrapAlignment.center,
@@ -81,11 +96,20 @@ class ViewRotationControls extends StatelessWidget {
                 message: AppStrings.viewRotate(labelOf(rotation)),
                 child: OutlinedButton(
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(48, 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(52, 56),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                   ),
                   onPressed: () => onRotate(rotation.axis, rotation.turn),
-                  child: Text(labelOf(rotation)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(labelOf(rotation)),
+                      RotationArrow(rotation: rotation),
+                    ],
+                  ),
                 ),
               ),
           ],

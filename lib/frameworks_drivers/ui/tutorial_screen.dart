@@ -5,6 +5,7 @@ import 'package:blindsolveit/entities/tutorial_step.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/cube_touch_rotation.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/flat_net_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/tutorial_player.dart';
@@ -187,11 +188,14 @@ class _TutorialScreenState extends State<TutorialScreen> {
           ),
           // Si ricostruisce a ogni cambio della scena: con la vista girata o
           // una mossa in corso le caselle in evidenza cambiano.
-          child: ListenableBuilder(
-            listenable: _renderer,
-            builder: (context, _) => Cube3DRendererView(
-              renderer: _renderer,
-              highlight: _cubeHighlight(replay),
+          child: CubeTouchRotation(
+            onRotate: _presenter.rotateView,
+            child: ListenableBuilder(
+              listenable: _renderer,
+              builder: (context, _) => Cube3DRendererView(
+                renderer: _renderer,
+                highlight: _cubeHighlight(replay),
+              ),
             ),
           ),
         ),

@@ -13,6 +13,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/overview_replica_parts.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_scramble_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart';
 
@@ -123,7 +124,8 @@ class _AttemptScramble extends StatelessWidget {
   }
 }
 
-/// Il cronometro in memo, con l'invito a toccare e il cubo in 3D.
+/// Il cronometro in memo, con l'invito a toccare, il cubo in 3D e i comandi
+/// per girarne la vista.
 class _AttemptTimer extends StatelessWidget {
   const _AttemptTimer();
 
@@ -147,6 +149,12 @@ class _AttemptTimer extends StatelessWidget {
         const Text(AppStrings.attemptFinishHint, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.medium),
         const ExampleCube3D(maxWidth: 240),
+        const SizedBox(height: AppSpacing.medium),
+        ViewRotationControls(
+          isTurned: false,
+          onRotate: (_, _) {},
+          onReset: noAction,
+        ),
       ],
     );
   }
@@ -313,7 +321,7 @@ class _ReviewHeader extends StatelessWidget {
 }
 
 /// La riproduzione: il cubo in 3D, la posizione, la barra, i pulsanti, la
-/// velocità e, sotto, lo scramble.
+/// velocità, i comandi per girare la vista e, sotto, lo scramble.
 class _ReviewReplay extends StatelessWidget {
   const _ReviewReplay();
 
@@ -382,6 +390,12 @@ class _ReviewReplay extends StatelessWidget {
           ],
           selected: {1.0},
           onSelectionChanged: (_) {},
+        ),
+        const SizedBox(height: AppSpacing.small),
+        ViewRotationControls(
+          isTurned: false,
+          onRotate: (_, _) {},
+          onReset: noAction,
         ),
         const SizedBox(height: AppSpacing.large),
         const ReviewScrambleView(scramble: OverviewExample.scramble),

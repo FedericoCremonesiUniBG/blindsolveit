@@ -6,6 +6,7 @@ import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/cube_touch_rotation.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.dart';
@@ -21,7 +22,9 @@ import 'package:blindsolveit/interface_adapters/presenters/live_cube_presenter.d
 /// Sotto il cubo ci sono i comandi per girare la sola vista con x, y, z e le
 /// loro inverse e per ripristinarla ([ViewRotationControls]). Valgono sempre,
 /// anche a cubo non connesso: girare la vista non tocca né lo stato né il cubo
-/// vero, e la rotazione resta quando il cubo si muove.
+/// vero, e la rotazione resta quando il cubo si muove. La vista si gira anche
+/// con le dita al centro del cubo ([CubeTouchRotation]), e lì la pagina non
+/// scorre.
 ///
 /// Non porta da nessuna parte. Il pulsante per connettere il cubo lo offre la
 /// schermata che contiene la vista (la schermata del cubo lo mette nella barra
@@ -62,7 +65,10 @@ class LiveCubeView extends ConsumerWidget {
             // sparisce, e non perde il suo ticker.
             Opacity(
               opacity: message == null ? 1.0 : inactiveOpacity,
-              child: Cube3DRendererView(renderer: renderer),
+              child: CubeTouchRotation(
+                onRotate: presenter.rotateView,
+                child: Cube3DRendererView(renderer: renderer),
+              ),
             ),
             if (message != null) ...[
               const SizedBox(height: AppSpacing.medium),

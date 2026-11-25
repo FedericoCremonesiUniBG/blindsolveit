@@ -10,6 +10,7 @@ import 'package:blindsolveit/entities/tracked_cube_state.dart';
 import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/cube_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/user_data_providers.dart';
+import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/attempt_screen.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_label.dart';
@@ -389,6 +390,24 @@ void main() {
       expect(find.text(AppStrings.attemptSaved), findsOneWidget);
       expect(find.text(AppStrings.attemptStart), findsOneWidget);
       expect(repository.saved, hasLength(1));
+    });
+
+    testWidgets('in memo un tocco sul cubo chiude il tentativo', (
+      tester,
+    ) async {
+      await showScreen(tester);
+      await connectCube(tester, CubeState.solved);
+      await tapStart(tester);
+      await userMoves(tester, "R U' F F");
+      final cube = find.byType(Cube3DRendererView);
+      await tester.ensureVisible(cube);
+      await tester.pump();
+
+      nowMs = 5000;
+      await tester.tapAt(tester.getCenter(cube));
+      await refresh(tester);
+
+      expect(find.text(AppStrings.attemptEnding), findsOneWidget);
     });
 
     testWidgets("a tentativo finito l'orientamento si sceglie ancora", (

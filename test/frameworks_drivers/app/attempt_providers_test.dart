@@ -193,6 +193,15 @@ void main() {
       expect(presenter.state.phase, SessionPhase.memo);
     }
 
+    /// Lascia finire le mosse e le rotazioni della vista 3D: senza una
+    /// schermata che la disegna non avanzano da sole.
+    void settleView(ProviderContainer container) {
+      final renderer = container.read(liveCubeRendererProvider);
+      while (renderer.isAnimating) {
+        renderer.advance(const Duration(milliseconds: 100));
+      }
+    }
+
     test('senza un tentativo la vista è nello standard', () async {
       final container = newContainer();
 
@@ -220,6 +229,8 @@ void main() {
       await startScramble(container, _yellowTop());
 
       await doScramble(container);
+
+      settleView(container);
 
       final live = container.read(liveCubePresenterProvider);
       expect(live.hand, _yellowTop());

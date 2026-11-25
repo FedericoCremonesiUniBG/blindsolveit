@@ -115,6 +115,41 @@ final class Orientation {
   /// inverso.
   List<RotationMove> get startRotations => _shortestRotations[this]!;
 
+  /// Le rotazioni del cubo intero che portano questa orientazione in
+  /// [target], una dopo l'altra nell'ordine dato: applicate con [rotated] a
+  /// questa orientazione danno [target]. Sono le più corte (0, 1 o 2 rotazioni,
+  /// e un mezzo giro vale una) e sono nessuna se le due orientazioni sono la
+  /// stessa. Se due strade hanno la stessa lunghezza vale quella trovata per
+  /// prima, provando gli assi x, y, z e per ognuno il giro orario, il mezzo
+  /// giro e l'antiorario.
+  ///
+  /// Serve a mostrare il cubo che gira da un'orientazione all'altra:
+  /// [startRotations] è il caso che parte dallo standard. La lista non è
+  /// modificabile.
+  List<RotationMove> rotationsTo(Orientation target) {
+    final paths = <Orientation, List<RotationMove>>{this: const []};
+    final queue = <Orientation>[this];
+    for (var i = 0; i < queue.length; i++) {
+      final from = queue[i];
+      if (from == target) {
+        return paths[from]!;
+      }
+      for (final axis in RotationAxis.values) {
+        for (final turn in Turn.values) {
+          final next = from.rotated(axis, turn);
+          if (!paths.containsKey(next)) {
+            paths[next] = List<RotationMove>.unmodifiable([
+              ...paths[from]!,
+              RotationMove(axis, turn),
+            ]);
+            queue.add(next);
+          }
+        }
+      }
+    }
+    throw StateError('Le 24 orientazioni si raggiungono tutte tra loro');
+  }
+
   /// La mossa di faccia che l'utente scrive per la [cubeMove] comunicata dal
   /// cubo, con il cubo tenuto in questa orientazione: la faccia del cubo è
   /// quella che l'utente vede nella posizione data da [positionOf], e il giro

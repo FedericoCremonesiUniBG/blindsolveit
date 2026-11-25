@@ -53,6 +53,19 @@ void main() {
     await tester.pump();
   }
 
+  /// Fa scorrere un dito sul cubo 3D di [total] e ridisegna.
+  Future<void> swipeOnCube(WidgetTester tester, Offset total) async {
+    final cube = find.byType(Cube3DRendererView);
+    await tester.ensureVisible(cube);
+    await tester.pump();
+    final gesture = await tester.startGesture(tester.getCenter(cube));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(total / 6);
+    }
+    await gesture.up();
+    await tester.pump();
+  }
+
   /// La lettera scritta sopra la casella [key] dello sviluppo piatto, o `null`.
   String? letterAt(WidgetTester tester, String key) {
     final texts = find.descendant(
@@ -109,6 +122,33 @@ void main() {
         Orientation.standard.rotated(RotationAxis.x, Turn.clockwise),
       );
       expect(resetButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets('uno scorrimento in alto sul cubo gira la vista come x', (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await swipeOnCube(tester, const Offset(0, -90));
+
+      expect(
+        rendererOf(tester).orientation,
+        Orientation.standard.rotated(RotationAxis.x, Turn.clockwise),
+      );
+      expect(resetButton(tester).onPressed, isNotNull);
+    });
+
+    testWidgets("uno scorrimento a destra sul cubo gira la vista come y'", (
+      tester,
+    ) async {
+      await showScreen(tester);
+
+      await swipeOnCube(tester, const Offset(90, 0));
+
+      expect(
+        rendererOf(tester).orientation,
+        Orientation.standard.rotated(RotationAxis.y, Turn.counterclockwise),
+      );
     });
 
     testWidgets("le rotazioni si sommano, nell'ordine in cui si premono", (

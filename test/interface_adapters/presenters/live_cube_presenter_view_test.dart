@@ -297,7 +297,7 @@ void main() {
       expect(scene.screen, _startScreen);
     });
 
-    test('holdAs con la stessa orientazione raddrizza la vista', () async {
+    test('holdAs con la stessa orientazione gira il cubo dritto', () async {
       createLive();
       await connectAndKnow(_start);
       _turn(live, 'y');
@@ -305,7 +305,7 @@ void main() {
 
       live.holdAs(Orientation.standard);
 
-      expect(scene.calls, ['showState']);
+      expect(scene.calls, ["animateRotation y'"]);
       expect(live.isViewTurned, isFalse);
       expect(scene.screen, _startScreen);
     });
