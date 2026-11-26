@@ -186,6 +186,14 @@ void main() {
       );
     });
 
+    test('il testo della revisione nomina le scelte delle setup moves', () {
+      final text = AppStrings.overviewZoneText(OverviewZone.reviewSections);
+
+      expect(text, contains(AppStrings.reviewSetupMovesAttempt));
+      expect(text, contains(AppStrings.reviewSetupMovesCurrent));
+      expect(text, contains('la solve salvata non cambia'));
+    });
+
     test('il testo della vista del cubo dice come si gira con le dita', () {
       final text = AppStrings.overviewZoneText(OverviewZone.cubeView);
 

@@ -9,7 +9,8 @@ import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
 /// il cubo è risolto (parametro `readSetupMoves`), e ne tiene la copia nelle
 /// preferenze del tentativo. Cambiare i dati durante un tentativo non lo
 /// tocca: vale dal tentativo seguente, e la revisione di un tentativo già
-/// fatto usa sempre i dati che aveva allora.
+/// fatto usa di norma i dati che aveva allora; la schermata di revisione può
+/// rianalizzare la solve con quelli attuali (card #83), senza cambiarla.
 ///
 /// Parte dai dati di default di Old Pochmann; i dati salvati dall'utente si
 /// rimettono all'avvio dell'app (`UserPreferencesService.restore`), e si

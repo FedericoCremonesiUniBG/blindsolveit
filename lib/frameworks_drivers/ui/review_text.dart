@@ -92,7 +92,8 @@ String reviewLettersText(ReviewLetters letters) {
 /// La solve intera: scramble, orientamento, esito, tempi e mosse eseguite,
 /// poi ogni blocco con le sue parti e infine le lettere e la parità. Le parti
 /// che la solve non ha (lo scramble di una solve vecchia, i blocchi e le
-/// lettere senza analisi) mancano.
+/// lettere senza analisi) mancano. Se l'analisi usa le setup moves attuali e
+/// non quelle del tentativo, dopo l'orientamento c'è una riga che lo dice.
 String reviewSolveText(SolveReviewState review) {
   final result = review.result;
   final official = result.officialTime;
@@ -107,6 +108,11 @@ String reviewSolveText(SolveReviewState review) {
       AppStrings.reviewShareOrientation,
       orientationLabel(review.orientation),
     ),
+    if (review.setupMoves == ReviewSetupMoves.current)
+      AppStrings.reviewShareLine(
+        AppStrings.reviewShareSetupMoves,
+        AppStrings.reviewShareSetupMovesCurrent,
+      ),
     AppStrings.reviewShareLine(
       AppStrings.reviewShareOutcome,
       AppStrings.historyTitle(

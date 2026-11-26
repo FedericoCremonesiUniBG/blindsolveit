@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
+import 'package:blindsolveit/frameworks_drivers/app/attempt_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/app/review_providers.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
@@ -17,6 +18,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/review_note_state.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_replay_panel.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_scramble_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_setup_moves_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_text.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_body.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/screen_message.dart';
@@ -33,9 +35,16 @@ import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.da
 /// e la nota dell'utente.
 ///
 /// Legge la solve dal deposito ([savedAttemptProvider]) e ne costruisce la
-/// revisione una volta sola con il `SolveReviewPresenter`. Il cubo della
-/// riproduzione è una scena privata della schermata, che non tocca la vista del
-/// cubo connesso, e la riproduzione si ferma quando la schermata si chiude.
+/// revisione con il `SolveReviewPresenter`, all'apertura e di nuovo quando
+/// l'utente sceglie altre setup moves per l'analisi. Il cubo della riproduzione
+/// è una scena privata della schermata, che non tocca la vista del cubo
+/// connesso, e la riproduzione si ferma quando la schermata si chiude.
+///
+/// Sopra la scelta delle sezioni ([ReviewSetupMovesSelector]) si decide quali
+/// setup moves e algoritmi usa l'analisi: quelli salvati nel tentativo, come
+/// all'apertura, o quelli in uso adesso (card #83), utili per rivedere una
+/// solve fatta prima di cambiarli. Cambia solo la vista: né la solve salvata né
+/// la riproduzione né la nota.
 ///
 /// Sotto l'esito ci sono due pulsanti: uno copia negli appunti la solve intera
 /// (per condividerla) e uno la elimina dal deposito, dopo una conferma, e
@@ -95,7 +104,7 @@ class _ReviewView extends ConsumerStatefulWidget {
 }
 
 class _ReviewViewState extends ConsumerState<_ReviewView> {
-  late final SolveReviewState _review;
+  late SolveReviewState _review;
   late final Cube3DRenderer _renderer;
   late final Cube3DPresenter _presenter;
   late final ReplayPlayer _player;
@@ -134,6 +143,23 @@ class _ReviewViewState extends ConsumerState<_ReviewView> {
     _player.dispose();
     _renderer.dispose();
     super.dispose();
+  }
+
+  /// Rianalizza la solve con le setup moves scelte: quelle del tentativo o
+  /// quelle in uso adesso, lette in questo momento. La riproduzione, la nota e
+  /// la sezione scelta restano come sono.
+  void _chooseSetupMoves(ReviewSetupMoves source) {
+    if (source == _review.setupMoves) {
+      return;
+    }
+    final current = source == ReviewSetupMoves.current
+        ? ref.read(setupMovesPreferenceProvider).current
+        : null;
+    setState(() {
+      _review = ref
+          .read(solveReviewPresenterProvider)
+          .review(widget.saved, currentSetupMoves: current);
+    });
   }
 
   /// Elimina la solve, se l'utente conferma, e chiude la schermata.
@@ -194,6 +220,13 @@ class _ReviewViewState extends ConsumerState<_ReviewView> {
         if (review.scramble.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.large),
           ReviewScrambleView(scramble: review.scramble),
+        ],
+        if (review.hasAnalysis) ...[
+          const SizedBox(height: AppSpacing.large),
+          ReviewSetupMovesSelector(
+            selected: review.setupMoves,
+            onSelected: _chooseSetupMoves,
+          ),
         ],
         if (_sections.length > 1) ...[
           const SizedBox(height: AppSpacing.large),

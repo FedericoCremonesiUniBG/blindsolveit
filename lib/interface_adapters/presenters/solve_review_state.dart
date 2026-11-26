@@ -193,15 +193,28 @@ final class ReviewLetters {
       corners.every((letter) => !letter.isDifference);
 }
 
+/// Da dove l'analisi della revisione prende le setup moves e gli algoritmi con
+/// cui riconosce i blocchi.
+enum ReviewSetupMoves {
+  /// Quelli salvati nel tentativo: l'utente li aveva quando ha fatto la solve
+  /// (per le solve salvate prima della F8 sono quelli di default).
+  attempt,
+
+  /// Quelli in uso adesso: la solve si rianalizza con le setup moves e gli
+  /// algoritmi che l'utente ha oggi, senza cambiare la solve salvata.
+  current,
+}
+
 /// Tutto ciò che la schermata di revisione mostra di una solve, in
 /// un'istantanea: l'esito con i tempi, le mosse con i blocchi, le lettere
 /// eseguite e attese, le cause possibili degli errori e la nota dell'utente.
 ///
-/// La schermata la costruisce una volta per solve con
-/// `SolveReviewPresenter.review`: la solve salvata non cambia, a parte la nota,
-/// che il deposito riscrive e la schermata rilegge. Per i metodi di cui l'app
-/// non riconosce i blocchi mancano blocchi, lettere e ipotesi
-/// ([hasAnalysis] falso): restano l'esito, i tempi e le mosse.
+/// La schermata la costruisce con `SolveReviewPresenter.review` all'apertura e
+/// di nuovo quando l'utente sceglie altre setup moves per l'analisi
+/// ([setupMoves]): la solve salvata non cambia, a parte la nota, che il
+/// deposito riscrive e la schermata rilegge. Per i metodi di cui l'app non
+/// riconosce i blocchi mancano blocchi, lettere e ipotesi ([hasAnalysis]
+/// falso): restano l'esito, i tempi e le mosse.
 final class SolveReviewState {
   SolveReviewState({
     required this.id,
@@ -217,6 +230,7 @@ final class SolveReviewState {
     this.userCause,
     this.scramble = '',
     this.orientation = Orientation.standard,
+    this.setupMoves = ReviewSetupMoves.attempt,
   }) : moves = List<ReviewMove>.unmodifiable(moves),
        blocks = List<ReviewBlock>.unmodifiable(blocks),
        hypotheses = List<ErrorHypothesis>.unmodifiable(hypotheses);
@@ -268,6 +282,10 @@ final class SolveReviewState {
   /// Come l'utente teneva il cubo da memo ed esecuzione. Le [moves] sono
   /// scritte per questo orientamento, lo scramble no.
   final Orientation orientation;
+
+  /// Le setup moves e gli algoritmi con cui è fatta l'analisi (blocchi,
+  /// lettere e ipotesi): quelli del tentativo o quelli attuali.
+  final ReviewSetupMoves setupMoves;
 
   /// Vero se la solve è stata analizzata: ci sono blocchi e lettere da
   /// mostrare.

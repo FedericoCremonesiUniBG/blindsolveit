@@ -120,9 +120,9 @@ import 'package:blindsolveit/use_cases/session_phase.dart';
 /// #68); senza, vale l'orientazione standard.
 /// Nella copia ci sono anche le setup moves e gli algoritmi in uso, che la
 /// funzione `readSetupMoves` legge da `SetupMovesPreference` (card #75): la
-/// revisione del tentativo usa sempre quelli che l'utente aveva allora. Senza
-/// `readSetupMoves` la copia non li ha (`AttemptPreferences.setupMoves` è
-/// null) e valgono i dati di default.
+/// revisione del tentativo usa di norma quelli che l'utente aveva allora (può
+/// chiedere quelli attuali, card #83). Senza `readSetupMoves` la copia non li
+/// ha (`AttemptPreferences.setupMoves` è null) e valgono i dati di default.
 ///
 /// **Interruzioni.** Un tentativo si interrompe, in qualunque fase tranne
 /// [SessionPhase.finished], per uno di questi motivi ([InterruptionReason]):

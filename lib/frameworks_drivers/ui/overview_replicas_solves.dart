@@ -13,9 +13,11 @@ import 'package:blindsolveit/frameworks_drivers/ui/overview_replica_parts.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_scramble_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_setup_moves_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart';
+import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 
 // Le repliche delle zone del tentativo, dello storico e della revisione (card
 // #77): gli stessi componenti delle schermate vere, con i dati di
@@ -404,7 +406,8 @@ class _ReviewReplay extends StatelessWidget {
   }
 }
 
-/// La scelta tra le tre viste e, sotto, la vista delle mosse a blocchi.
+/// La scelta delle setup moves dell'analisi, quella tra le tre viste e, sotto,
+/// la vista delle mosse a blocchi.
 class _ReviewSections extends StatelessWidget {
   const _ReviewSections();
 
@@ -413,6 +416,11 @@ class _ReviewSections extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ReviewSetupMovesSelector(
+          selected: ReviewSetupMoves.attempt,
+          onSelected: (_) {},
+        ),
+        const SizedBox(height: AppSpacing.large),
         ReviewSectionSelector(
           sections: ReviewSection.values,
           selected: ReviewSection.moves,

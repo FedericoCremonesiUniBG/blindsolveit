@@ -423,6 +423,21 @@ abstract final class AppStrings {
   static const reviewShareOutcome = 'Esito';
   static const reviewShareTimes = 'Tempi';
   static const reviewShareMoves = 'Mosse eseguite';
+  static const reviewShareSetupMoves = 'Analisi con le setup moves';
+  static const reviewShareSetupMovesCurrent =
+      'attuali, non quelle salvate nel tentativo';
+
+  // Scelta delle setup moves e degli algoritmi con cui la revisione analizza la
+  // solve (card #83).
+  static const reviewSetupMovesTitle = 'Analisi con le setup moves';
+  static const reviewSetupMovesAttempt = 'Del tentativo';
+  static const reviewSetupMovesCurrent = 'Attuali';
+  static const reviewSetupMovesAttemptHint =
+      'Setup moves e algoritmi salvati con il tentativo, cioè quelli di '
+      'quando la solve è stata fatta.';
+  static const reviewSetupMovesCurrentHint =
+      'Setup moves e algoritmi in uso adesso: servono a rivedere una solve '
+      'fatta prima di cambiarli. La solve salvata non cambia.';
 
   static const deleteAttempt = 'Eliminare la solve';
   static const deleteAttemptButton = 'Elimina la solve';
@@ -1219,9 +1234,12 @@ abstract final class AppStrings {
           'riproduzione continua e velocità. Sotto ci sono i comandi per '
           'girare la vista, che si gira anche con le dita, e lo scramble.',
     OverviewZone.reviewSections =>
-      'Tre viste da scegliere: le mosse divise in blocchi (toccare un blocco '
-          'porta la riproduzione a quel punto), le lettere eseguite '
-          "confrontate con quelle attese, e l'esito con le cause.",
+      'Sopra le viste si sceglie con quali setup moves analizzare la solve: '
+          '$reviewSetupMovesAttempt, cioè quelle salvate con la solve, oppure '
+          '$reviewSetupMovesCurrent, cioè quelle in uso adesso; la solve '
+          'salvata non cambia. Le viste sono tre: le mosse divise in blocchi '
+          '(toccare un blocco porta la riproduzione a quel punto), le lettere '
+          "eseguite confrontate con quelle attese, e l'esito con le cause.",
     OverviewZone.reviewNote =>
       "Nella vista dell'esito si sceglie la causa che si ritiene più adatta "
           'e si scrive una nota sulla solve.',

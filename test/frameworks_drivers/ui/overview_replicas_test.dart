@@ -15,11 +15,14 @@ import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_setup_moves_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/view_rotation_controls.dart';
 import 'package:blindsolveit/interface_adapters/presenters/attempt_time_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/saved_at_format.dart';
 import 'package:blindsolveit/interface_adapters/presenters/setup_moves_view_state.dart';
+import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 import 'package:blindsolveit/use_cases/exercise_question.dart';
 
 // Le repliche delle trentaquattro zone della panoramica (card #77): ognuna si
@@ -139,6 +142,10 @@ final _texts = <OverviewZone, List<String>>{
     AppStrings.viewRotationTitle,
   ],
   OverviewZone.reviewSections: [
+    AppStrings.reviewSetupMovesTitle,
+    AppStrings.reviewSetupMovesAttempt,
+    AppStrings.reviewSetupMovesCurrent,
+    AppStrings.reviewSetupMovesAttemptHint,
     AppStrings.reviewMovesTitle,
     AppStrings.reviewMovesHint,
     AppStrings.reviewBlockEdge(OverviewExample.edgeBlockLetter),
@@ -446,6 +453,39 @@ void main() {
         final controls = tester.getTopLeft(find.byType(ViewRotationControls));
         expect(controls.dy, greaterThan(cube.dy), reason: zone.name);
       }
+    });
+
+    testWidgets('la revisione ha la scelta delle setup moves sopra le viste', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.reviewSections);
+
+      final choice = find.byType(ReviewSetupMovesSelector);
+      final sections = find.byType(ReviewSectionSelector);
+      expect(choice, findsOneWidget);
+      expect(sections, findsOneWidget);
+      expect(
+        tester.getBottomLeft(choice).dy,
+        lessThanOrEqualTo(tester.getTopLeft(sections).dy),
+      );
+    });
+
+    testWidgets('la scelta delle setup moves ha quelle del tentativo', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.reviewSections);
+
+      SegmentedButton<ReviewSetupMoves> choice() =>
+          tester.widget<SegmentedButton<ReviewSetupMoves>>(
+            find.byKey(const ValueKey('review-setup-moves')),
+          );
+      expect(choice().selected, {ReviewSetupMoves.attempt});
+
+      await tester.tap(find.text(AppStrings.reviewSetupMovesCurrent));
+      await tester.pump();
+
+      // La replica non si muove: resta la scelta d'esempio.
+      expect(choice().selected, {ReviewSetupMoves.attempt});
     });
   });
 
