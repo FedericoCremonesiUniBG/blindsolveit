@@ -25,6 +25,7 @@ AttemptResult _result(Outcome outcome) => AttemptResult(
 /// Uno stato di prova con l'esito [outcome] e il resto dato.
 SolveReviewState _review(
   Outcome outcome, {
+  List<ReviewMove> moves = const [],
   List<ErrorHypothesis> hypotheses = const [],
   PlusTwoEvidence? plusTwo,
   bool isExplained = true,
@@ -32,7 +33,7 @@ SolveReviewState _review(
   id: 1,
   savedAt: DateTime.utc(2026, 11, 12),
   result: _result(outcome),
-  moves: const [],
+  moves: moves,
   hypotheses: hypotheses,
   plusTwo: plusTwo,
   isExplained: isExplained,
@@ -634,7 +635,7 @@ void main() {
 
       final title = find.text(AppStrings.reviewDiagnosisTitle);
       final hint = find.text(AppStrings.reviewHypothesesHint);
-      final card = find.byKey(const ValueKey('review-hypothesis-0'));
+      final card = find.byKey(const ValueKey('review-error-0-cause-0'));
       expect(top(tester, title), lessThan(top(tester, find.byKey(headerKey))));
       expect(top(tester, find.byKey(headerKey)), lessThan(top(tester, hint)));
       expect(top(tester, hint), lessThan(top(tester, card)));
@@ -720,8 +721,9 @@ void main() {
       expect(find.text(AppStrings.reviewDiagnosisTitle), findsOneWidget);
       expect(find.text(AppStrings.reviewHypothesesHint), findsOneWidget);
       for (var index = 0; index < 3; index++) {
+        expect(find.byKey(ValueKey('review-error-$index')), findsOneWidget);
         expect(
-          find.byKey(ValueKey('review-hypothesis-$index')),
+          find.byKey(ValueKey('review-error-$index-cause-0')),
           findsOneWidget,
         );
       }
@@ -775,7 +777,7 @@ void main() {
       expect(find.textContaining('mossa'), findsNothing);
       final card = tester.widget<ListTile>(
         find.descendant(
-          of: find.byKey(const ValueKey('review-hypothesis-0')),
+          of: find.byKey(const ValueKey('review-error-0-cause-0')),
           matching: find.byType(ListTile),
         ),
       );
@@ -807,7 +809,7 @@ void main() {
 
       final tile = tester.widget<ListTile>(
         find.descendant(
-          of: find.byKey(const ValueKey('review-hypothesis-0')),
+          of: find.byKey(const ValueKey('review-error-0-cause-0')),
           matching: find.byType(ListTile),
         ),
       );
@@ -830,6 +832,184 @@ void main() {
       await show(tester, ReviewDiagnosisView(review: _review(Outcome.dnf)));
 
       expect(find.text(AppStrings.reviewDiagnosisTitle), findsNothing);
+    });
+  });
+
+  group('ReviewDiagnosisView: errori raggruppati', () {
+    ErrorPoint letterPoint({int firstMove = 2, int endMove = 5}) => ErrorPoint(
+      kind: BlockKind.edge,
+      firstMove: firstMove,
+      endMove: endMove,
+      letterIndex: 1,
+      expected: const ['B'],
+      observed: const ['D'],
+    );
+
+    /// Le tre cause di una lettera sbagliata, nello stesso punto.
+    List<ErrorHypothesis> wrongLetter(ErrorPoint point) => [
+      ErrorHypothesis(ErrorCause.memo, point),
+      ErrorHypothesis(ErrorCause.recall, point),
+      ErrorHypothesis(ErrorCause.wrongSetup, point),
+    ];
+
+    List<ReviewMove> movesOf(List<String> notations) => [
+      for (var index = 0; index < notations.length; index++)
+        ReviewMove(
+          index: index,
+          notation: notations[index],
+          elapsed: Duration(milliseconds: 100 * index),
+        ),
+    ];
+
+    double top(WidgetTester tester, Finder finder) =>
+        tester.getTopLeft(finder).dy;
+
+    testWidgets('le cause dello stesso punto stanno sotto un errore solo', (
+      tester,
+    ) async {
+      final review = _review(
+        Outcome.dnf,
+        hypotheses: wrongLetter(letterPoint()),
+      );
+
+      await show(tester, ReviewDiagnosisView(review: review));
+
+      expect(find.byKey(const ValueKey('review-error-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-error-1')), findsNothing);
+      expect(
+        find.text(
+          'Errore 1: Spigoli, lettera 2 (attesa B, eseguita D), mosse 3-5',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('lettera 2'), findsOneWidget);
+      for (var index = 0; index < 3; index++) {
+        expect(
+          find.byKey(ValueKey('review-error-0-cause-$index')),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.byKey(const ValueKey('review-error-0-cause-3')),
+        findsNothing,
+      );
+      expect(find.text('Memorizzazione'), findsOneWidget);
+      expect(find.text('Richiamo'), findsOneWidget);
+      expect(find.text('Setup sbagliato'), findsOneWidget);
+    });
+
+    testWidgets("gli errori sono numerati nell'ordine della solve", (
+      tester,
+    ) async {
+      final review = _review(
+        Outcome.dnf,
+        hypotheses: [
+          ...wrongLetter(letterPoint()),
+          ErrorHypothesis(
+            ErrorCause.recall,
+            letterPoint(firstMove: 8, endMove: 9),
+          ),
+        ],
+      );
+
+      await show(tester, ReviewDiagnosisView(review: review));
+
+      expect(find.textContaining('Errore 1: '), findsOneWidget);
+      expect(
+        find.text(
+          'Errore 2: Spigoli, lettera 2 (attesa B, eseguita D), mossa 9',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        top(tester, find.byKey(const ValueKey('review-error-0'))),
+        lessThan(top(tester, find.byKey(const ValueKey('review-error-1')))),
+      );
+      expect(
+        find.byKey(const ValueKey('review-error-1-cause-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('review-error-1-cause-1')),
+        findsNothing,
+      );
+    });
+
+    testWidgets("le mosse eseguite nel tratto stanno sotto l'intestazione", (
+      tester,
+    ) async {
+      final review = _review(
+        Outcome.dnf,
+        moves: movesOf(['R', 'U', 'U', "U'", "R'", 'F']),
+        hypotheses: [
+          ErrorHypothesis(
+            ErrorCause.recall,
+            letterPoint(firstMove: 1, endMove: 4),
+          ),
+        ],
+      );
+
+      await show(tester, ReviewDiagnosisView(review: review));
+
+      final heading = find.byKey(const ValueKey('review-error-0'));
+      final moves = find.byKey(const ValueKey('review-error-moves-0'));
+      final cause = find.byKey(const ValueKey('review-error-0-cause-0'));
+      expect(tester.widget<Text>(moves).data, "Mosse eseguite: U2 U'");
+      expect(top(tester, heading), lessThan(top(tester, moves)));
+      expect(top(tester, moves), lessThan(top(tester, cause)));
+    });
+
+    testWidgets('un errore senza mosse non ha la riga delle mosse', (
+      tester,
+    ) async {
+      final shown = <int>[];
+      final review = _review(
+        Outcome.dnf,
+        moves: movesOf(['R', 'U']),
+        hypotheses: [
+          ErrorHypothesis(
+            ErrorCause.parityError,
+            ErrorPoint(
+              kind: BlockKind.parity,
+              firstMove: 2,
+              endMove: 2,
+              parityFault: ParityFault.forgotten,
+            ),
+          ),
+        ],
+      );
+
+      await show(
+        tester,
+        ReviewDiagnosisView(review: review, onShow: shown.add),
+      );
+      await tester.tap(find.byKey(const ValueKey('review-error-0')));
+
+      expect(
+        find.text('Errore 1: Algoritmo di parità non eseguito'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('review-error-moves-0')), findsNothing);
+      expect(shown, isEmpty);
+    });
+
+    testWidgets("toccare l'intestazione o una causa porta alla prima mossa", (
+      tester,
+    ) async {
+      final shown = <int>[];
+      final review = _review(
+        Outcome.dnf,
+        hypotheses: wrongLetter(letterPoint()),
+      );
+      await show(
+        tester,
+        ReviewDiagnosisView(review: review, onShow: shown.add),
+      );
+
+      await tester.tap(find.byKey(const ValueKey('review-error-0')));
+      await tester.tap(find.byKey(const ValueKey('review-error-0-cause-1')));
+
+      expect(shown, [2, 2]);
     });
   });
 }

@@ -323,4 +323,131 @@ void main() {
       expect(() => state.hypotheses.clear(), throwsUnsupportedError);
     });
   });
+
+  group('SolveReviewState: errori', () {
+    ErrorPoint point(int first, int end, {int? letterIndex}) => ErrorPoint(
+      kind: BlockKind.edge,
+      firstMove: first,
+      endMove: end,
+      letterIndex: letterIndex,
+    );
+
+    List<ReviewMove> moves(int count) => [
+      for (var index = 0; index < count; index++) _move(index),
+    ];
+
+    test('senza ipotesi non ci sono errori', () {
+      expect(_state().errors, isEmpty);
+    });
+
+    test('le ipotesi dello stesso punto sono un errore con le sue cause', () {
+      final wrongLetter = point(2, 5, letterIndex: 1);
+      final state = _state(
+        hypotheses: [
+          ErrorHypothesis(ErrorCause.memo, wrongLetter),
+          ErrorHypothesis(ErrorCause.recall, wrongLetter),
+          ErrorHypothesis(ErrorCause.wrongSetup, wrongLetter),
+        ],
+      );
+
+      expect(state.errors, hasLength(1));
+      expect(state.errors.single.point, wrongLetter);
+      expect(state.errors.single.causes, [
+        ErrorCause.memo,
+        ErrorCause.recall,
+        ErrorCause.wrongSetup,
+      ]);
+    });
+
+    test('punti diversi sono errori diversi, numerati dal primo', () {
+      final state = _state(
+        hypotheses: [
+          ErrorHypothesis(ErrorCause.memo, point(2, 5)),
+          ErrorHypothesis(ErrorCause.recall, point(8, 9)),
+          ErrorHypothesis(ErrorCause.recall, point(12, 14)),
+        ],
+      );
+
+      expect([for (final error in state.errors) error.index], [0, 1, 2]);
+      expect([for (final error in state.errors) error.number], [1, 2, 3]);
+      expect(
+        [for (final error in state.errors) error.point.firstMove],
+        [2, 8, 12],
+      );
+    });
+
+    test('un punto che ritorna più avanti resta nel suo errore', () {
+      final first = point(2, 5);
+      final second = point(8, 9);
+      final state = _state(
+        hypotheses: [
+          ErrorHypothesis(ErrorCause.memo, first),
+          ErrorHypothesis(ErrorCause.recall, second),
+          ErrorHypothesis(ErrorCause.recall, first),
+        ],
+      );
+
+      expect(state.errors, hasLength(2));
+      expect(state.errors[0].point, first);
+      expect(state.errors[0].causes, [ErrorCause.memo, ErrorCause.recall]);
+      expect(state.errors[1].point, second);
+      expect(state.errors[1].causes, [ErrorCause.recall]);
+    });
+
+    test('una causa ripetuta nello stesso punto conta una volta', () {
+      final wrongLetter = point(2, 5);
+      final state = _state(
+        hypotheses: [
+          ErrorHypothesis(ErrorCause.memo, wrongLetter),
+          ErrorHypothesis(ErrorCause.memo, wrongLetter),
+        ],
+      );
+
+      expect(state.errors.single.causes, [ErrorCause.memo]);
+    });
+
+    test("le mosse dell'errore sono quelle del suo punto", () {
+      final state = _state(
+        moves: moves(10),
+        hypotheses: [ErrorHypothesis(ErrorCause.memo, point(3, 6))],
+      );
+
+      final error = state.errors.single;
+      expect([for (final move in error.moves) move.index], [3, 4, 5]);
+      expect(error.hasMoves, isTrue);
+    });
+
+    test('un errore senza mosse non ne ha', () {
+      final state = _state(
+        moves: moves(10),
+        hypotheses: [ErrorHypothesis(ErrorCause.forgottenPieces, point(4, 4))],
+      );
+
+      final error = state.errors.single;
+      expect(error.moves, isEmpty);
+      expect(error.hasMoves, isFalse);
+    });
+
+    test('se le mosse sono meno di quelle del punto ha quelle che ci sono', () {
+      final state = _state(
+        moves: moves(4),
+        hypotheses: [ErrorHypothesis(ErrorCause.memo, point(2, 8))],
+      );
+
+      final error = state.errors.single;
+      expect([for (final move in error.moves) move.index], [2, 3]);
+      expect(error.hasMoves, isTrue);
+    });
+
+    test('le liste di un errore non si possono modificare', () {
+      final state = _state(
+        moves: moves(4),
+        hypotheses: [ErrorHypothesis(ErrorCause.memo, point(1, 3))],
+      );
+
+      final error = state.errors.single;
+      expect(() => error.causes.add(ErrorCause.recall), throwsUnsupportedError);
+      expect(() => error.moves.clear(), throwsUnsupportedError);
+    });
+  });
 }

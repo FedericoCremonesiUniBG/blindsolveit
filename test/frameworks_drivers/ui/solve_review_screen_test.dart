@@ -327,24 +327,48 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(AppStrings.reviewHypothesesHint), findsOneWidget);
-      expect(find.byKey(const ValueKey('review-hypothesis-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('review-error-0')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('review-error-0-cause-0')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(AppStrings.reviewErrorHeading(1, review.errors.first.point)),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('toccare una causa porta la riproduzione al suo punto', (
+    testWidgets("toccare un errore porta la riproduzione all'inizio", (
       tester,
     ) async {
       final saved = reviewSaved(outcome: Outcome.dnf);
       repository.saved.add(saved);
       final review = const SolveReviewPresenter().review(saved);
-      final index = review.hypotheses.indexWhere(
-        (hypothesis) => hypothesis.point.moveCount > 0,
-      );
+      final index = review.errors.indexWhere((error) => error.hasMoves);
       expect(index, isNonNegative);
-      final firstMove = review.hypotheses[index].point.firstMove;
+      final firstMove = review.errors[index].point.firstMove;
       await showScreen(tester);
       await chooseSection(tester, ReviewSection.outcome);
 
-      await tester.tap(find.byKey(ValueKey('review-hypothesis-$index')));
+      await tester.tap(find.byKey(ValueKey('review-error-$index')));
+      await tester.pumpAndSettle();
+
+      expect(positionText(tester), AppStrings.reviewPosition(firstMove, 4));
+    });
+
+    testWidgets('toccare una causa porta la riproduzione al suo errore', (
+      tester,
+    ) async {
+      final saved = reviewSaved(outcome: Outcome.dnf);
+      repository.saved.add(saved);
+      final review = const SolveReviewPresenter().review(saved);
+      final index = review.errors.indexWhere((error) => error.hasMoves);
+      expect(index, isNonNegative);
+      final firstMove = review.errors[index].point.firstMove;
+      await showScreen(tester);
+      await chooseSection(tester, ReviewSection.outcome);
+
+      await tester.tap(find.byKey(ValueKey('review-error-$index-cause-0')));
       await tester.pumpAndSettle();
 
       expect(positionText(tester), AppStrings.reviewPosition(firstMove, 4));
@@ -518,18 +542,16 @@ void main() {
       final saved = reviewSaved(outcome: Outcome.dnf);
       repository.saved.add(saved);
       final review = const SolveReviewPresenter().review(saved);
-      final index = review.hypotheses.indexWhere(
-        (hypothesis) => hypothesis.point.moveCount > 0,
-      );
+      final index = review.errors.indexWhere((error) => error.hasMoves);
       expect(index, isNonNegative);
       await showScreen(tester);
       await chooseSection(tester, ReviewSection.outcome);
 
-      await tester.tap(find.byKey(ValueKey('review-hypothesis-$index')));
+      await tester.tap(find.byKey(ValueKey('review-error-$index')));
       await tester.pumpAndSettle();
       await chooseSection(tester, ReviewSection.moves);
 
-      final firstMove = review.hypotheses[index].point.firstMove;
+      final firstMove = review.errors[index].point.firstMove;
       expect(positionText(tester), AppStrings.reviewPosition(firstMove, 4));
     });
 
@@ -595,7 +617,7 @@ void main() {
       );
       final cause = find.byKey(_noteCauseKey);
       final hint = find.text(AppStrings.reviewHypothesesHint);
-      final card = find.byKey(const ValueKey('review-hypothesis-0'));
+      final card = find.byKey(const ValueKey('review-error-0-cause-0'));
       final note = find.byKey(_noteFieldKey);
       final save = find.byKey(_noteSaveKey);
       expect(top(tester, title), lessThan(top(tester, cause)));

@@ -6,6 +6,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_text.dart';
+import 'package:blindsolveit/interface_adapters/presenters/review_move_group.dart';
 import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.dart';
 
 /// Le lettere della memo messe a confronto con quelle eseguite, e la parità,
@@ -197,13 +198,19 @@ class _LetterList extends StatelessWidget {
 }
 
 /// L'esito spiegato: per un successo la riga che lo dice, per un +2 le mosse
-/// in più o la mossa che manca, per un DNF le cause possibili con il punto in
-/// cui si verificano.
+/// in più o la mossa che manca, per un DNF gli errori, uno dopo l'altro.
+///
+/// Ogni errore del DNF ha un'intestazione con il suo numero, il punto in cui
+/// si verifica e le sue mosse (per esempio «Errore 1: Spigoli (eseguita F),
+/// mosse 180-198»), le mosse eseguite in quel punto e sotto una scheda per ogni
+/// causa compatibile. Le cause dello stesso errore stanno insieme, e il punto
+/// si legge una volta sola.
 ///
 /// Le cause sono possibilità compatibili con le mosse eseguite, non certezze:
-/// la schermata lo dice sopra l'elenco. Toccare una causa che ha delle mosse
-/// porta la riproduzione alla sua prima mossa, con [onShow]. Se nessuna causa
-/// nota spiega il DNF, la schermata lo dice e rimanda alle mosse.
+/// la schermata lo dice sopra l'elenco. Toccare l'intestazione o una causa di
+/// un errore che ha delle mosse porta la riproduzione alla sua prima mossa, con
+/// [onShow]. Se nessuna causa nota spiega il DNF, la schermata lo dice e
+/// rimanda alle mosse.
 class ReviewDiagnosisView extends StatelessWidget {
   const ReviewDiagnosisView({
     required this.review,
@@ -218,8 +225,8 @@ class ReviewDiagnosisView extends StatelessWidget {
   /// schermata ci mette la scelta della causa dell'utente.
   final Widget? header;
 
-  /// Chiamata con la prima mossa di un punto d'errore quando si tocca la sua
-  /// causa.
+  /// Chiamata con la prima mossa di un errore quando si tocca la sua
+  /// intestazione o una sua causa.
   final ValueChanged<int>? onShow;
 
   @override
@@ -275,33 +282,68 @@ class ReviewDiagnosisView extends StatelessWidget {
     if (!review.isExplained) {
       return const [Text(AppStrings.reviewUnexplained)];
     }
-    if (review.hypotheses.isEmpty) {
+    if (review.errors.isEmpty) {
       return const [];
     }
     return [
       const Text(AppStrings.reviewHypothesesHint),
       const SizedBox(height: AppSpacing.small),
-      for (var index = 0; index < review.hypotheses.length; index++)
-        _hypothesisTile(review.hypotheses[index], index),
+      for (final error in review.errors)
+        _ErrorBlock(error: error, onShow: onShow),
     ];
   }
+}
 
-  Widget _hypothesisTile(ErrorHypothesis hypothesis, int index) {
-    final point = hypothesis.point;
-    final hasMoves = point.moveCount > 0;
-    final hint = AppStrings.reviewCauseHint(hypothesis.cause);
-    final where = hasMoves
-        ? '${AppStrings.reviewPoint(point)}, '
-              '${AppStrings.reviewMoveRange(point.firstMove, point.endMove)}'
-        : AppStrings.reviewPoint(point);
-    return Card(
-      key: ValueKey('review-hypothesis-$index'),
-      child: ListTile(
-        title: Text(AppStrings.reviewCause(hypothesis.cause)),
-        subtitle: Text('$hint\n$where'),
-        onTap: !hasMoves || onShow == null
-            ? null
-            : () => onShow!(point.firstMove),
+/// Un errore: l'intestazione con il numero, il punto e le mosse, sotto le mosse
+/// eseguite in quel punto e poi una scheda per ogni causa compatibile, senza
+/// ripetere il punto.
+///
+/// L'intestazione e le schede delle cause si toccano se l'errore ha delle
+/// mosse e c'è chi ascolta: portano la riproduzione alla prima mossa.
+class _ErrorBlock extends StatelessWidget {
+  const _ErrorBlock({required this.error, required this.onShow});
+
+  final ReviewError error;
+  final ValueChanged<int>? onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final onShow = this.onShow;
+    final onTap = !error.hasMoves || onShow == null
+        ? null
+        : () => onShow(error.point.firstMove);
+    final moves = [
+      for (final group in groupHalfTurns(error.moves)) group.notation,
+    ].join(' ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.medium),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            key: ValueKey('review-error-${error.index}'),
+            title: Text(
+              AppStrings.reviewErrorHeading(error.number, error.point),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            subtitle: moves.isEmpty
+                ? null
+                : Text(
+                    AppStrings.reviewErrorMoves(moves),
+                    key: ValueKey('review-error-moves-${error.index}'),
+                  ),
+            onTap: onTap,
+          ),
+          for (var index = 0; index < error.causes.length; index++)
+            Card(
+              key: ValueKey('review-error-${error.index}-cause-$index'),
+              child: ListTile(
+                title: Text(AppStrings.reviewCause(error.causes[index])),
+                subtitle: Text(AppStrings.reviewCauseHint(error.causes[index])),
+                onTap: onTap,
+              ),
+            ),
+        ],
       ),
     );
   }

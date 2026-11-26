@@ -455,6 +455,22 @@ abstract final class AppStrings {
       ? 'mossa ${firstMove + 1}'
       : 'mosse ${firstMove + 1}-$endMove';
 
+  // Errori della revisione, con le loro cause (card #84).
+
+  /// L'intestazione di un errore: il numero, dove si verifica e le sue mosse,
+  /// per esempio `Errore 3: Spigoli (eseguita F), mosse 180-198`. Un errore
+  /// senza mosse (una lettera dimenticata, la parità mancante) non le ha.
+  static String reviewErrorHeading(int number, ErrorPoint point) {
+    final where = point.moveCount > 0
+        ? '${reviewPoint(point)}, '
+              '${reviewMoveRange(point.firstMove, point.endMove)}'
+        : reviewPoint(point);
+    return 'Errore $number: $where';
+  }
+
+  /// Le mosse eseguite in un errore, già scritte.
+  static String reviewErrorMoves(String moves) => 'Mosse eseguite: $moves';
+
   // Tastiera della notazione (card #74)
   static const notationLabel = 'Mosse';
   static const notationBackspace = "Cancellare l'ultimo carattere";

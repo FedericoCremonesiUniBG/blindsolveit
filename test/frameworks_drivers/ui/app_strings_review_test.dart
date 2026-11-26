@@ -216,6 +216,64 @@ void main() {
       expect(AppStrings.reviewMoveRange(3, 9), 'mosse 4-9');
       expect(AppStrings.reviewMoveRange(0, 2), 'mosse 1-2');
     });
+
+    test("l'intestazione di un errore ha il numero, il punto e le mosse", () {
+      final point = _point(
+        BlockKind.edge,
+        firstMove: 179,
+        endMove: 198,
+        letterIndex: 12,
+        expected: ['J'],
+        observed: ['P'],
+      );
+
+      expect(
+        AppStrings.reviewErrorHeading(3, point),
+        'Errore 3: Spigoli, lettera 13 (attesa J, eseguita P), mosse 180-198',
+      );
+    });
+
+    test("con una sola mossa l'intestazione dice mossa", () {
+      final point = _point(
+        BlockKind.edge,
+        firstMove: 8,
+        endMove: 9,
+        expected: ['B'],
+        observed: ['D'],
+      );
+
+      expect(
+        AppStrings.reviewErrorHeading(1, point),
+        'Errore 1: Spigoli (attesa B, eseguita D), mossa 9',
+      );
+    });
+
+    test("un errore senza mosse non ha le mosse nell'intestazione", () {
+      final point = _point(
+        BlockKind.parity,
+        firstMove: 8,
+        endMove: 8,
+        parityFault: ParityFault.forgotten,
+      );
+
+      expect(
+        AppStrings.reviewErrorHeading(2, point),
+        'Errore 2: Algoritmo di parità non eseguito',
+      );
+    });
+
+    test('un tratto non riconosciuto ha le sue mosse', () {
+      final point = _point(null, firstMove: 0, endMove: 4);
+
+      expect(
+        AppStrings.reviewErrorHeading(1, point),
+        'Errore 1: Tratto di mosse non riconosciuto, mosse 1-4',
+      );
+    });
+
+    test('le mosse eseguite di un errore si scrivono con il loro nome', () {
+      expect(AppStrings.reviewErrorMoves("R U'"), "Mosse eseguite: R U'");
+    });
   });
 
   group('AppStrings: +2', () {
@@ -259,6 +317,11 @@ void main() {
         ],
         for (final fault in ParityFault.values)
           AppStrings.reviewPoint(_point(BlockKind.parity, parityFault: fault)),
+        AppStrings.reviewErrorHeading(
+          1,
+          _point(BlockKind.edge, expected: ['A'], observed: ['B']),
+        ),
+        AppStrings.reviewErrorMoves('R U'),
       ];
 
       for (final text in texts) {

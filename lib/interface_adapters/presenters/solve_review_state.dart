@@ -193,6 +193,49 @@ final class ReviewLetters {
       corners.every((letter) => !letter.isDifference);
 }
 
+/// Un errore di un DNF come lo mostra la schermata: un punto della solve con
+/// tutte le cause compatibili e le mosse che l'utente ha eseguito in quel
+/// punto.
+///
+/// Le ipotesi di [SolveReviewState.hypotheses] sono una per causa e per
+/// punto; qui le cause dello stesso punto stanno insieme, così la schermata
+/// scrive il punto una volta sola e le cause sotto. Gli errori sono numerati
+/// nell'ordine in cui avvengono nella solve, perché l'utente possa
+/// riferirsi a un errore per numero, nella nota.
+final class ReviewError {
+  /// Crea un errore. Le liste si copiano e non si possono modificare.
+  ReviewError({
+    required this.index,
+    required this.point,
+    required Iterable<ErrorCause> causes,
+    Iterable<ReviewMove> moves = const [],
+  }) : causes = List<ErrorCause>.unmodifiable(causes),
+       moves = List<ReviewMove>.unmodifiable(moves);
+
+  /// Il posto dell'errore tra quelli della solve, da 0, nell'ordine in cui
+  /// avvengono.
+  final int index;
+
+  /// Il numero dell'errore come lo legge l'utente: da 1.
+  int get number => index + 1;
+
+  /// Dove si verifica: il tipo di blocco, la lettera e le mosse interessate.
+  final ErrorPoint point;
+
+  /// Le cause compatibili con l'errore, senza ripetizioni, nell'ordine di
+  /// [ErrorCause]. Sono possibilità, non certezze.
+  final List<ErrorCause> causes;
+
+  /// Le mosse eseguite nel punto, da [ErrorPoint.firstMove] a
+  /// [ErrorPoint.endMove], nell'ordine. Vuote se l'errore non ha mosse (una
+  /// lettera dimenticata, la parità mancante).
+  final List<ReviewMove> moves;
+
+  /// Vero se l'errore ha delle mosse da vedere: la riproduzione può portarsi
+  /// alla prima.
+  bool get hasMoves => point.moveCount > 0;
+}
+
 /// Da dove l'analisi della revisione prende le setup moves e gli algoritmi con
 /// cui riconosce i blocchi.
 enum ReviewSetupMoves {
@@ -297,6 +340,12 @@ final class SolveReviewState {
       if (hypotheses.any((hypothesis) => hypothesis.cause == cause)) cause,
   ];
 
+  /// Gli errori di un DNF: le [hypotheses] raggruppate per punto, ognuno con
+  /// le sue cause e le mosse eseguite in quel punto. Sono nell'ordine delle
+  /// ipotesi, cioè quello in cui gli errori avvengono nella solve; vuoti per un
+  /// successo e per un +2.
+  late final List<ReviewError> errors = _groupErrors(hypotheses, moves);
+
   /// Il posto del blocco che contiene la mossa [moveIndex], o null se nessun
   /// blocco la contiene (senza analisi, o un posto fuori dalle mosse).
   int? blockOfMove(int moveIndex) {
@@ -307,4 +356,38 @@ final class SolveReviewState {
     }
     return null;
   }
+}
+
+/// Raggruppa [hypotheses] per punto: un errore per ogni punto diverso, nel
+/// posto in cui il punto compare per la prima volta, con le cause dei punti
+/// uguali (senza ripetizioni) e le [moves] che stanno tra la prima e l'ultima
+/// mossa del punto.
+List<ReviewError> _groupErrors(
+  List<ErrorHypothesis> hypotheses,
+  List<ReviewMove> moves,
+) {
+  final causesOfPoint = <ErrorPoint, List<ErrorCause>>{};
+  for (final hypothesis in hypotheses) {
+    final causes = causesOfPoint.putIfAbsent(hypothesis.point, () => []);
+    if (!causes.contains(hypothesis.cause)) {
+      causes.add(hypothesis.cause);
+    }
+  }
+  final errors = <ReviewError>[];
+  for (final entry in causesOfPoint.entries) {
+    final point = entry.key;
+    errors.add(
+      ReviewError(
+        index: errors.length,
+        point: point,
+        causes: entry.value,
+        moves: [
+          for (final move in moves)
+            if (move.index >= point.firstMove && move.index < point.endMove)
+              move,
+        ],
+      ),
+    );
+  }
+  return errors;
 }
