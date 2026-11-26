@@ -19,11 +19,24 @@
 /// Le lettere sono quelle di Speffz. Mancano le lettere degli sticker del
 /// buffer (B e M per gli spigoli, A, E e R per gli angoli): non si scambia il
 /// buffer con se stesso. Il setup di D (spigoli) e di V (angoli) è vuoto
-/// perché lo sticker sta già nel bersaglio.
+/// perché lo sticker sta già nel bersaglio. Le altre lettere hanno sempre
+/// delle mosse, anche quelle dello stesso pezzo del bersaglio (E per gli
+/// spigoli, K e P per gli angoli): il loro sticker è un altro, e il pezzo va
+/// capovolto o girato.
 library;
 
 import 'package:blindsolveit/entities/setup_algorithm.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
+
+/// La lettera del bersaglio degli spigoli: lo sticker U del pezzo UL. È la
+/// sola lettera degli spigoli che sta già nel bersaglio, quindi la sola con
+/// un setup vuoto.
+const edgeTargetLetter = 'D';
+
+/// La lettera del bersaglio degli angoli: lo sticker D del pezzo DFR. È la
+/// sola lettera degli angoli che sta già nel bersaglio, quindi la sola con un
+/// setup vuoto.
+const cornerTargetLetter = 'V';
 
 /// Le setup moves degli spigoli, per lettera di Speffz. Lo spigolo `D` è già
 /// nel bersaglio (UL) e non ha mosse di setup.

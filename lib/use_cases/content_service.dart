@@ -10,6 +10,8 @@ import 'package:blindsolveit/entities/setup_algorithm.dart';
 import 'package:blindsolveit/entities/sticker.dart';
 import 'package:blindsolveit/entities/tutorial_step.dart';
 import 'package:blindsolveit/entities/written_move.dart';
+import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart'
+    show cornerTargetLetter, edgeTargetLetter;
 import 'package:blindsolveit/use_cases/setup_moves_manager.dart';
 
 /// I contenuti della guida dell'app: la panoramica delle schermate
@@ -67,10 +69,10 @@ class ContentService {
       List<OverviewZone>.unmodifiable(page.zones);
 
   /// Il bersaglio degli spigoli: la lettera D, lo sticker U del pezzo UL.
-  static const _edgeTarget = 'D';
+  static const _edgeTarget = edgeTargetLetter;
 
   /// Il bersaglio degli angoli: la lettera V, lo sticker D del pezzo DFR.
-  static const _cornerTarget = 'V';
+  static const _cornerTarget = cornerTargetLetter;
 
   /// Le lettere degli spigoli dell'esempio pari, nell'ordine di esecuzione.
   static const _evenEdgeMemo = ['L', 'R'];

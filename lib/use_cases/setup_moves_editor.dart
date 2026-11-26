@@ -13,8 +13,8 @@ enum SetupMovesSaveResult {
   /// non è riuscito.
   notPersisted,
 
-  /// Il testo è vuoto e la voce non può esserlo (un algoritmo): non è
-  /// cambiato niente.
+  /// Il testo è vuoto e la voce non può esserlo (un algoritmo, o il setup di
+  /// una lettera che non è quella del bersaglio): non è cambiato niente.
   empty,
 
   /// Il testo non è una notazione valida: non è cambiato niente.
@@ -35,9 +35,10 @@ enum SetupMovesSaveResult {
 ///
 /// Le voci non si aggiungono né si tolgono, si riscrivono: oggi ci sono le
 /// setup moves di ogni lettera, le scorciatoie, i due algoritmi di scambio e
-/// quelli di parità. Il setup di una lettera può essere vuoto (lo sticker sta
-/// già nel bersaglio), un algoritmo no. Non controlla che le mosse scritte
-/// facciano davvero ciò che la voce promette sul cubo: ciò che l'utente
+/// quelli di parità. Il setup della lettera del bersaglio (D per gli spigoli, V
+/// per gli angoli) può essere vuoto, perché lo sticker sta già nel bersaglio;
+/// quello delle altre lettere e un algoritmo no. Non controlla che le mosse
+/// scritte facciano davvero ciò che la voce promette sul cubo: ciò che l'utente
 /// scrive vale come l'ha scritto.
 class SetupMovesEditor {
   /// Crea l'editor sulle mosse in uso [_preference]. [persist] salva sul
@@ -50,11 +51,21 @@ class SetupMovesEditor {
   /// Le mosse in uso adesso.
   SetupMovesData get data => _preference.current;
 
-  /// Vero se la voce può avere zero mosse: i setup delle lettere. Gli
-  /// algoritmi e le scorciatoie no.
-  static bool allowsEmpty(SetupMovesEntry entry) =>
-      entry.kind == SetupMovesKind.edgeSetup ||
-      entry.kind == SetupMovesKind.cornerSetup;
+  /// Vero se la voce può avere zero mosse: solo il setup della lettera del
+  /// bersaglio, D per gli spigoli e V per gli angoli, perché è la sola il cui
+  /// sticker sta già nel bersaglio. Le altre lettere hanno bisogno di almeno
+  /// una mossa, anche quelle dello stesso pezzo del bersaglio (E per gli
+  /// spigoli, K e P per gli angoli): il loro sticker è un altro e il pezzo va
+  /// capovolto o girato. Gli algoritmi e le scorciatoie non possono essere
+  /// vuoti.
+  static bool allowsEmpty(SetupMovesEntry entry) => switch (entry.kind) {
+    SetupMovesKind.edgeSetup => entry.letter == edgeTargetLetter,
+    SetupMovesKind.cornerSetup => entry.letter == cornerTargetLetter,
+    SetupMovesKind.edgeShortcut ||
+    SetupMovesKind.edgeAlgorithm ||
+    SetupMovesKind.cornerAlgorithm ||
+    SetupMovesKind.parityAlgorithm => false,
+  };
 
   /// Le mosse di default della [entry], o null se i dati di default non
   /// hanno quella voce.

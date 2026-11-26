@@ -90,8 +90,17 @@ void main() {
       );
     });
 
-    test('allowsEmpty vale per i setup e non per gli algoritmi', () {
-      expect(presenter.allowsEmpty(_edgeSetup), isTrue);
+    test('allowsEmpty vale per il setup del bersaglio e per nient\'altro', () {
+      expect(presenter.allowsEmpty(_emptySetup), isTrue);
+      expect(
+        presenter.allowsEmpty(const SetupMovesEntry.cornerSetup('V')),
+        isTrue,
+      );
+      expect(presenter.allowsEmpty(_edgeSetup), isFalse);
+      expect(
+        presenter.allowsEmpty(const SetupMovesEntry.cornerSetup('K')),
+        isFalse,
+      );
       expect(presenter.allowsEmpty(_algorithm), isFalse);
     });
   });

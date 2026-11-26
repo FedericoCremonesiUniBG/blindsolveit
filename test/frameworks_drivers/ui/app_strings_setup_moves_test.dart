@@ -14,6 +14,7 @@ void main() {
       AppStrings.setupMovesEditHint,
       AppStrings.setupMovesEmptyAllowed,
       AppStrings.setupMovesEmptyNotAllowed,
+      AppStrings.setupMovesEmptyNotAllowedLetter,
       AppStrings.setupMovesUseDefault,
       AppStrings.setupMovesWriteWithCube,
       AppStrings.setupMovesSave,
@@ -44,6 +45,41 @@ void main() {
       for (final text in texts) {
         expect(text, isNot(contains(dash)));
         expect(text, isNot(contains('|')));
+      }
+    });
+
+    test('il testo per una lettera dice che non è nel bersaglio', () {
+      expect(
+        AppStrings.setupMovesEmptyNotAllowedLetter,
+        'Questa voce deve avere almeno una mossa: lo sticker non è nel '
+        'bersaglio.',
+      );
+    });
+
+    test('la riga sulle mosse vuote dipende dalla voce', () {
+      const target = SetupMovesEntry.edgeSetup('D');
+      const letter = SetupMovesEntry.cornerSetup('K');
+      const algorithms = [
+        SetupMovesEntry.edgeShortcut('A', 0),
+        SetupMovesEntry.edgeAlgorithm(),
+        SetupMovesEntry.cornerAlgorithm(),
+        SetupMovesEntry.parityAlgorithm(0),
+      ];
+
+      expect(
+        AppStrings.setupMovesEmptyNote(target, allowsEmpty: true),
+        AppStrings.setupMovesEmptyAllowed,
+      );
+      expect(
+        AppStrings.setupMovesEmptyNote(letter, allowsEmpty: false),
+        AppStrings.setupMovesEmptyNotAllowedLetter,
+      );
+      for (final entry in algorithms) {
+        expect(
+          AppStrings.setupMovesEmptyNote(entry, allowsEmpty: false),
+          AppStrings.setupMovesEmptyNotAllowed,
+          reason: '$entry',
+        );
       }
     });
 

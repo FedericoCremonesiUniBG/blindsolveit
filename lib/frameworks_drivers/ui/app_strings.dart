@@ -577,6 +577,30 @@ abstract final class AppStrings {
       'Questa voce può non avere mosse: lo sticker sta già nel bersaglio.';
   static const setupMovesEmptyNotAllowed =
       'Questa voce deve avere almeno una mossa.';
+  static const setupMovesEmptyNotAllowedLetter =
+      'Questa voce deve avere almeno una mossa: lo sticker non è nel '
+      'bersaglio.';
+
+  /// La riga che dice se la [entry] può non avere mosse: sì per la lettera
+  /// del bersaglio ([allowsEmpty] vero), altrimenti serve almeno una mossa.
+  /// Per le altre lettere il testo dice anche perché: il loro sticker non è
+  /// nel bersaglio, nemmeno quando sta sul pezzo del bersaglio.
+  static String setupMovesEmptyNote(
+    SetupMovesEntry entry, {
+    required bool allowsEmpty,
+  }) {
+    if (allowsEmpty) {
+      return setupMovesEmptyAllowed;
+    }
+    return switch (entry.kind) {
+      SetupMovesKind.edgeSetup ||
+      SetupMovesKind.cornerSetup => setupMovesEmptyNotAllowedLetter,
+      SetupMovesKind.edgeShortcut ||
+      SetupMovesKind.edgeAlgorithm ||
+      SetupMovesKind.cornerAlgorithm ||
+      SetupMovesKind.parityAlgorithm => setupMovesEmptyNotAllowed,
+    };
+  }
 
   /// La riga con le mosse di default di una voce.
   static String setupMovesDefaultLine(String notation) =>

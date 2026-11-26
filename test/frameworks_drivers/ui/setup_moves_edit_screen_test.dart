@@ -30,6 +30,10 @@ const _cube = FoundCube(id: 'cube-1', name: 'GANi4_prova');
 
 const _edgeL = SetupMovesEntry.edgeSetup('L');
 const _edgeD = SetupMovesEntry.edgeSetup('D');
+const _edgeE = SetupMovesEntry.edgeSetup('E');
+const _cornerV = SetupMovesEntry.cornerSetup('V');
+const _cornerK = SetupMovesEntry.cornerSetup('K');
+const _cornerP = SetupMovesEntry.cornerSetup('P');
 const _algorithm = SetupMovesEntry.edgeAlgorithm();
 
 const _defaultKey = ValueKey('setup-edit-default-line');
@@ -108,6 +112,9 @@ void main() {
   }) async {
     await tester.binding.setSurfaceSize(const Size(400, 4000));
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    // Toglie la schermata di prima, se c'è: un'altra voce deve ripartire da
+    // una tastiera nuova, non da quella già scritta.
+    await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -190,11 +197,49 @@ void main() {
       expect(canSave(tester), isTrue);
     });
 
+    testWidgets("un setup vuoto vale anche per l'angolo V", (tester) async {
+      await showEdit(tester, _cornerV);
+
+      expect(keyboard(tester), isEmpty);
+      expect(find.text(AppStrings.setupMovesEmptyAllowed), findsOneWidget);
+      expect(canSave(tester), isTrue);
+    });
+
     testWidgets('un algoritmo dice che serve una mossa', (tester) async {
       await showEdit(tester, _algorithm);
 
       expect(find.text(AppStrings.setupMovesEmptyNotAllowed), findsOneWidget);
       expect(find.text(AppStrings.setupMovesEmptyAllowed), findsNothing);
+      expect(
+        find.text(AppStrings.setupMovesEmptyNotAllowedLetter),
+        findsNothing,
+      );
+    });
+
+    testWidgets('una lettera che non è il bersaglio dice perché', (
+      tester,
+    ) async {
+      for (final entry in [_edgeL, _edgeE, _cornerK, _cornerP]) {
+        await showEdit(tester, entry);
+
+        expect(
+          find.text(AppStrings.setupMovesEmptyNotAllowedLetter),
+          findsOneWidget,
+          reason: '$entry',
+        );
+        expect(find.text(AppStrings.setupMovesEmptyAllowed), findsNothing);
+        expect(find.text(AppStrings.setupMovesEmptyNotAllowed), findsNothing);
+      }
+    });
+
+    testWidgets('il bersaglio non dice che serve una mossa', (tester) async {
+      await showEdit(tester, _edgeD);
+
+      expect(
+        find.text(AppStrings.setupMovesEmptyNotAllowedLetter),
+        findsNothing,
+      );
+      expect(find.text(AppStrings.setupMovesEmptyNotAllowed), findsNothing);
     });
   });
 
@@ -213,12 +258,34 @@ void main() {
       expect(canSave(tester), isTrue);
     });
 
-    testWidgets('un setup si può salvare vuoto', (tester) async {
-      await showEdit(tester, _edgeL);
+    testWidgets('il setup del bersaglio si può salvare vuoto', (tester) async {
+      for (final entry in [_edgeD, _cornerV]) {
+        await showEdit(tester, entry);
+        await type(tester, [NotationKey.right]);
 
-      await tapKey(tester, _clearKey);
+        await tapKey(tester, _clearKey);
 
-      expect(canSave(tester), isTrue);
+        expect(keyboard(tester), isEmpty);
+        expect(canSave(tester), isTrue, reason: '$entry');
+      }
+    });
+
+    testWidgets('il setup di un\'altra lettera non si salva vuoto', (
+      tester,
+    ) async {
+      for (final entry in [_edgeL, _edgeE, _cornerK, _cornerP]) {
+        await showEdit(tester, entry);
+        expect(canSave(tester), isTrue, reason: '$entry');
+
+        await tapKey(tester, _clearKey);
+
+        expect(keyboard(tester), isEmpty);
+        expect(canSave(tester), isFalse, reason: '$entry');
+
+        await type(tester, [NotationKey.right]);
+
+        expect(canSave(tester), isTrue, reason: '$entry');
+      }
     });
 
     testWidgets('Usare il predefinito rimette le mosse di default', (

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:blindsolveit/entities/letter_scheme.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
 import 'package:blindsolveit/entities/setup_moves_entry.dart';
 import 'package:blindsolveit/use_cases/old_pochmann_defaults.dart';
@@ -9,6 +10,16 @@ import 'package:blindsolveit/use_cases/setup_moves_preference.dart';
 /// Una voce di ogni tipo, per le prove che valgono per tutti.
 const _edgeSetup = SetupMovesEntry.edgeSetup('L');
 const _cornerSetup = SetupMovesEntry.cornerSetup('B');
+const _edgeTarget = SetupMovesEntry.edgeSetup('D');
+const _cornerTarget = SetupMovesEntry.cornerSetup('V');
+
+/// Le lettere dello stesso pezzo del bersaglio, ma su un altro sticker: lo
+/// spigolo E (UL) e gli angoli K e P (DFR).
+const _sameAsTarget = [
+  SetupMovesEntry.edgeSetup('E'),
+  SetupMovesEntry.cornerSetup('K'),
+  SetupMovesEntry.cornerSetup('P'),
+];
 const _shortcut = SetupMovesEntry.edgeShortcut('A', 1);
 const _edgeAlgorithm = SetupMovesEntry.edgeAlgorithm();
 const _cornerAlgorithm = SetupMovesEntry.cornerAlgorithm();
@@ -50,9 +61,54 @@ void main() {
   });
 
   group('SetupMovesEditor: allowsEmpty', () {
-    test('i setup delle lettere possono essere vuoti', () {
-      expect(SetupMovesEditor.allowsEmpty(_edgeSetup), isTrue);
-      expect(SetupMovesEditor.allowsEmpty(_cornerSetup), isTrue);
+    test('il setup di D (spigoli) e di V (angoli) può essere vuoto', () {
+      expect(SetupMovesEditor.allowsEmpty(_edgeTarget), isTrue);
+      expect(SetupMovesEditor.allowsEmpty(_cornerTarget), isTrue);
+    });
+
+    test('il bersaglio è lo stesso dei dati di default', () {
+      expect(edgeTargetLetter, 'D');
+      expect(cornerTargetLetter, 'V');
+      expect(defaultEdgeSetups[edgeTargetLetter], isEmpty);
+      expect(defaultCornerSetups[cornerTargetLetter], isEmpty);
+    });
+
+    test('di default solo le due del bersaglio hanno il setup vuoto', () {
+      expect(
+        [
+          for (final MapEntry(:key, :value) in defaultEdgeSetups.entries)
+            if (value.isEmpty) key,
+        ],
+        [edgeTargetLetter],
+      );
+      expect(
+        [
+          for (final MapEntry(:key, :value) in defaultCornerSetups.entries)
+            if (value.isEmpty) key,
+        ],
+        [cornerTargetLetter],
+      );
+    });
+
+    test('nessun setup di un\'altra lettera può essere vuoto', () {
+      for (final letter in LetterScheme.speffz.letters) {
+        expect(
+          SetupMovesEditor.allowsEmpty(SetupMovesEntry.edgeSetup(letter)),
+          letter == edgeTargetLetter,
+          reason: 'spigolo $letter',
+        );
+        expect(
+          SetupMovesEditor.allowsEmpty(SetupMovesEntry.cornerSetup(letter)),
+          letter == cornerTargetLetter,
+          reason: 'angolo $letter',
+        );
+      }
+    });
+
+    test('le lettere sul pezzo del bersaglio hanno bisogno di mosse', () {
+      for (final entry in _sameAsTarget) {
+        expect(SetupMovesEditor.allowsEmpty(entry), isFalse, reason: '$entry');
+      }
     });
 
     for (final (name, entry) in _oneOfEach.skip(2)) {
@@ -155,11 +211,35 @@ void main() {
       expect(editor.isCustomized(_edgeSetup), isFalse);
     });
 
-    test('un setup può essere vuoto', () async {
-      final result = await editor.write(_edgeSetup, '');
+    test('il setup del bersaglio può essere vuoto', () async {
+      for (final entry in [_edgeTarget, _cornerTarget]) {
+        final result = await editor.write(entry, '');
 
-      expect(result, SetupMovesSaveResult.saved);
-      expect(editor.data.algorithmOf(_edgeSetup)!.isEmpty, isTrue);
+        expect(result, SetupMovesSaveResult.saved, reason: '$entry');
+        expect(editor.data.algorithmOf(entry)!.isEmpty, isTrue);
+      }
+    });
+
+    test('il setup di un\'altra lettera non si scrive vuoto', () async {
+      final before = editor.data;
+
+      for (final entry in [_edgeSetup, _cornerSetup, ..._sameAsTarget]) {
+        final result = await editor.write(entry, ' ');
+
+        expect(result, SetupMovesSaveResult.empty, reason: '$entry');
+      }
+
+      expect(editor.data, same(before));
+      expect(persistCalls, 0);
+    });
+
+    test('un setup con una mossa si scrive per ogni lettera', () async {
+      for (final entry in [_edgeSetup, _cornerSetup, ..._sameAsTarget]) {
+        final result = await editor.write(entry, 'R');
+
+        expect(result, SetupMovesSaveResult.saved, reason: '$entry');
+        expect(editor.data.algorithmOf(entry).toString(), 'R');
+      }
     });
 
     test('un algoritmo vuoto non si scrive', () async {

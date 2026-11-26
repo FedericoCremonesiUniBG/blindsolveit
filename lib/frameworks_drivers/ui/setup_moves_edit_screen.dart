@@ -114,9 +114,7 @@ class _SetupMovesEditScreenState extends ConsumerState<SetupMovesEditScreen> {
                 key: _defaultKey,
               ),
               Text(
-                allowsEmpty
-                    ? AppStrings.setupMovesEmptyAllowed
-                    : AppStrings.setupMovesEmptyNotAllowed,
+                AppStrings.setupMovesEmptyNote(entry, allowsEmpty: allowsEmpty),
               ),
               const SizedBox(height: AppSpacing.medium),
               Wrap(
