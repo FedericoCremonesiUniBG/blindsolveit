@@ -46,13 +46,13 @@ SavedAttempt _solve({
   String moves = reviewMoves,
   Outcome outcome = Outcome.success,
   String note = '',
-  ErrorCause? cause,
+  Set<ErrorCause> causes = const {},
   Attempt? attempt,
 }) => reviewSaved(
   savedAt: savedAt,
   outcome: outcome,
   note: note,
-  userCause: cause,
+  userCauses: causes,
   attempt: attempt ?? reviewAttempt(moves: moves),
 );
 
@@ -129,15 +129,19 @@ void main() {
       expect([for (final solve in all) solve.id], [1, 2, 3]);
     });
 
-    test('dà nota e causa scritte dopo il salvataggio', () async {
+    test('dà nota e cause scritte dopo il salvataggio', () async {
       final (:repository, database: _) = await _open();
       final id = await repository.saveAttempt(reviewAttempt(), Outcome.dnf);
-      await repository.saveNote(id, note: 'Parità', cause: ErrorCause.recall);
+      await repository.saveNote(
+        id,
+        note: 'Parità',
+        causes: {ErrorCause.recall, ErrorCause.parityError},
+      );
 
       final solve = (await repository.loadAllAttempts()).single;
 
       expect(solve.note, 'Parità');
-      expect(solve.userCause, ErrorCause.recall);
+      expect(solve.userCauses, {ErrorCause.recall, ErrorCause.parityError});
     });
 
     test('dà le preferenze con cui la solve è stata fatta', () async {
@@ -231,7 +235,7 @@ void main() {
         savedAt: DateTime.utc(2026, 11, 1, 8, 15, 30, 120),
         outcome: Outcome.plusTwo,
         note: 'Troppo lenta',
-        cause: ErrorCause.wrongSetup,
+        causes: {ErrorCause.wrongSetup, ErrorCause.memo},
       );
 
       await repository.addAttempts([solve]);
@@ -245,7 +249,7 @@ void main() {
       expect(read.attempt.endedAt, solve.attempt.endedAt);
       expect(read.outcome, Outcome.plusTwo);
       expect(read.note, 'Troppo lenta');
-      expect(read.userCause, ErrorCause.wrongSetup);
+      expect(read.userCauses, {ErrorCause.wrongSetup, ErrorCause.memo});
     });
 
     test("mantiene l'istante di salvataggio, non usa l'orologio", () async {

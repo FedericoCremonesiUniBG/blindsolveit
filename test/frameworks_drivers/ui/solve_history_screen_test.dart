@@ -205,22 +205,40 @@ void main() {
     });
 
     testWidgets('con la sola causa mostra indicatore e causa', (tester) async {
-      repository.saved.add(reviewSaved(userCause: ErrorCause.recall));
+      repository.saved.add(reviewSaved(userCauses: {ErrorCause.recall}));
 
       await showScreen(tester);
 
       expect(_noteIcon(1), findsOneWidget);
       expect(
-        find.text(AppStrings.historyCause(ErrorCause.recall)),
+        find.text(AppStrings.historyCauses({ErrorCause.recall})),
         findsOneWidget,
       );
+      expect(find.text('Causa: Richiamo'), findsOneWidget);
     });
 
-    testWidgets('con nota e causa mostra tutte e due', (tester) async {
+    testWidgets('con più cause le mostra tutte in una riga', (tester) async {
+      repository.saved.add(
+        reviewSaved(userCauses: {ErrorCause.recall, ErrorCause.memo}),
+      );
+
+      await showScreen(tester);
+
+      expect(_noteIcon(1), findsOneWidget);
+      expect(
+        find.text(
+          AppStrings.historyCauses({ErrorCause.recall, ErrorCause.memo}),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Cause: Memorizzazione, Richiamo'), findsOneWidget);
+    });
+
+    testWidgets('con nota e cause mostra tutte e due', (tester) async {
       repository.saved.add(
         reviewSaved(
           note: 'Parità dimenticata',
-          userCause: ErrorCause.parityError,
+          userCauses: {ErrorCause.parityError, ErrorCause.forgottenPieces},
         ),
       );
 
@@ -228,9 +246,23 @@ void main() {
 
       expect(find.text('Parità dimenticata'), findsOneWidget);
       expect(
-        find.text(AppStrings.historyCause(ErrorCause.parityError)),
+        find.text(
+          AppStrings.historyCauses({
+            ErrorCause.parityError,
+            ErrorCause.forgottenPieces,
+          }),
+        ),
         findsOneWidget,
       );
+    });
+
+    testWidgets('senza cause non c\'è la riga delle cause', (tester) async {
+      repository.saved.add(reviewSaved(note: 'Solo una nota'));
+
+      await showScreen(tester);
+
+      expect(find.textContaining('Causa:'), findsNothing);
+      expect(find.textContaining('Cause:'), findsNothing);
     });
 
     testWidgets('una nota lunga si accorcia a due righe', (tester) async {

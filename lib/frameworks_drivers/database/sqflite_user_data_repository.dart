@@ -27,17 +27,17 @@ import 'package:blindsolveit/use_cases/interfaces/i_user_data_repository.dart';
 /// formato di [SetupMovesCodec]) e una riga in `attempt_moves` per ogni mossa
 /// dell'esecuzione, con la sua posizione e il suo istante. Gli istanti delle
 /// mosse restano quelli del cubo: servono alla conferma dei 40 ms di F9. La
-/// nota dell'utente sta in due colonne della stessa riga (testo libero e
-/// causa scelta). Le preferenze salvate stanno in `user_preferences`, una
-/// riga per chiave: metodo, schema e orientazione da una parte, le setup
-/// moves e gli algoritmi da un'altra e le associazioni tra lettere e parole
-/// da un'altra ancora, tre categorie che l'esportazione tratta a parte. Per
+/// nota dell'utente sta in due colonne della stessa riga (testo libero e cause
+/// scelte, una o più). Le preferenze salvate stanno in `user_preferences`, una
+/// riga per chiave: metodo, schema e orientazione da una parte, le setup moves
+/// e gli algoritmi da un'altra e le associazioni tra lettere e parole da
+/// un'altra ancora, tre categorie che l'esportazione tratta a parte. Per
 /// l'esportazione legge tutti i tentativi in una volta ([loadAllAttempts]) e
 /// per l'importazione li aggiunge senza duplicati ([addAttempts]), con
 /// un'identità ricavata dalle colonne della riga. Le altre operazioni si
 /// aggiungono con le card che le usano (vedi `IUserDataRepository`). Sul
-/// telefono si prova solo la connessione vera; la logica si prova sul
-/// computer, con `sqflite_common_ffi`.
+/// telefono si prova solo la connessione vera; la logica si prova sul computer,
+/// con `sqflite_common_ffi`.
 class SqfliteUserDataRepository implements IUserDataRepository {
   /// Crea il deposito sul database [_database], già aperto. Lo chiude
   /// [close].
@@ -74,7 +74,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   }
 
   /// La riga di `attempts` per [attempt] con il suo [outcome], salvato
-  /// all'istante [savedAt] (millisecondi dal 1970, UTC). La nota e la causa
+  /// all'istante [savedAt] (millisecondi dal 1970, UTC). La nota e le cause
   /// non ci sono: partono vuote.
   static Map<String, Object?> _attemptRow(
     Attempt attempt,
@@ -182,9 +182,8 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   }
 
   /// La riga di `attempts` per una solve importata: come [_attemptRow], con
-  /// l'istante di salvataggio, la nota e la causa della solve.
+  /// l'istante di salvataggio, la nota e le cause della solve.
   static Map<String, Object?> _importedRow(SavedAttempt saved) {
-    final cause = saved.userCause;
     return {
       ..._attemptRow(
         saved.attempt,
@@ -192,7 +191,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
         saved.savedAt.toUtc().millisecondsSinceEpoch,
       ),
       'note': saved.note,
-      'user_cause': cause == null ? null : AttemptCodec.encodeCause(cause),
+      'user_cause': AttemptCodec.encodeCauses(saved.userCauses),
     };
   }
 
@@ -260,7 +259,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
       ),
       outcome: Outcome.values.byName(row['outcome'] as String),
       note: row['note'] as String,
-      userCause: _decodeCause(row['user_cause'] as String?),
+      userCauses: AttemptCodec.decodeCauses(row['user_cause'] as String?),
     );
   }
 
@@ -292,7 +291,7 @@ class SqfliteUserDataRepository implements IUserDataRepository {
           ),
           result: _resultOf(row),
           note: row['note'] as String,
-          userCause: _decodeCause(row['user_cause'] as String?),
+          userCauses: AttemptCodec.decodeCauses(row['user_cause'] as String?),
         ),
     ];
   }
@@ -301,14 +300,11 @@ class SqfliteUserDataRepository implements IUserDataRepository {
   Future<bool> saveNote(
     int id, {
     required String note,
-    ErrorCause? cause,
+    Set<ErrorCause> causes = const {},
   }) async {
     final updated = await _database.update(
       'attempts',
-      {
-        'note': note,
-        'user_cause': cause == null ? null : AttemptCodec.encodeCause(cause),
-      },
+      {'note': note, 'user_cause': AttemptCodec.encodeCauses(causes)},
       where: 'id = ?',
       whereArgs: [id],
     );
@@ -343,10 +339,6 @@ class SqfliteUserDataRepository implements IUserDataRepository {
       totalTime: Duration(milliseconds: end - memoStart),
     );
   }
-
-  /// La causa scritta in `user_cause`, o `null` se la colonna è vuota.
-  static ErrorCause? _decodeCause(String? text) =>
-      text == null ? null : AttemptCodec.decodeCause(text);
 
   /// Il testo di [data] per `setup_moves`, o `null` se non ci sono dati.
   static String? _encodeSetupMoves(SetupMovesData? data) =>

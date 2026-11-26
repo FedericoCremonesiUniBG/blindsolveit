@@ -135,7 +135,10 @@ CREATE TABLE attempt_moves (
   /// la scrive `AttemptCodec.encodeCause`, o vuota se non l'ha scelta. Non ha
   /// un vincolo sui valori ammessi, a differenza di `outcome`: una causa nuova
   /// nell'app non richiederebbe di rifare la tabella, che SQLite non sa
-  /// modificare sul posto.
+  /// modificare sul posto. Dalla card #85 la colonna può avere più cause, i
+  /// nomi separati da una virgola (`AttemptCodec.encodeCauses`): le righe con
+  /// un nome solo restano valide e si leggono come una causa sola, e non serve
+  /// un passo di migrazione.
   static Future<void> _addNotesVersion2(Database database) async {
     await database.execute(
       "ALTER TABLE attempts ADD COLUMN note TEXT NOT NULL DEFAULT ''",

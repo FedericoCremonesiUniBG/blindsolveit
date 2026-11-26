@@ -34,14 +34,14 @@ final solveReviewPresenterProvider = Provider<SolveReviewPresenter>(
   (ref) => const SolveReviewPresenter(),
 );
 
-/// Scrive la nota della solve con l'id dato: il testo libero e la causa che
-/// l'utente ha scelto. Dà `true` se la nota è stata scritta e `false` se la
-/// solve non esiste più; se il database dà errore, l'errore arriva a chi
-/// chiama.
+/// Scrive la nota della solve con l'id dato: il testo libero e le cause che
+/// l'utente ha scelto (nessuna, una o più). Dà `true` se la nota è stata
+/// scritta e `false` se la solve non esiste più; se il database dà errore,
+/// l'errore arriva a chi chiama.
 typedef SaveNote = Future<bool> Function(
   int id, {
   required String note,
-  ErrorCause? cause,
+  required Set<ErrorCause> causes,
 });
 
 /// Chi scrive la nota di una solve. Dopo una scrittura riuscita fa rileggere
@@ -49,9 +49,13 @@ typedef SaveNote = Future<bool> Function(
 /// aperta nella revisione: la schermata tiene già il testo appena scritto, e
 /// un'altra lettura la rifarebbe da capo, con la riproduzione.
 final saveNoteProvider = Provider<SaveNote>((ref) {
-  return (int id, {required String note, ErrorCause? cause}) async {
+  return (
+    int id, {
+    required String note,
+    required Set<ErrorCause> causes,
+  }) async {
     final repository = await ref.read(userDataRepositoryProvider.future);
-    final written = await repository.saveNote(id, note: note, cause: cause);
+    final written = await repository.saveNote(id, note: note, causes: causes);
     if (written) {
       ref.invalidate(attemptSummariesProvider);
     }

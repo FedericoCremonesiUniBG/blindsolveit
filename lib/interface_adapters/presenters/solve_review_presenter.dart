@@ -110,7 +110,7 @@ final class SolveReviewPresenter {
       plusTwo: plusTwo,
       isExplained: diagnosis?.isExplained ?? true,
       note: saved.note,
-      userCause: saved.userCause,
+      userCauses: saved.userCauses,
       scramble: saved.attempt.scramble.join(' '),
       orientation: saved.attempt.preferences.orientation,
       setupMoves: currentSetupMoves == null

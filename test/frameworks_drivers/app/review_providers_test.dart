@@ -88,9 +88,12 @@ void main() {
       expect([for (final summary in summaries) summary.id], [2, 1]);
     });
 
-    test('porta la nota e la causa di ogni solve', () async {
+    test('porta la nota e le cause di ogni solve', () async {
       repository.saved.add(
-        reviewSaved(note: 'Una nota', userCause: ErrorCause.recall),
+        reviewSaved(
+          note: 'Una nota',
+          userCauses: {ErrorCause.recall, ErrorCause.memo},
+        ),
       );
       final container = newContainer();
       container.listen(attemptSummariesProvider, (previous, next) {});
@@ -98,7 +101,7 @@ void main() {
       final summaries = await container.read(attemptSummariesProvider.future);
 
       expect(summaries.single.note, 'Una nota');
-      expect(summaries.single.userCause, ErrorCause.recall);
+      expect(summaries.single.userCauses, {ErrorCause.recall, ErrorCause.memo});
     });
 
     test('senza solve salvate dà un elenco vuoto', () async {
@@ -130,36 +133,49 @@ void main() {
   });
 
   group('saveNoteProvider', () {
-    test('scrive la nota e la causa e dà true', () async {
+    test('scrive la nota e le cause e dà true', () async {
       repository.saved.add(reviewSaved(id: 1));
       final container = newContainer();
 
       final written = await container.read(saveNoteProvider)(
         1,
         note: 'Ho sbagliato B',
-        cause: ErrorCause.memo,
+        causes: {ErrorCause.memo, ErrorCause.wrongSetup},
       );
 
       expect(written, isTrue);
       expect(repository.saved.single.note, 'Ho sbagliato B');
-      expect(repository.saved.single.userCause, ErrorCause.memo);
+      expect(repository.saved.single.userCauses, {
+        ErrorCause.memo,
+        ErrorCause.wrongSetup,
+      });
     });
 
-    test('senza causa scrive solo il testo', () async {
-      repository.saved.add(reviewSaved(id: 1, userCause: ErrorCause.recall));
+    test('senza cause scrive solo il testo e toglie quelle di prima', () async {
+      repository.saved.add(
+        reviewSaved(id: 1, userCauses: {ErrorCause.recall, ErrorCause.memo}),
+      );
       final container = newContainer();
 
-      await container.read(saveNoteProvider)(1, note: 'Solo testo');
+      await container.read(saveNoteProvider)(
+        1,
+        note: 'Solo testo',
+        causes: const {},
+      );
 
       expect(repository.saved.single.note, 'Solo testo');
-      expect(repository.saved.single.userCause, isNull);
+      expect(repository.saved.single.userCauses, isEmpty);
     });
 
     test('dà false se la solve non esiste', () async {
       repository.saved.add(reviewSaved(id: 1));
       final container = newContainer();
 
-      final written = await container.read(saveNoteProvider)(9, note: 'No');
+      final written = await container.read(saveNoteProvider)(
+        9,
+        note: 'No',
+        causes: const {},
+      );
 
       expect(written, isFalse);
       expect(repository.saved.single.note, isEmpty);
@@ -171,7 +187,11 @@ void main() {
       final container = newContainer();
 
       await expectLater(
-        container.read(saveNoteProvider)(1, note: 'Non scritta'),
+        container.read(saveNoteProvider)(
+          1,
+          note: 'Non scritta',
+          causes: const {},
+        ),
         throwsA(isA<StateError>()),
       );
     });
@@ -184,7 +204,11 @@ void main() {
       expect(before.single.hasNote, isFalse);
       final callsBefore = repository.loadCalls;
 
-      await container.read(saveNoteProvider)(1, note: 'Nuova');
+      await container.read(saveNoteProvider)(
+        1,
+        note: 'Nuova',
+        causes: const {},
+      );
       await Future<void>.delayed(Duration.zero);
       final after = await container.read(attemptSummariesProvider.future);
 
@@ -199,7 +223,7 @@ void main() {
       await container.read(attemptSummariesProvider.future);
       final callsBefore = repository.loadCalls;
 
-      await container.read(saveNoteProvider)(9, note: 'No');
+      await container.read(saveNoteProvider)(9, note: 'No', causes: const {});
       await Future<void>.delayed(Duration.zero);
 
       expect(repository.loadCalls, callsBefore);
@@ -212,7 +236,11 @@ void main() {
       await container.read(savedAttemptProvider(1).future);
       final callsBefore = repository.loadCalls;
 
-      await container.read(saveNoteProvider)(1, note: 'Scritta');
+      await container.read(saveNoteProvider)(
+        1,
+        note: 'Scritta',
+        causes: const {},
+      );
       await Future<void>.delayed(Duration.zero);
 
       expect(repository.loadCalls, callsBefore);

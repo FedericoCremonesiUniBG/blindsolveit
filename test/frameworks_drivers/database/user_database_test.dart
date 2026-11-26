@@ -162,6 +162,19 @@ void main() {
       ]);
     });
 
+    test('la colonna delle cause tiene anche più nomi insieme', () async {
+      final database = await openTestDatabase();
+
+      await database.insert(
+        'attempts',
+        _attemptRow({'user_cause': 'memo,wrongSetup,recall'}),
+      );
+
+      expect(await database.query('attempts', columns: ['user_cause']), [
+        {'user_cause': 'memo,wrongSetup,recall'},
+      ]);
+    });
+
     test('un tentativo nuovo non ha le setup moves', () async {
       final database = await openTestDatabase();
 

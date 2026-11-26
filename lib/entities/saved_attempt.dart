@@ -17,7 +17,7 @@ final class SavedAttempt {
     required this.attempt,
     required this.outcome,
     this.note = '',
-    this.userCause,
+    this.userCauses = const {},
   });
 
   /// L'id con cui il deposito ritrova il tentativo: un numero intero che il
@@ -37,9 +37,10 @@ final class SavedAttempt {
   /// La nota che l'utente ha scritto sulla solve; vuota se non ne ha scritte.
   final String note;
 
-  /// La causa che l'utente ritiene più adatta, scelta tra tutte; `null` se non
-  /// ne ha scelta una.
-  final ErrorCause? userCause;
+  /// Le cause che l'utente ritiene più adatte alla solve, scelte tra tutte e
+  /// sette e non solo tra quelle suggerite dall'app: nessuna, una o più. Sono
+  /// della solve intera, non di un errore in particolare.
+  final Set<ErrorCause> userCauses;
 
   /// L'esito con i tempi del tentativo: l'esito salvato e i tempi calcolati
   /// dagli istanti, come li mostra la schermata del risultato.
@@ -56,7 +57,7 @@ final class SavedAttempt {
     savedAt: savedAt,
     result: result,
     note: note,
-    userCause: userCause,
+    userCauses: userCauses,
   );
 
   @override

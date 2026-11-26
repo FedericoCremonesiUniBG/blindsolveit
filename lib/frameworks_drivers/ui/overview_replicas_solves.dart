@@ -3,7 +3,6 @@ import 'package:flutter/material.dart' hide Orientation;
 import 'package:blindsolveit/entities/orientation.dart';
 import 'package:blindsolveit/entities/overview_page.dart';
 import 'package:blindsolveit/entities/scramble_guide.dart';
-import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_theme.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/copy_button.dart';
@@ -11,6 +10,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica_parts.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/replay_player.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_note_editor.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_scramble_view.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_setup_moves_selector.dart';
@@ -207,7 +207,7 @@ class _AttemptResult extends StatelessWidget {
 }
 
 /// Una voce dello storico: l'esito con il tempo ufficiale, la data, i tempi
-/// e, se ci sono, la causa e la nota, con l'icona della nota e il cestino.
+/// e, se ci sono, le cause e la nota, con l'icona della nota e il cestino.
 /// Con [selected] la voce è accesa, come quando il tocco la apre.
 class _HistoryEntry extends StatelessWidget {
   const _HistoryEntry({required this.solve, this.selected = false});
@@ -218,7 +218,7 @@ class _HistoryEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final official = solve.official;
-    final cause = solve.cause;
+    final causes = solve.causes;
     final note = solve.note;
     return Card(
       child: ListTile(
@@ -240,7 +240,7 @@ class _HistoryEntry extends StatelessWidget {
                 formatAttemptTime(solve.total),
               ),
             ),
-            if (cause != null) Text(AppStrings.historyCause(cause)),
+            if (causes.isNotEmpty) Text(AppStrings.historyCauses(causes)),
             if (note.isNotEmpty)
               Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],
@@ -592,31 +592,24 @@ class _MoveWrap extends StatelessWidget {
   }
 }
 
-/// La causa scelta e la nota, come nella vista dell'esito: la causa in un
-/// elenco chiuso, il campo della nota e il pulsante per salvarla.
+/// Le cause scelte e la nota, come nella vista dell'esito: le sette cause da
+/// scegliere, il campo della nota e il pulsante per salvarla.
 class _ReviewNote extends StatelessWidget {
   const _ReviewNote();
 
   @override
   Widget build(BuildContext context) {
     final solve = OverviewExample.dnfSolve;
-    final cause = solve.cause;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const Text(AppStrings.reviewNoteCauseLabel),
-        DropdownButton<ErrorCause?>(
-          isExpanded: true,
-          value: cause,
-          items: [
-            if (cause != null)
-              DropdownMenuItem<ErrorCause?>(
-                value: cause,
-                child: Text(AppStrings.reviewCause(cause)),
-              ),
-          ],
-          onChanged: (_) {},
+        Text(
+          AppStrings.reviewNoteCausesHint,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
+        const SizedBox(height: AppSpacing.small),
+        ReviewCauseChips(chosen: solve.causes, onChanged: (cause, isChosen) {}),
         const SizedBox(height: AppSpacing.large),
         Text(
           AppStrings.reviewNoteTitle,

@@ -73,7 +73,7 @@ class _HistoryEntry extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final result = summary.result;
     final official = result.officialTime;
-    final cause = summary.userCause;
+    final causes = summary.userCauses;
     final note = summary.note;
     return Card(
       child: ListTile(
@@ -95,7 +95,7 @@ class _HistoryEntry extends ConsumerWidget {
                 formatAttemptTime(result.totalTime),
               ),
             ),
-            if (cause != null) Text(AppStrings.historyCause(cause)),
+            if (causes.isNotEmpty) Text(AppStrings.historyCauses(causes)),
             if (note.isNotEmpty)
               Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
           ],

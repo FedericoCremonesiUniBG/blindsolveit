@@ -270,7 +270,7 @@ final class SolveReviewState {
     this.plusTwo,
     this.isExplained = true,
     this.note = '',
-    this.userCause,
+    this.userCauses = const {},
     this.scramble = '',
     this.orientation = Orientation.standard,
     this.setupMoves = ReviewSetupMoves.attempt,
@@ -314,9 +314,9 @@ final class SolveReviewState {
   /// La nota che l'utente ha scritto sulla solve; vuota se non ne ha scritte.
   final String note;
 
-  /// La causa che l'utente ritiene più adatta, scelta tra tutte; null se non
-  /// ne ha scelta una.
-  final ErrorCause? userCause;
+  /// Le cause che l'utente ritiene più adatte alla solve, scelte tra tutte e
+  /// sette: nessuna, una o più. Sono della solve intera, non di un errore.
+  final Set<ErrorCause> userCauses;
 
   /// Lo scramble in notazione, le mosse separate da uno spazio, con il bianco
   /// in alto e il verde davanti: come lo ha eseguito l'utente.

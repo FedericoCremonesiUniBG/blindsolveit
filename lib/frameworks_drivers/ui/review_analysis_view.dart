@@ -222,7 +222,7 @@ class ReviewDiagnosisView extends StatelessWidget {
   final SolveReviewState review;
 
   /// Un widget da mettere subito sotto il titolo, prima delle cause: la
-  /// schermata ci mette la scelta della causa dell'utente.
+  /// schermata ci mette la scelta delle cause dell'utente.
   final Widget? header;
 
   /// Chiamata con la prima mossa di un errore quando si tocca la sua

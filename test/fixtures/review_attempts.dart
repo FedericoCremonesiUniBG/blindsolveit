@@ -62,12 +62,12 @@ SavedAttempt reviewSaved({
   Attempt? attempt,
   DateTime? savedAt,
   String note = '',
-  ErrorCause? userCause,
+  Set<ErrorCause> userCauses = const {},
 }) => SavedAttempt(
   id: id,
   savedAt: savedAt ?? DateTime.utc(2026, 11, 12, 10, 30),
   attempt: attempt ?? reviewAttempt(),
   outcome: outcome,
   note: note,
-  userCause: userCause,
+  userCauses: userCauses,
 );

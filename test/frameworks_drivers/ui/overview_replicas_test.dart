@@ -7,6 +7,7 @@ import 'package:blindsolveit/entities/letter_pair.dart';
 import 'package:blindsolveit/entities/move.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/overview_page.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/renderer/cube_3d_renderer.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_sections.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/app_strings.dart';
@@ -15,6 +16,7 @@ import 'package:blindsolveit/frameworks_drivers/ui/notation_input.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/orientation_wheels.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_example.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/overview_replica.dart';
+import 'package:blindsolveit/frameworks_drivers/ui/review_note_editor.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_section_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_setup_moves_selector.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/setup_moves_section_selector.dart';
@@ -46,7 +48,7 @@ List<String> _historyTexts(ExampleSolve solve) {
       formatAttemptTime(solve.execution),
       formatAttemptTime(solve.total),
     ),
-    if (solve.cause case final cause?) AppStrings.historyCause(cause),
+    if (solve.causes.isNotEmpty) AppStrings.historyCauses(solve.causes),
     if (solve.note.isNotEmpty) solve.note,
   ];
 }
@@ -155,7 +157,8 @@ final _texts = <OverviewZone, List<String>>{
   ],
   OverviewZone.reviewNote: [
     AppStrings.reviewNoteCauseLabel,
-    AppStrings.reviewCause(OverviewExample.dnfSolve.cause!),
+    AppStrings.reviewNoteCausesHint,
+    for (final cause in ErrorCause.values) AppStrings.reviewCause(cause),
     AppStrings.reviewNoteTitle,
     AppStrings.reviewNoteLabel,
     OverviewExample.dnfSolve.note,
@@ -350,6 +353,19 @@ void main() {
           reason: '$entry',
         );
       }
+    });
+
+    testWidgets('la nota ha le vere caselle con le cause del DNF scelte', (
+      tester,
+    ) async {
+      await show(tester, OverviewZone.reviewNote);
+
+      final chips = tester.widget<ReviewCauseChips>(
+        find.byType(ReviewCauseChips),
+      );
+      expect(chips.chosen, OverviewExample.dnfSolve.causes);
+      expect(chips.chosen, hasLength(greaterThan(1)));
+      expect(find.byType(FilterChip), findsNWidgets(ErrorCause.values.length));
     });
 
     testWidgets('la scelta del tentativo ha le vere rotelle sullo standard', (

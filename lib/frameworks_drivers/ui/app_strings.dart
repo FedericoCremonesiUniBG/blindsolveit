@@ -368,8 +368,10 @@ abstract final class AppStrings {
   static const reviewNoteTitle = 'La tua nota';
   static const reviewNoteLabel = 'Nota';
   static const reviewNoteHint = 'Che cosa è successo in questa solve?';
-  static const reviewNoteCauseLabel = 'Causa che ritieni più adatta';
-  static const reviewNoteNoCause = 'Nessuna causa scelta';
+  static const reviewNoteCauseLabel = 'Cause che ritieni più adatte';
+  static const reviewNoteCausesHint =
+      'Puoi sceglierne più di una: valgono per tutta la solve, non per un '
+      'errore solo. Nessuna causa scelta è una scelta valida.';
   static const reviewNoteSave = 'Salva la nota';
   static const reviewNoteSaved = 'Nota salvata.';
   static const reviewNoteNotSaved = 'Nota non salvata: errore del database.';
@@ -393,9 +395,15 @@ abstract final class AppStrings {
   static String historyTimes(String memo, String execution, String total) =>
       'Memo $memo, esecuzione $execution, totale $total';
 
-  /// La causa scelta dall'utente, nella voce dello storico.
-  static String historyCause(ErrorCause cause) =>
-      'Causa: ${reviewCause(cause)}';
+  /// Le cause scelte dall'utente, nella voce dello storico: `Causa: Richiamo`
+  /// o `Cause: Memorizzazione, Richiamo`, nell'ordine di [ErrorCause].
+  static String historyCauses(Set<ErrorCause> causes) {
+    final names = [
+      for (final cause in ErrorCause.values)
+        if (causes.contains(cause)) reviewCause(cause),
+    ];
+    return '${names.length == 1 ? 'Causa' : 'Cause'}: ${names.join(', ')}';
+  }
 
   // Miglioramenti della revisione, fuori da card e milestone: scramble, parti
   // dei blocchi, copia negli appunti ed eliminazione di una solve.
@@ -1238,7 +1246,7 @@ abstract final class AppStrings {
           'dice.',
     OverviewZone.historyEntry =>
       "Ogni voce mostra l'esito con il tempo ufficiale, la data, i tempi di "
-          "memo, esecuzione e totale, la causa scelta e un'icona se c'è una "
+          "memo, esecuzione e totale, le cause scelte e un'icona se c'è una "
           "nota. L'icona del cestino elimina la solve, dopo una conferma.",
     OverviewZone.historyOpen =>
       'Toccare una voce apre la revisione di quella solve.',
@@ -1257,8 +1265,8 @@ abstract final class AppStrings {
           '(toccare un blocco porta la riproduzione a quel punto), le lettere '
           "eseguite confrontate con quelle attese, e l'esito con le cause.",
     OverviewZone.reviewNote =>
-      "Nella vista dell'esito si sceglie la causa che si ritiene più adatta "
-          'e si scrive una nota sulla solve.',
+      "Nella vista dell'esito si scelgono le cause che si ritengono più "
+          'adatte, anche più di una, e si scrive una nota sulla solve.',
     OverviewZone.transcriptionOrientation =>
       'Si sceglie come si tiene il cubo, con due rotelle: una per il colore '
           'in alto e una per quello davanti. Le mosse si scrivono con il nome '

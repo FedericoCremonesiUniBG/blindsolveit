@@ -21,9 +21,11 @@ import 'package:blindsolveit/entities/solve_diagnosis.dart';
 /// - **Mosse:** la lettera della faccia seguita dal giro, come nella
 ///   notazione: `R`, `R2`, `R'`. Uno scramble è un testo di mosse separate da
 ///   uno spazio, per esempio `R U' F2`; senza mosse il testo è vuoto.
-/// - **Causa scelta dall'utente:** il nome del valore di [ErrorCause], per
-///   esempio `recall` o `parityError`. Una causa nuova si scrive subito, e un
-///   nome che il formato non riconosce non si legge.
+/// - **Cause scelte dall'utente:** il nome del valore di [ErrorCause], per
+///   esempio `recall` o `parityError`; più cause stanno in un testo solo,
+///   separate da una virgola e nell'ordine di [ErrorCause] (`memo,recall`).
+///   Una causa nuova si scrive subito, e un nome che il formato non riconosce
+///   non si legge.
 ///
 /// Scrivere è sempre possibile per ciò che il formato conosce; leggere un testo
 /// che il formato non riconosce lancia un [FormatException], perché un dato
@@ -100,6 +102,28 @@ abstract final class AttemptCodec {
       }
     }
     throw FormatException('Causa sconosciuta: "$text"', text);
+  }
+
+  /// Il testo delle [causes] scelte dall'utente: i nomi, nell'ordine di
+  /// [ErrorCause] e separati da una virgola, per esempio `memo,recall`. È
+  /// `null` se non ce ne sono: così una solve senza cause ha la colonna vuota.
+  static String? encodeCauses(Set<ErrorCause> causes) {
+    final names = [
+      for (final cause in ErrorCause.values)
+        if (causes.contains(cause)) encodeCause(cause),
+    ];
+    return names.isEmpty ? null : names.join(',');
+  }
+
+  /// Le cause scritte come [text]: nessuna se è `null` o vuoto, una se è un
+  /// nome solo (come lo scrivevano le versioni che lasciavano scegliere una
+  /// causa sola). Lancia un [FormatException] se un nome non è quello di
+  /// nessuna causa.
+  static Set<ErrorCause> decodeCauses(String? text) {
+    if (text == null || text.isEmpty) {
+      return const {};
+    }
+    return {for (final name in text.split(',')) decodeCause(name)};
   }
 
   /// Il testo di [move]: la lettera della faccia e il giro, per esempio `R2`.

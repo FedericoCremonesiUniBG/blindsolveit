@@ -302,11 +302,11 @@ void main() {
       expect(_state().blockOfMove(0), isNull);
     });
 
-    test('senza nota il testo è vuoto e la causa non c\'è', () {
+    test('senza nota il testo è vuoto e le cause non ci sono', () {
       final state = _state();
 
       expect(state.note, isEmpty);
-      expect(state.userCause, isNull);
+      expect(state.userCauses, isEmpty);
       expect(state.plusTwo, isNull);
       expect(state.isExplained, isTrue);
     });

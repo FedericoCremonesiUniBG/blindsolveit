@@ -26,6 +26,14 @@ const _playKey = ValueKey('review-play');
 const _forwardKey = ValueKey('review-forward');
 const _noteFieldKey = ValueKey('review-note-field');
 const _noteCauseKey = ValueKey('review-note-cause');
+
+/// La casella di [cause] tra le cause scelte dall'utente.
+ValueKey<String> _causeChipKey(ErrorCause cause) =>
+    ValueKey('review-note-cause-${cause.name}');
+
+/// Vero se la casella di [cause] è mostrata come scelta.
+bool _isChipSelected(WidgetTester tester, ErrorCause cause) =>
+    tester.widget<FilterChip>(find.byKey(_causeChipKey(cause))).selected;
 const _noteSaveKey = ValueKey('review-note-save');
 const _deleteKey = ValueKey('review-delete');
 const _deleteConfirmKey = ValueKey('delete-confirm');
@@ -584,25 +592,29 @@ void main() {
     });
   });
 
-  group('SolveReviewScreen: esito, causa e nota', () {
+  group('SolveReviewScreen: esito, cause e nota', () {
     double top(WidgetTester tester, Finder finder) =>
         tester.getTopLeft(finder).dy;
 
-    /// Sceglie [cause] nell'elenco delle cause, come farebbe l'utente.
-    Future<void> chooseCause(WidgetTester tester, ErrorCause? cause) async {
-      final dropdown = tester.widget<DropdownButton<ErrorCause?>>(
-        find.byKey(_noteCauseKey),
-      );
-      dropdown.onChanged!(cause);
+    /// Tocca la casella di [cause], come farebbe l'utente: la sceglie se non
+    /// lo è, altrimenti la toglie.
+    Future<void> toggleCause(WidgetTester tester, ErrorCause cause) async {
+      await tester.tap(find.byKey(_causeChipKey(cause)));
       await tester.pump();
     }
+
+    /// Le cause che le caselle mostrano come scelte.
+    Set<ErrorCause> chosenCauses(WidgetTester tester) => {
+      for (final cause in ErrorCause.values)
+        if (_isChipSelected(tester, cause)) cause,
+    };
 
     Future<void> showOutcome(WidgetTester tester) async {
       await showScreen(tester);
       await chooseSection(tester, ReviewSection.outcome);
     }
 
-    testWidgets('la causa sta subito sotto il titolo e la nota in fondo', (
+    testWidgets('le cause stanno subito sotto il titolo e la nota in fondo', (
       tester,
     ) async {
       final saved = reviewSaved(outcome: Outcome.dnf);
@@ -627,7 +639,7 @@ void main() {
       expect(top(tester, note), lessThan(top(tester, save)));
     });
 
-    testWidgets('un +2 ha la scelta della causa', (tester) async {
+    testWidgets('un +2 ha la scelta delle cause', (tester) async {
       repository.saved.add(reviewSaved(outcome: Outcome.plusTwo));
 
       await showOutcome(tester);
@@ -636,7 +648,7 @@ void main() {
       expect(find.byKey(_noteFieldKey), findsOneWidget);
     });
 
-    testWidgets('un successo non ha la scelta della causa, ma ha la nota', (
+    testWidgets('un successo non ha la scelta delle cause, ma ha la nota', (
       tester,
     ) async {
       repository.saved.add(reviewSaved(outcome: Outcome.success));
@@ -644,13 +656,14 @@ void main() {
       await showOutcome(tester);
 
       expect(find.byKey(_noteCauseKey), findsNothing);
+      expect(find.byType(FilterChip), findsNothing);
       expect(find.text(AppStrings.reviewNoteCauseLabel), findsNothing);
       expect(find.text(AppStrings.reviewSuccessNoErrors), findsOneWidget);
       expect(find.byKey(_noteFieldKey), findsOneWidget);
       expect(find.byKey(_noteSaveKey), findsOneWidget);
     });
 
-    testWidgets('la nota di un successo si salva, senza causa', (tester) async {
+    testWidgets('la nota di un successo si salva, senza cause', (tester) async {
       repository.saved.add(reviewSaved(outcome: Outcome.success));
       await showOutcome(tester);
 
@@ -662,17 +675,17 @@ void main() {
 
       final saved = repository.saved.single;
       expect(saved.note, 'Tutto liscio');
-      expect(saved.userCause, isNull);
+      expect(saved.userCauses, isEmpty);
     });
 
-    testWidgets('una causa vecchia su un successo non si vede e si toglie', (
+    testWidgets('le cause vecchie su un successo non si vedono e si tolgono', (
       tester,
     ) async {
       repository.saved.add(
         reviewSaved(
           outcome: Outcome.success,
           note: 'Vecchia',
-          userCause: ErrorCause.recall,
+          userCauses: {ErrorCause.recall, ErrorCause.memo},
         ),
       );
       await showOutcome(tester);
@@ -690,14 +703,15 @@ void main() {
 
       final saved = repository.saved.single;
       expect(saved.note, 'Nuova');
-      expect(saved.userCause, isNull);
+      expect(saved.userCauses, isEmpty);
     });
 
-    testWidgets('la causa scelta si salva con la nota', (tester) async {
+    testWidgets('le cause scelte si salvano con la nota', (tester) async {
       repository.saved.add(reviewSaved());
       await showOutcome(tester);
 
-      await chooseCause(tester, ErrorCause.parityError);
+      await toggleCause(tester, ErrorCause.parityError);
+      await toggleCause(tester, ErrorCause.forgottenPieces);
       await tester.enterText(find.byKey(_noteFieldKey), 'Parità dimenticata');
       await tester.pump();
       await tester.tap(find.byKey(_noteSaveKey));
@@ -706,11 +720,30 @@ void main() {
 
       final saved = repository.saved.single;
       expect(saved.note, 'Parità dimenticata');
-      expect(saved.userCause, ErrorCause.parityError);
+      expect(saved.userCauses, {
+        ErrorCause.parityError,
+        ErrorCause.forgottenPieces,
+      });
       expect(repository.noteCalls, 1);
     });
 
-    testWidgets('scegliere solo la causa accende il salvataggio', (
+    testWidgets('si può togliere una causa scelta prima di salvare', (
+      tester,
+    ) async {
+      repository.saved.add(reviewSaved());
+      await showOutcome(tester);
+      await toggleCause(tester, ErrorCause.memo);
+      await toggleCause(tester, ErrorCause.recall);
+
+      await toggleCause(tester, ErrorCause.memo);
+      await tester.tap(find.byKey(_noteSaveKey));
+      await tester.pump();
+      await tester.pump();
+
+      expect(repository.saved.single.userCauses, {ErrorCause.recall});
+    });
+
+    testWidgets('scegliere solo le cause accende il salvataggio', (
       tester,
     ) async {
       repository.saved.add(reviewSaved());
@@ -719,7 +752,7 @@ void main() {
           tester.widget<FilledButton>(find.byKey(_noteSaveKey));
       expect(save().onPressed, isNull);
 
-      await chooseCause(tester, ErrorCause.memo);
+      await toggleCause(tester, ErrorCause.memo);
 
       expect(save().onPressed, isNotNull);
     });
@@ -747,20 +780,18 @@ void main() {
       expect(repository.noteCalls, 0);
     });
 
-    testWidgets('la causa scelta e non salvata resta cambiando sezione', (
+    testWidgets('le cause scelte e non salvate restano cambiando sezione', (
       tester,
     ) async {
       repository.saved.add(reviewSaved());
       await showOutcome(tester);
-      await chooseCause(tester, ErrorCause.wrongSetup);
+      await toggleCause(tester, ErrorCause.wrongSetup);
+      await toggleCause(tester, ErrorCause.recall);
 
       await chooseSection(tester, ReviewSection.letters);
       await chooseSection(tester, ReviewSection.outcome);
 
-      final dropdown = tester.widget<DropdownButton<ErrorCause?>>(
-        find.byKey(_noteCauseKey),
-      );
-      expect(dropdown.value, ErrorCause.wrongSetup);
+      expect(chosenCauses(tester), {ErrorCause.wrongSetup, ErrorCause.recall});
     });
 
     testWidgets('dopo il salvataggio la riga resta cambiando sezione', (
@@ -795,25 +826,30 @@ void main() {
 
       expect(find.text(AppStrings.reviewNoteTitle), findsOneWidget);
       expect(fieldText(tester), isEmpty);
-      final cause = tester.widget<DropdownButton<ErrorCause?>>(
-        find.byKey(_noteCauseKey),
-      );
-      expect(cause.value, isNull);
+      for (final cause in ErrorCause.values) {
+        expect(_isChipSelected(tester, cause), isFalse, reason: cause.name);
+      }
     });
 
-    testWidgets('parte dalla nota e dalla causa salvate', (tester) async {
+    testWidgets('parte dalla nota e dalle cause salvate', (tester) async {
       repository.saved.add(
-        reviewSaved(note: 'Mi sono confuso', userCause: ErrorCause.recall),
+        reviewSaved(
+          note: 'Mi sono confuso',
+          userCauses: {ErrorCause.recall, ErrorCause.memo},
+        ),
       );
 
       await showScreen(tester);
       await chooseSection(tester, ReviewSection.outcome);
 
       expect(fieldText(tester), 'Mi sono confuso');
-      final cause = tester.widget<DropdownButton<ErrorCause?>>(
-        find.byKey(_noteCauseKey),
-      );
-      expect(cause.value, ErrorCause.recall);
+      for (final cause in ErrorCause.values) {
+        expect(
+          _isChipSelected(tester, cause),
+          cause == ErrorCause.recall || cause == ErrorCause.memo,
+          reason: cause.name,
+        );
+      }
     });
 
     testWidgets('ogni esito ha la sua nota', (tester) async {

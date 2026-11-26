@@ -19,7 +19,7 @@ final class ExampleSolve {
     required this.memo,
     required this.execution,
     this.officialExtra,
-    this.cause,
+    this.causes = const {},
     this.note = '',
   });
 
@@ -36,8 +36,8 @@ final class ExampleSolve {
   /// Il tempo aggiunto dalla penalità, per un +2; `null` negli altri casi.
   final Duration? officialExtra;
 
-  /// La causa scelta dall'utente, se l'ha scelta.
-  final ErrorCause? cause;
+  /// Le cause scelte dall'utente, nessuna se non ne ha scelte.
+  final Set<ErrorCause> causes;
 
   /// La nota dell'utente; vuota se non ne ha scritte.
   final String note;
@@ -114,14 +114,14 @@ abstract final class OverviewExample {
     officialExtra: const Duration(seconds: 2),
   );
 
-  /// Il DNF dello storico, con la causa e la nota: è la solve che mostra
+  /// Il DNF dello storico, con le cause e la nota: è la solve che mostra
   /// anche la revisione.
   static final dnfSolve = ExampleSolve(
     outcome: Outcome.dnf,
     savedAt: DateTime.utc(2026, 11, 18, 17, 42),
     memo: const Duration(seconds: 44, milliseconds: 870),
     execution: const Duration(minutes: 1, seconds: 2, milliseconds: 315),
-    cause: ErrorCause.recall,
+    causes: {ErrorCause.memo, ErrorCause.recall},
     note: 'Ho dimenticato una lettera dopo il primo ciclo.',
   );
 

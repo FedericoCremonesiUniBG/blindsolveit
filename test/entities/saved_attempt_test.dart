@@ -48,7 +48,7 @@ void main() {
       expect(saved.outcome, Outcome.plusTwo);
     });
 
-    test('senza nota non ha testo né causa', () {
+    test('senza nota non ha testo né cause', () {
       final saved = SavedAttempt(
         id: 7,
         savedAt: DateTime.utc(2026, 11, 12),
@@ -57,21 +57,21 @@ void main() {
       );
 
       expect(saved.note, isEmpty);
-      expect(saved.userCause, isNull);
+      expect(saved.userCauses, isEmpty);
     });
 
-    test('conserva la nota e la causa scelta dall\'utente', () {
+    test('conserva la nota e le cause scelte dall\'utente', () {
       final saved = SavedAttempt(
         id: 7,
         savedAt: DateTime.utc(2026, 11, 12),
         attempt: _attempt(),
         outcome: Outcome.dnf,
         note: 'Ho confuso il setup di L',
-        userCause: ErrorCause.wrongSetup,
+        userCauses: {ErrorCause.wrongSetup, ErrorCause.memo},
       );
 
       expect(saved.note, 'Ho confuso il setup di L');
-      expect(saved.userCause, ErrorCause.wrongSetup);
+      expect(saved.userCauses, {ErrorCause.wrongSetup, ErrorCause.memo});
     });
 
     test("result dà l'esito salvato e i tempi del tentativo", () {
@@ -101,7 +101,7 @@ void main() {
         attempt: _attempt(),
         outcome: Outcome.dnf,
         note: 'Da rifare',
-        userCause: ErrorCause.recall,
+        userCauses: {ErrorCause.recall, ErrorCause.memo},
       );
 
       expect(
@@ -111,7 +111,7 @@ void main() {
           savedAt: savedAt,
           result: saved.result,
           note: 'Da rifare',
-          userCause: ErrorCause.recall,
+          userCauses: {ErrorCause.recall, ErrorCause.memo},
         ),
       );
     });

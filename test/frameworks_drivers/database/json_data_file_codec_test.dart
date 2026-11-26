@@ -79,13 +79,13 @@ SavedAttempt _solve({
   DateTime? savedAt,
   Outcome outcome = Outcome.success,
   String note = '',
-  ErrorCause? cause,
+  Set<ErrorCause> causes = const {},
 }) => reviewSaved(
   attempt: attempt,
   savedAt: savedAt,
   outcome: outcome,
   note: note,
-  userCause: cause,
+  userCauses: causes,
 );
 
 /// Il documento JSON scritto per [package], modificabile dai test.
@@ -126,7 +126,7 @@ void _expectSameSolve(SavedAttempt actual, SavedAttempt expected) {
   expect(actual.attempt.endedAt, expected.attempt.endedAt);
   expect(actual.outcome, expected.outcome);
   expect(actual.note, expected.note);
-  expect(actual.userCause, expected.userCause);
+  expect(actual.userCauses, expected.userCauses);
 }
 
 void main() {
@@ -414,7 +414,7 @@ void main() {
         savedAt: DateTime.utc(2026, 11, 12, 10, 30),
         outcome: Outcome.plusTwo,
         note: 'Troppo lenta',
-        cause: ErrorCause.recall,
+        causes: {ErrorCause.recall, ErrorCause.memo},
       );
 
       final written = _solveAt(_document(SolvesPackage([solve])));
@@ -431,17 +431,38 @@ void main() {
         'endedAt': 12500,
         'outcome': 'plusTwo',
         'note': 'Troppo lenta',
-        'cause': 'recall',
+        'causes': ['memo', 'recall'],
         'moves': "U@2000 R@2100 U'@2900 F@12000",
       });
     });
 
-    test('senza setup moves né causa i campi sono null', () {
+    test('senza setup moves il campo è null, senza cause è vuoto', () {
       final written = _solveAt(_document(SolvesPackage([_solve()])));
 
       expect(written['setupMoves'], isNull);
-      expect(written['cause'], isNull);
+      expect(written['causes'], isEmpty);
       expect(written['note'], '');
+    });
+
+    test('il campo di una causa sola, quello di prima, non si scrive più', () {
+      final solve = _solve(causes: {ErrorCause.recall});
+
+      final written = _solveAt(_document(SolvesPackage([solve])));
+
+      expect(written.containsKey('cause'), isFalse);
+      expect(written['causes'], ['recall']);
+    });
+
+    test("le cause si scrivono nell'ordine dell'enumerazione", () {
+      final solve = _solve(
+        causes: {for (final cause in ErrorCause.values.reversed) cause},
+      );
+
+      final written = _solveAt(_document(SolvesPackage([solve])));
+
+      expect(written['causes'], [
+        for (final cause in ErrorCause.values) cause.name,
+      ]);
     });
 
     test("senza mosse l'esecuzione non è cominciata", () {
@@ -524,7 +545,7 @@ void main() {
         savedAt: DateTime.utc(2026, 11, 12, 10, 30, 15, 250),
         outcome: Outcome.dnf,
         note: 'Ho dimenticato la parità',
-        cause: ErrorCause.recall,
+        causes: {ErrorCause.recall, ErrorCause.parityError},
       );
 
       final read = roundTrip([solve]);
@@ -691,14 +712,110 @@ void main() {
       );
     });
 
-    test('una causa sconosciuta non si legge', () {
+    test('tutte e sette le cause insieme si rileggono', () {
+      final solve = _solve(causes: ErrorCause.values.toSet());
+
+      final read = roundTrip([solve]);
+
+      _expectSameSolve(read.solves.single, solve);
+    });
+
+    test('un file di prima, con una causa sola, si legge', () {
       final document = _document(SolvesPackage([_solve()]));
-      _solveAt(document)['cause'] = 'sfortuna';
+      _solveAt(document)
+        ..remove('causes')
+        ..['cause'] = 'recall';
+
+      final read = _decode(DataCategory.solves, document) as SolvesPackage;
+
+      expect(read.solves.single.userCauses, {ErrorCause.recall});
+    });
+
+    test('un file di prima, senza causa o con la causa null, si legge', () {
+      final document = _document(SolvesPackage([_solve()]));
+      final solve = _solveAt(document)..remove('causes');
+
+      final absent = _decode(DataCategory.solves, document) as SolvesPackage;
+      solve['cause'] = null;
+      final nulled = _decode(DataCategory.solves, document) as SolvesPackage;
+
+      expect(absent.solves.single.userCauses, isEmpty);
+      expect(nulled.solves.single.userCauses, isEmpty);
+    });
+
+    test('se ci sono le cause, quella di prima non conta', () {
+      final document = _document(
+        SolvesPackage([
+          _solve(causes: {ErrorCause.memo}),
+        ]),
+      );
+      _solveAt(document)['cause'] = 'recall';
+
+      final read = _decode(DataCategory.solves, document) as SolvesPackage;
+
+      expect(read.solves.single.userCauses, {ErrorCause.memo});
+    });
+
+    test('una causa ripetuta nell\'elenco conta una volta', () {
+      final document = _document(SolvesPackage([_solve()]));
+      _solveAt(document)['causes'] = ['memo', 'memo', 'recall'];
+
+      final read = _decode(DataCategory.solves, document) as SolvesPackage;
+
+      expect(read.solves.single.userCauses, {
+        ErrorCause.memo,
+        ErrorCause.recall,
+      });
+    });
+
+    test('una causa sconosciuta, nel campo di prima, non si legge', () {
+      final document = _document(SolvesPackage([_solve()]));
+      _solveAt(document)
+        ..remove('causes')
+        ..['cause'] = 'sfortuna';
 
       expect(
         () => _decode(DataCategory.solves, document),
         throwsFormatException,
       );
+    });
+
+    test('una causa sconosciuta nell\'elenco delle cause non si legge', () {
+      final document = _document(SolvesPackage([_solve()]));
+      _solveAt(document)['causes'] = ['memo', 'sfortuna'];
+
+      expect(
+        () => _decode(DataCategory.solves, document),
+        throwsFormatException,
+      );
+    });
+
+    test('una voce delle cause che non è un testo non si legge', () {
+      final document = _document(SolvesPackage([_solve()]));
+      _solveAt(document)['causes'] = ['memo', 5];
+
+      expect(
+        () => _decode(DataCategory.solves, document),
+        _formatErrorWith('causes'),
+      );
+    });
+
+    test('le cause che non sono un elenco non si leggono', () {
+      for (final value in <Object?>[
+        'memo',
+        5,
+        null,
+        {'memo': true},
+      ]) {
+        final document = _document(SolvesPackage([_solve()]));
+        _solveAt(document)['causes'] = value;
+
+        expect(
+          () => _decode(DataCategory.solves, document),
+          throwsFormatException,
+          reason: '$value',
+        );
+      }
     });
 
     for (final key in [
@@ -744,9 +861,11 @@ void main() {
       );
     });
 
-    test('una causa che non è un testo non si legge', () {
+    test('una causa che non è un testo, nel campo di prima, non si legge', () {
       final document = _document(SolvesPackage([_solve()]));
-      _solveAt(document)['cause'] = 5;
+      _solveAt(document)
+        ..remove('causes')
+        ..['cause'] = 5;
 
       expect(
         () => _decode(DataCategory.solves, document),

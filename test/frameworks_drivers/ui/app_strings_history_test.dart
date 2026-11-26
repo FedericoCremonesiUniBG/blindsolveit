@@ -27,19 +27,47 @@ void main() {
       );
     });
 
-    test("la causa scelta dall'utente ha il nome della causa", () {
+    test("una causa scelta dall'utente ha il nome della causa", () {
       for (final cause in ErrorCause.values) {
         expect(
-          AppStrings.historyCause(cause),
+          AppStrings.historyCauses({cause}),
           'Causa: ${AppStrings.reviewCause(cause)}',
         );
       }
-      expect(AppStrings.historyCause(ErrorCause.recall), 'Causa: Richiamo');
+      expect(AppStrings.historyCauses({ErrorCause.recall}), 'Causa: Richiamo');
     });
 
-    test('le cause di tutte le voci sono diverse', () {
+    test('più cause hanno i nomi separati da una virgola', () {
+      expect(
+        AppStrings.historyCauses({ErrorCause.recall, ErrorCause.memo}),
+        'Cause: ${AppStrings.reviewCause(ErrorCause.memo)}, '
+        '${AppStrings.reviewCause(ErrorCause.recall)}',
+      );
+      expect(
+        AppStrings.historyCauses(ErrorCause.values.toSet()),
+        startsWith('Cause: '),
+      );
+    });
+
+    test("i nomi seguono l'ordine delle cause, non quello di scelta", () {
+      expect(
+        AppStrings.historyCauses({
+          ErrorCause.wrongSetup,
+          ErrorCause.memo,
+          ErrorCause.recall,
+        }),
+        AppStrings.historyCauses({
+          ErrorCause.memo,
+          ErrorCause.recall,
+          ErrorCause.wrongSetup,
+        }),
+      );
+    });
+
+    test('le cause di tutte le voci con una causa sola sono diverse', () {
       final texts = {
-        for (final cause in ErrorCause.values) AppStrings.historyCause(cause),
+        for (final cause in ErrorCause.values)
+          AppStrings.historyCauses({cause}),
       };
 
       expect(texts, hasLength(ErrorCause.values.length));
@@ -57,7 +85,7 @@ void main() {
         AppStrings.reviewNoteLabel,
         AppStrings.reviewNoteHint,
         AppStrings.reviewNoteCauseLabel,
-        AppStrings.reviewNoteNoCause,
+        AppStrings.reviewNoteCausesHint,
         AppStrings.reviewNoteSave,
         AppStrings.reviewNoteSaved,
         AppStrings.reviewNoteNotSaved,
@@ -83,12 +111,14 @@ void main() {
         AppStrings.historyTimes('1', '2', '3'),
         for (final outcome in Outcome.values)
           AppStrings.historyTitle(outcome, '1.000'),
-        for (final cause in ErrorCause.values) AppStrings.historyCause(cause),
+        for (final cause in ErrorCause.values)
+          AppStrings.historyCauses({cause}),
+        AppStrings.historyCauses(ErrorCause.values.toSet()),
         AppStrings.reviewNoteTitle,
         AppStrings.reviewNoteLabel,
         AppStrings.reviewNoteHint,
         AppStrings.reviewNoteCauseLabel,
-        AppStrings.reviewNoteNoCause,
+        AppStrings.reviewNoteCausesHint,
         AppStrings.reviewNoteSave,
         AppStrings.reviewNoteSaved,
         AppStrings.reviewNoteNotSaved,

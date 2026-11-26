@@ -541,7 +541,11 @@ void main() {
           Outcome.plusTwo,
         ),
       ];
-      await repository.saveNote(ids[1], note: 'Nota', cause: ErrorCause.memo);
+      await repository.saveNote(
+        ids[1],
+        note: 'Nota',
+        causes: {ErrorCause.memo, ErrorCause.recall},
+      );
 
       final summaries = {
         for (final summary in await repository.loadSummaries())
@@ -576,6 +580,14 @@ void main() {
       await expectLater(repository.loadSummaries(), throwsFormatException);
     });
 
+    test('una causa sconosciuta tra altre non si legge', () async {
+      final (:database, :repository) = await _open();
+      await repository.saveAttempt(_attempt(), Outcome.success);
+      await database.update('attempts', {'user_cause': 'memo,altra'});
+
+      await expectLater(repository.loadSummaries(), throwsFormatException);
+    });
+
     test('dopo la chiusura non si può leggere', () async {
       final repository = await _openRepository();
       await repository.close();
@@ -588,91 +600,155 @@ void main() {
   });
 
   group('note dei tentativi', () {
-    test('un tentativo appena salvato non ha nota né causa', () async {
+    test('un tentativo appena salvato non ha nota né cause', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.success);
 
       final saved = (await repository.loadAttempt(id))!;
 
       expect(saved.note, isEmpty);
-      expect(saved.userCause, isNull);
+      expect(saved.userCauses, isEmpty);
     });
 
-    test('scrive testo e causa, e si ritrovano nel tentativo', () async {
+    test('scrive testo e cause, e si ritrovano nel tentativo', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
 
       final written = await repository.saveNote(
         id,
         note: 'Ho scambiato i setup di L e R',
-        cause: ErrorCause.wrongSetup,
+        causes: {ErrorCause.wrongSetup, ErrorCause.memo},
       );
 
       final saved = (await repository.loadAttempt(id))!;
       expect(written, isTrue);
       expect(saved.note, 'Ho scambiato i setup di L e R');
-      expect(saved.userCause, ErrorCause.wrongSetup);
+      expect(saved.userCauses, {ErrorCause.wrongSetup, ErrorCause.memo});
     });
 
-    test('testo e causa si ritrovano anche nel riepilogo', () async {
+    test('testo e cause si ritrovano anche nel riepilogo', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
 
-      await repository.saveNote(id, note: 'Distratto', cause: ErrorCause.memo);
+      await repository.saveNote(
+        id,
+        note: 'Distratto',
+        causes: {ErrorCause.memo, ErrorCause.recall},
+      );
 
       final summary = (await repository.loadSummaries()).single;
       expect(summary.note, 'Distratto');
-      expect(summary.userCause, ErrorCause.memo);
+      expect(summary.userCauses, {ErrorCause.memo, ErrorCause.recall});
       expect(summary.hasNote, isTrue);
+    });
+
+    test('le cause stanno in una colonna, nell\'ordine di sempre', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      await repository.saveNote(
+        id,
+        note: '',
+        causes: {ErrorCause.wrongSetup, ErrorCause.memo, ErrorCause.recall},
+      );
+
+      expect(await database.query('attempts', columns: ['user_cause']), [
+        {'user_cause': 'memo,recall,wrongSetup'},
+      ]);
     });
 
     test('sostituisce la nota che c\'era', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
-      await repository.saveNote(id, note: 'Prima', cause: ErrorCause.recall);
+      await repository.saveNote(
+        id,
+        note: 'Prima',
+        causes: {ErrorCause.recall, ErrorCause.wrongSetup},
+      );
 
-      await repository.saveNote(id, note: 'Dopo', cause: ErrorCause.memo);
+      await repository.saveNote(id, note: 'Dopo', causes: {ErrorCause.memo});
 
       final saved = (await repository.loadAttempt(id))!;
       expect(saved.note, 'Dopo');
-      expect(saved.userCause, ErrorCause.memo);
+      expect(saved.userCauses, {ErrorCause.memo});
     });
 
-    test('con testo vuoto e senza causa toglie la nota', () async {
-      final repository = await _openRepository();
+    test('con testo vuoto e senza cause toglie la nota', () async {
+      final (:database, :repository) = await _open();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
-      await repository.saveNote(id, note: 'Prima', cause: ErrorCause.recall);
+      await repository.saveNote(
+        id,
+        note: 'Prima',
+        causes: {ErrorCause.recall, ErrorCause.memo},
+      );
 
       final written = await repository.saveNote(id, note: '');
 
       final saved = (await repository.loadAttempt(id))!;
       expect(written, isTrue);
       expect(saved.note, isEmpty);
-      expect(saved.userCause, isNull);
+      expect(saved.userCauses, isEmpty);
       expect((await repository.loadSummaries()).single.hasNote, isFalse);
+      expect(await database.query('attempts', columns: ['user_cause']), [
+        {'user_cause': null},
+      ]);
     });
 
-    test('la causa si può scegliere senza scrivere un testo', () async {
+    test('le cause si possono scegliere senza scrivere un testo', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
 
-      await repository.saveNote(id, note: '', cause: ErrorCause.parityError);
+      await repository.saveNote(
+        id,
+        note: '',
+        causes: {ErrorCause.parityError, ErrorCause.forgottenPieces},
+      );
 
       final saved = (await repository.loadAttempt(id))!;
       expect(saved.note, isEmpty);
-      expect(saved.userCause, ErrorCause.parityError);
+      expect(saved.userCauses, {
+        ErrorCause.parityError,
+        ErrorCause.forgottenPieces,
+      });
     });
 
-    test('ogni causa si ritrova uguale', () async {
+    test('ogni causa, da sola, si ritrova uguale', () async {
       final repository = await _openRepository();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
 
       for (final cause in ErrorCause.values) {
-        await repository.saveNote(id, note: '', cause: cause);
+        await repository.saveNote(id, note: '', causes: {cause});
 
         final saved = (await repository.loadAttempt(id))!;
-        expect(saved.userCause, cause, reason: cause.name);
+        expect(saved.userCauses, {cause}, reason: cause.name);
       }
+    });
+
+    test('tutte e sette le cause insieme si ritrovano uguali', () async {
+      final repository = await _openRepository();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+
+      await repository.saveNote(
+        id,
+        note: '',
+        causes: ErrorCause.values.toSet(),
+      );
+
+      final saved = (await repository.loadAttempt(id))!;
+      expect(saved.userCauses, ErrorCause.values.toSet());
+    });
+
+    test('una causa sola scritta come prima si legge come una causa', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await database.update('attempts', {'user_cause': 'wrongSetup'});
+
+      final saved = (await repository.loadAttempt(id))!;
+
+      expect(saved.userCauses, {ErrorCause.wrongSetup});
+      expect((await repository.loadSummaries()).single.userCauses, {
+        ErrorCause.wrongSetup,
+      });
     });
 
     test('il testo si scrive com\'è, con spazi, accenti e righe', () async {
@@ -704,7 +780,7 @@ void main() {
         Outcome.plusTwo,
       );
 
-      await repository.saveNote(id, note: 'Nota', cause: ErrorCause.recall);
+      await repository.saveNote(id, note: 'Nota', causes: {ErrorCause.recall});
 
       final saved = (await repository.loadAttempt(id))!;
       expect(saved.outcome, Outcome.plusTwo);
@@ -727,6 +803,14 @@ void main() {
       final (:database, :repository) = await _open();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
       await database.update('attempts', {'user_cause': 'altra'});
+
+      await expectLater(repository.loadAttempt(id), throwsFormatException);
+    });
+
+    test('una causa sconosciuta tra altre non si legge', () async {
+      final (:database, :repository) = await _open();
+      final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
+      await database.update('attempts', {'user_cause': 'memo,altra'});
 
       await expectLater(repository.loadAttempt(id), throwsFormatException);
     });
@@ -768,7 +852,11 @@ void main() {
     test('toglie la riga e anche le mosse, con la nota e la causa', () async {
       final (:database, :repository) = await _open();
       final id = await repository.saveAttempt(_attempt(), Outcome.dnf);
-      await repository.saveNote(id, note: 'Nota', cause: ErrorCause.recall);
+      await repository.saveNote(
+        id,
+        note: 'Nota',
+        causes: {ErrorCause.recall, ErrorCause.memo},
+      );
 
       await repository.deleteAttempt(id);
 
@@ -784,7 +872,11 @@ void main() {
         _attempt(moves: moves),
         Outcome.plusTwo,
       );
-      await repository.saveNote(second, note: 'Resta', cause: ErrorCause.memo);
+      await repository.saveNote(
+        second,
+        note: 'Resta',
+        causes: {ErrorCause.memo, ErrorCause.recall},
+      );
 
       await repository.deleteAttempt(first);
 
@@ -792,7 +884,7 @@ void main() {
       expect(saved.outcome, Outcome.plusTwo);
       expect(saved.attempt.moves, moves);
       expect(saved.note, 'Resta');
-      expect(saved.userCause, ErrorCause.memo);
+      expect(saved.userCauses, {ErrorCause.memo, ErrorCause.recall});
       expect(await _count(database, 'attempts'), 1);
       expect(await _count(database, 'attempt_moves'), 3);
     });

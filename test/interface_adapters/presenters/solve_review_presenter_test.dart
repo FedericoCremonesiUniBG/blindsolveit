@@ -63,14 +63,14 @@ Attempt _attemptOf(
 SavedAttempt _saved(
   Attempt attempt, {
   String note = '',
-  ErrorCause? userCause,
+  Set<ErrorCause> userCauses = const {},
 }) => SavedAttempt(
   id: 7,
   savedAt: _savedAt,
   attempt: attempt,
   outcome: const AttemptEvaluator().evaluate(attempt).outcome,
   note: note,
-  userCause: userCause,
+  userCauses: userCauses,
 );
 
 /// Un blocco eseguito dall'utente: che cosa è, la sua lettera (null per la
@@ -169,7 +169,7 @@ void main() {
       final saved = _saved(
         attemptOf(_stream(blocks)),
         note: 'Tutto liscio',
-        userCause: ErrorCause.recall,
+        userCauses: {ErrorCause.recall, ErrorCause.memo},
       );
 
       final review = presenter.review(saved);
@@ -179,14 +179,14 @@ void main() {
       expect(review.result, saved.result);
       expect(review.result.outcome, Outcome.success);
       expect(review.note, 'Tutto liscio');
-      expect(review.userCause, ErrorCause.recall);
+      expect(review.userCauses, {ErrorCause.recall, ErrorCause.memo});
     });
 
-    test('senza nota il testo è vuoto e la causa non c\'è', () {
+    test('senza nota il testo è vuoto e le cause non ci sono', () {
       final review = presenter.review(_saved(attemptOf(_stream(blocks))));
 
       expect(review.note, isEmpty);
-      expect(review.userCause, isNull);
+      expect(review.userCauses, isEmpty);
     });
 
     test('ogni mossa ha posto, notazione e tempo dalla prima', () {

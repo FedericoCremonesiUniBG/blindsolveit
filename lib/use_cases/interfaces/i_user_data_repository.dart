@@ -50,15 +50,20 @@ abstract interface class IUserDataRepository {
   /// l'id del riepilogo. Se non c'è nessun tentativo l'elenco è vuoto.
   Future<List<AttemptSummary>> loadSummaries();
 
-  /// Scrive la nota del tentativo con l'[id]: il testo libero [note] e, se
-  /// l'utente l'ha scelta, la [cause] che ritiene più adatta.
+  /// Scrive la nota del tentativo con l'[id]: il testo libero [note] e le
+  /// [causes] che l'utente ritiene più adatte, nessuna, una o più.
   ///
-  /// Sostituisce la nota che c'era: per toglierla basta dare [note] vuota e
-  /// [cause] `null`. Il testo si scrive com'è, senza tagliare gli spazi.
+  /// Sostituisce la nota e le cause che c'erano: per toglierle basta dare
+  /// [note] vuota e nessuna causa. Il testo si scrive com'è, senza tagliare
+  /// gli spazi.
   ///
   /// Dà `true` se il tentativo esiste e la nota è stata scritta, `false` se
   /// non esiste nessun tentativo con quell'id.
-  Future<bool> saveNote(int id, {required String note, ErrorCause? cause});
+  Future<bool> saveNote(
+    int id, {
+    required String note,
+    Set<ErrorCause> causes = const {},
+  });
 
   /// Toglie dal deposito il tentativo con l'[id], con le sue mosse, la sua
   /// nota e la sua causa. Non si può annullare.

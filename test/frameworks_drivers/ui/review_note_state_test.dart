@@ -6,7 +6,7 @@ import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/frameworks_drivers/ui/review_note_state.dart';
 
 /// Una chiamata a `saveNote`.
-typedef _Call = ({int id, String note, ErrorCause? cause});
+typedef _Call = ({int id, String note, Set<ErrorCause> causes});
 
 void main() {
   late List<_Call> calls;
@@ -26,9 +26,9 @@ void main() {
   Future<bool> saveNote(
     int id, {
     required String note,
-    ErrorCause? cause,
+    required Set<ErrorCause> causes,
   }) async {
-    calls.add((id: id, note: note, cause: cause));
+    calls.add((id: id, note: note, causes: causes));
     await gate?.future;
     final error = failure;
     if (error != null) {
@@ -39,14 +39,14 @@ void main() {
 
   ReviewNoteState create({
     String note = '',
-    ErrorCause? cause,
+    Set<ErrorCause> causes = const {},
     bool canHaveCause = true,
     bool disposeAtEnd = true,
   }) {
     final state = ReviewNoteState(
       attemptId: 7,
       note: note,
-      cause: cause,
+      causes: causes,
       canHaveCause: canHaveCause,
       saveNote: saveNote,
     );
@@ -70,24 +70,41 @@ void main() {
   }
 
   group('ReviewNoteState: partenza', () {
-    test("senza nota il testo è vuoto e non c'è causa", () {
+    test('senza nota il testo è vuoto e non ci sono cause', () {
       final state = create();
 
       expect(state.text.text, isEmpty);
-      expect(state.cause, isNull);
+      expect(state.causes, isEmpty);
       expect(state.changed, isFalse);
       expect(state.canSave, isFalse);
       expect(state.saving, isFalse);
       expect(state.status, NoteSaveStatus.none);
     });
 
-    test('parte dalla nota e dalla causa salvate', () {
-      final state = create(note: 'Mi sono confuso', cause: ErrorCause.recall);
+    test('parte dalla nota e dalle cause salvate', () {
+      final state = create(
+        note: 'Mi sono confuso',
+        causes: {ErrorCause.recall, ErrorCause.memo},
+      );
 
       expect(state.text.text, 'Mi sono confuso');
-      expect(state.cause, ErrorCause.recall);
+      expect(state.causes, {ErrorCause.recall, ErrorCause.memo});
+      expect(state.isChosen(ErrorCause.recall), isTrue);
+      expect(state.isChosen(ErrorCause.memo), isTrue);
+      expect(state.isChosen(ErrorCause.wrongSetup), isFalse);
       expect(state.changed, isFalse);
       expect(state.canSave, isFalse);
+    });
+
+    test('le cause date non si cambiano da fuori', () {
+      final given = {ErrorCause.recall};
+      final state = create(causes: given);
+
+      given.add(ErrorCause.memo);
+      state.causes.add(ErrorCause.wrongSetup);
+
+      expect(state.causes, {ErrorCause.recall});
+      expect(state.changed, isFalse);
     });
 
     test("conosce l'id della solve", () {
@@ -111,47 +128,106 @@ void main() {
       final state = create();
       final notifications = countNotifications(state);
 
-      state.chooseCause(ErrorCause.wrongSetup);
+      state.setCause(ErrorCause.wrongSetup, chosen: true);
 
-      expect(state.cause, ErrorCause.wrongSetup);
+      expect(state.causes, {ErrorCause.wrongSetup});
+      expect(state.isChosen(ErrorCause.wrongSetup), isTrue);
       expect(state.changed, isTrue);
       expect(notifications.count(), 1);
     });
 
-    test('togliere la causa scelta lo accende', () {
-      final state = create(cause: ErrorCause.recall);
+    test('si possono scegliere più cause, una dopo l\'altra', () {
+      final state = create();
 
-      state.chooseCause(null);
+      state.setCause(ErrorCause.recall, chosen: true);
+      state.setCause(ErrorCause.memo, chosen: true);
+      state.setCause(ErrorCause.parityError, chosen: true);
 
-      expect(state.cause, isNull);
+      expect(state.causes, {
+        ErrorCause.recall,
+        ErrorCause.memo,
+        ErrorCause.parityError,
+      });
+    });
+
+    test('togliere una causa scelta lo accende e lascia le altre', () {
+      final state = create(causes: {ErrorCause.recall, ErrorCause.memo});
+
+      state.setCause(ErrorCause.recall, chosen: false);
+
+      expect(state.causes, {ErrorCause.memo});
       expect(state.changed, isTrue);
     });
 
-    test('tornare al testo e alla causa di partenza lo spegne', () {
-      final state = create(note: 'Uguale', cause: ErrorCause.memo);
+    test('togliere tutte le cause lo accende', () {
+      final state = create(causes: {ErrorCause.recall});
+
+      state.setCause(ErrorCause.recall, chosen: false);
+
+      expect(state.causes, isEmpty);
+      expect(state.changed, isTrue);
+    });
+
+    test('scegliere una causa già scelta, o togliere una no, è inutile', () {
+      final state = create(causes: {ErrorCause.memo});
+      final notifications = countNotifications(state);
+
+      state.setCause(ErrorCause.memo, chosen: true);
+      state.setCause(ErrorCause.recall, chosen: false);
+
+      expect(state.causes, {ErrorCause.memo});
+      expect(state.changed, isFalse);
+      expect(notifications.count(), 0);
+    });
+
+    test('tornare al testo e alle cause di partenza lo spegne', () {
+      final state = create(
+        note: 'Uguale',
+        causes: {ErrorCause.memo, ErrorCause.recall},
+      );
       write(state, 'Diverso');
-      state.chooseCause(ErrorCause.recall);
+      state.setCause(ErrorCause.recall, chosen: false);
+      state.setCause(ErrorCause.wrongSetup, chosen: true);
 
       write(state, 'Uguale');
       expect(state.changed, isTrue);
-      state.chooseCause(ErrorCause.memo);
+      state.setCause(ErrorCause.wrongSetup, chosen: false);
+      expect(state.changed, isTrue);
+      state.setCause(ErrorCause.recall, chosen: true);
 
       expect(state.changed, isFalse);
       expect(state.canSave, isFalse);
     });
+
+    test('lo stesso numero di cause ma diverse conta come cambiato', () {
+      final state = create(causes: {ErrorCause.memo, ErrorCause.recall});
+
+      state.setCause(ErrorCause.recall, chosen: false);
+      state.setCause(ErrorCause.wrongSetup, chosen: true);
+
+      expect(state.causes, hasLength(2));
+      expect(state.changed, isTrue);
+    });
   });
 
   group('ReviewNoteState: salvataggio', () {
-    test('scrive la solve, il testo e la causa', () async {
+    test('scrive la solve, il testo e le cause', () async {
       final state = create();
       write(state, 'Parità dimenticata');
-      state.chooseCause(ErrorCause.parityError);
+      state.setCause(ErrorCause.parityError, chosen: true);
+      state.setCause(ErrorCause.forgottenPieces, chosen: true);
 
       await state.save();
 
-      expect(calls, [
-        (id: 7, note: 'Parità dimenticata', cause: ErrorCause.parityError),
-      ]);
+      // Un insieme non è uguale a un altro per identità: si confrontano i
+      // campi uno per uno, non il record intero.
+      expect(calls, hasLength(1));
+      expect(calls.single.id, 7);
+      expect(calls.single.note, 'Parità dimenticata');
+      expect(calls.single.causes, {
+        ErrorCause.parityError,
+        ErrorCause.forgottenPieces,
+      });
     });
 
     test("il testo si scrive com'è, senza tagliare gli spazi", () async {
@@ -220,20 +296,40 @@ void main() {
       write(state, 'Prima');
       await state.save();
 
-      state.chooseCause(ErrorCause.memo);
+      state.setCause(ErrorCause.memo, chosen: true);
 
       expect(state.status, NoteSaveStatus.none);
     });
 
-    test('un testo vuoto senza causa toglie la nota', () async {
-      final state = create(note: 'Da togliere', cause: ErrorCause.memo);
+    test(
+      'dopo il salvataggio le cause scritte sono quelle da cui si parte',
+      () async {
+        final state = create();
+        state.setCause(ErrorCause.memo, chosen: true);
+        state.setCause(ErrorCause.recall, chosen: true);
+        await state.save();
+
+        expect(state.changed, isFalse);
+        state.setCause(ErrorCause.recall, chosen: false);
+        expect(state.changed, isTrue);
+        state.setCause(ErrorCause.recall, chosen: true);
+        expect(state.changed, isFalse);
+      },
+    );
+
+    test('un testo vuoto senza cause toglie la nota', () async {
+      final state = create(
+        note: 'Da togliere',
+        causes: {ErrorCause.memo, ErrorCause.recall},
+      );
       write(state, '');
-      state.chooseCause(null);
+      state.setCause(ErrorCause.memo, chosen: false);
+      state.setCause(ErrorCause.recall, chosen: false);
 
       await state.save();
 
       expect(calls.single.note, isEmpty);
-      expect(calls.single.cause, isNull);
+      expect(calls.single.causes, isEmpty);
     });
 
     test('mentre scrive non si può salvare né salvare ancora', () async {
@@ -268,6 +364,22 @@ void main() {
       expect(state.changed, isTrue);
       expect(state.canSave, isTrue);
     });
+
+    test('le cause scelte mentre salva restano da salvare', () async {
+      gate = Completer<void>();
+      final state = create();
+      state.setCause(ErrorCause.memo, chosen: true);
+      final saving = state.save();
+
+      state.setCause(ErrorCause.recall, chosen: true);
+      gate!.complete();
+      await saving;
+
+      expect(calls.single.causes, {ErrorCause.memo});
+      expect(state.causes, {ErrorCause.memo, ErrorCause.recall});
+      expect(state.changed, isTrue);
+      expect(state.canSave, isTrue);
+    });
   });
 
   group('ReviewNoteState: errori', () {
@@ -275,13 +387,14 @@ void main() {
       result = false;
       final state = create();
       write(state, 'Non deve perdersi');
-      state.chooseCause(ErrorCause.recall);
+      state.setCause(ErrorCause.recall, chosen: true);
+      state.setCause(ErrorCause.memo, chosen: true);
 
       await state.save();
 
       expect(state.status, NoteSaveStatus.failed);
       expect(state.text.text, 'Non deve perdersi');
-      expect(state.cause, ErrorCause.recall);
+      expect(state.causes, {ErrorCause.recall, ErrorCause.memo});
       expect(state.changed, isTrue);
       expect(state.canSave, isTrue);
       expect(state.saving, isFalse);
@@ -326,16 +439,17 @@ void main() {
     });
   });
 
-  group('ReviewNoteState: solve senza causa', () {
-    test("la causa già salvata si ignora e non c'è niente da salvare", () {
+  group('ReviewNoteState: solve senza cause', () {
+    test('le cause già salvate si ignorano e non c\'è niente da salvare', () {
       final state = create(
         note: 'Riuscita',
-        cause: ErrorCause.recall,
+        causes: {ErrorCause.recall, ErrorCause.memo},
         canHaveCause: false,
       );
 
       expect(state.canHaveCause, isFalse);
-      expect(state.cause, isNull);
+      expect(state.causes, isEmpty);
+      expect(state.isChosen(ErrorCause.recall), isFalse);
       expect(state.changed, isFalse);
       expect(state.canSave, isFalse);
     });
@@ -344,17 +458,17 @@ void main() {
       final state = create(canHaveCause: false);
       final notifications = countNotifications(state);
 
-      state.chooseCause(ErrorCause.memo);
+      state.setCause(ErrorCause.memo, chosen: true);
 
-      expect(state.cause, isNull);
+      expect(state.causes, isEmpty);
       expect(state.changed, isFalse);
       expect(notifications.count(), 0);
     });
 
-    test('salvando il testo la causa vecchia si toglie', () async {
+    test('salvando il testo le cause vecchie si tolgono', () async {
       final state = create(
         note: 'Riuscita',
-        cause: ErrorCause.recall,
+        causes: {ErrorCause.recall},
         canHaveCause: false,
       );
       write(state, 'Riuscita bene');
@@ -362,16 +476,16 @@ void main() {
       await state.save();
 
       expect(calls.single.note, 'Riuscita bene');
-      expect(calls.single.cause, isNull);
+      expect(calls.single.causes, isEmpty);
     });
 
-    test('con la causa possibile, la causa si salva', () async {
-      final state = create(cause: ErrorCause.recall);
+    test('con le cause possibili, le cause si salvano', () async {
+      final state = create(causes: {ErrorCause.recall, ErrorCause.memo});
       write(state, 'Un testo');
 
       await state.save();
 
-      expect(calls.single.cause, ErrorCause.recall);
+      expect(calls.single.causes, {ErrorCause.recall, ErrorCause.memo});
     });
   });
 }

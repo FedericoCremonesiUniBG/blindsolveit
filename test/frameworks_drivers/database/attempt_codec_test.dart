@@ -240,4 +240,84 @@ void main() {
       }
     });
   });
+
+  group('cause scelte dall\'utente', () {
+    test('senza cause il testo non c\'è', () {
+      expect(AttemptCodec.encodeCauses(const {}), isNull);
+    });
+
+    test('una causa sola si scrive come il suo nome', () {
+      expect(AttemptCodec.encodeCauses({ErrorCause.recall}), 'recall');
+    });
+
+    test('più cause si scrivono separate da una virgola', () {
+      expect(
+        AttemptCodec.encodeCauses({ErrorCause.recall, ErrorCause.memo}),
+        'memo,recall',
+      );
+    });
+
+    test('l\'ordine è quello dell\'enumerazione, non quello di scelta', () {
+      final reversed = {for (final cause in ErrorCause.values.reversed) cause};
+
+      expect(
+        AttemptCodec.encodeCauses(reversed),
+        ErrorCause.values.map(AttemptCodec.encodeCause).join(','),
+      );
+      expect(
+        AttemptCodec.encodeCauses({ErrorCause.wrongSetup, ErrorCause.memo}),
+        AttemptCodec.encodeCauses({ErrorCause.memo, ErrorCause.wrongSetup}),
+      );
+    });
+
+    test('le sette cause insieme si rileggono uguali', () {
+      final all = ErrorCause.values.toSet();
+      final text = AttemptCodec.encodeCauses(all);
+
+      expect(AttemptCodec.decodeCauses(text), all);
+    });
+
+    test('ogni insieme di cause si rilegge uguale', () {
+      const values = ErrorCause.values;
+      for (var mask = 1; mask < 1 << values.length; mask++) {
+        final causes = {
+          for (var i = 0; i < values.length; i++)
+            if (mask & (1 << i) != 0) values[i],
+        };
+        final text = AttemptCodec.encodeCauses(causes);
+
+        expect(AttemptCodec.decodeCauses(text), causes, reason: '$text');
+      }
+    });
+
+    test('senza testo o con testo vuoto le cause non ci sono', () {
+      expect(AttemptCodec.decodeCauses(null), isEmpty);
+      expect(AttemptCodec.decodeCauses(''), isEmpty);
+    });
+
+    test('un nome solo, come lo scriveva la versione con una causa', () {
+      expect(AttemptCodec.decodeCauses('parityError'), {
+        ErrorCause.parityError,
+      });
+    });
+
+    test('un nome sconosciuto, o una virgola in più, non si legge', () {
+      const invalid = [
+        'altra',
+        'memo,altra',
+        'memo,',
+        ',memo',
+        'memo,,recall',
+        'memo, recall',
+        'Memo',
+      ];
+      for (final text in invalid) {
+        expect(
+          () => AttemptCodec.decodeCauses(text),
+          throwsFormatException,
+          reason: '"$text"',
+        );
+      }
+    });
+  });
 }

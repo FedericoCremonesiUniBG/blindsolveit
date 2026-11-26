@@ -182,7 +182,7 @@ class FakeUserDataRepository implements IUserDataRepository {
   Future<bool> saveNote(
     int id, {
     required String note,
-    ErrorCause? cause,
+    Set<ErrorCause> causes = const {},
   }) async {
     noteCalls++;
     final gate = noteGate;
@@ -202,7 +202,7 @@ class FakeUserDataRepository implements IUserDataRepository {
           attempt: item.attempt,
           outcome: item.outcome,
           note: note,
-          userCause: cause,
+          userCauses: causes,
         );
         return true;
       }
@@ -290,7 +290,7 @@ class FakeUserDataRepository implements IUserDataRepository {
             attempt: item.attempt,
             outcome: item.outcome,
             note: item.note,
-            userCause: item.userCause,
+            userCauses: item.userCauses,
           ),
         );
         added++;

@@ -50,10 +50,10 @@ import 'package:blindsolveit/interface_adapters/presenters/solve_review_state.da
 /// (per condividerla) e uno la elimina dal deposito, dopo una conferma, e
 /// chiude la schermata. Sotto lo scramble i pulsanti di [ReviewSectionSelector]
 /// scelgono quale sezione vedere; si parte dalla prima. Nella sezione
-/// dell'esito, subito sotto il titolo, c'è la causa che l'utente ritiene più
-/// adatta ([ReviewCauseField], non per una solve riuscita) e in fondo la sua
-/// nota ([ReviewNoteEditor]). Nota e eliminazione sono le sole cose che la
-/// schermata scrive nel deposito.
+/// dell'esito, subito sotto il titolo, ci sono le cause che l'utente ritiene
+/// più adatte, anche più di una ([ReviewCauseField], non per una solve
+/// riuscita), e in fondo la sua nota ([ReviewNoteEditor]). Nota e eliminazione
+/// sono le sole cose che la schermata scrive nel deposito.
 ///
 /// Non ha collegamenti ad altre sezioni dell'app: si apre sopra quella da cui
 /// viene (lo storico o il risultato di un tentativo) e per tornare bisogna
@@ -122,10 +122,10 @@ class _ReviewViewState extends ConsumerState<_ReviewView> {
     _note = ReviewNoteState(
       attemptId: widget.saved.id,
       note: _review.note,
-      cause: _review.userCause,
+      causes: _review.userCauses,
       canHaveCause: _review.result.outcome != Outcome.success,
-      saveNote: (id, {required note, cause}) =>
-          ref.read(saveNoteProvider)(id, note: note, cause: cause),
+      saveNote: (id, {required note, required causes}) =>
+          ref.read(saveNoteProvider)(id, note: note, causes: causes),
     );
     // Le sezioni che la solve ha: senza mosse (una solve mai cominciata) o
     // senza lettere (nessuna analisi) quella sezione manca.

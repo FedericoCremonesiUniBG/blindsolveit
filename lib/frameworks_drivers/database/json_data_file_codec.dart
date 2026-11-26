@@ -7,6 +7,7 @@ import 'package:blindsolveit/entities/data_package.dart';
 import 'package:blindsolveit/entities/outcome.dart';
 import 'package:blindsolveit/entities/saved_attempt.dart';
 import 'package:blindsolveit/entities/setup_moves_data.dart';
+import 'package:blindsolveit/entities/solve_diagnosis.dart';
 import 'package:blindsolveit/entities/timed_move.dart';
 import 'package:blindsolveit/entities/user_preferences.dart';
 import 'package:blindsolveit/frameworks_drivers/database/attempt_codec.dart';
@@ -39,8 +40,11 @@ import 'package:blindsolveit/use_cases/interfaces/i_data_file_codec.dart';
 /// - **Solve:** `solves`, un oggetto per solve con l'istante di salvataggio
 ///   (`savedAt`, millisecondi dal 1970 in UTC), lo scramble, le preferenze,
 ///   i tre istanti (`memoStartedAt`, `executionStartedAt`, `endedAt`),
-///   l'`outcome`, la `note` e la `cause` e le mosse (`moves`, un testo con
-///   `mossa@istante` separate da uno spazio, per esempio `R@2000 U'@2100`).
+///   l'`outcome`, la `note`, le `causes` scelte dall'utente (un elenco di
+///   nomi di cause, vuoto se non ne ha scelte; i file scritti prima della card
+///   #85 hanno `cause`, una sola o nulla, e si leggono ancora) e le mosse
+///   (`moves`, un testo con `mossa@istante` separate da uno spazio, per
+///   esempio `R@2000 U'@2100`).
 ///   Le setup moves e gli algoritmi, uguali per quasi tutte le solve, stanno
 ///   una volta sola in `setupMovesSets` e ogni solve rimanda al suo insieme
 ///   con l'indice `setupMoves` (`null` per le solve fatte prima che si
@@ -157,7 +161,6 @@ class JsonDataFileCodec implements IDataFileCodec {
   ) {
     final attempt = solve.attempt;
     final preferences = attempt.preferences;
-    final cause = solve.userCause;
     return {
       'savedAt': solve.savedAt.toUtc().millisecondsSinceEpoch,
       'scramble': AttemptCodec.encodeMoves(attempt.scramble),
@@ -170,7 +173,10 @@ class JsonDataFileCodec implements IDataFileCodec {
       'endedAt': attempt.endedAt,
       'outcome': solve.outcome.name,
       'note': solve.note,
-      'cause': cause == null ? null : AttemptCodec.encodeCause(cause),
+      'causes': [
+        for (final cause in ErrorCause.values)
+          if (solve.userCauses.contains(cause)) AttemptCodec.encodeCause(cause),
+      ],
       'moves': [
         for (final timed in attempt.moves)
           '${AttemptCodec.encodeMove(timed.move)}@${timed.timestamp}',
@@ -204,7 +210,7 @@ class JsonDataFileCodec implements IDataFileCodec {
       throw FormatException('Setup moves inesistenti: $setupIndex');
     }
     final timedMoves = _decodeTimedMoves(_string(map, 'moves'));
-    final cause = _stringOrNull(map, 'cause');
+    final causes = _decodeCauses(map);
     // I costruttori delle entità rifiutano i dati incoerenti con un
     // ArgumentError: per chi legge un file è un file non valido.
     try {
@@ -231,11 +237,28 @@ class JsonDataFileCodec implements IDataFileCodec {
         ),
         outcome: _decodeOutcome(_string(map, 'outcome')),
         note: _string(map, 'note'),
-        userCause: cause == null ? null : AttemptCodec.decodeCause(cause),
+        userCauses: causes,
       );
     } on ArgumentError catch (error) {
       throw FormatException('Solve non coerente: ${error.message}');
     }
+  }
+
+  /// Le cause scelte dall'utente: l'elenco `causes` o, nei file scritti prima
+  /// che se ne potessero scegliere più d'una, la sola `cause` (nulla o
+  /// assente se non ne aveva scelta nessuna).
+  static Set<ErrorCause> _decodeCauses(Map<String, Object?> map) {
+    if (map.containsKey('causes')) {
+      return {
+        for (final item in _list(map['causes'], 'causes'))
+          if (item is String)
+            AttemptCodec.decodeCause(item)
+          else
+            throw const FormatException('Dato non valido: voce di "causes"'),
+      };
+    }
+    final cause = _stringOrNull(map, 'cause');
+    return cause == null ? const {} : {AttemptCodec.decodeCause(cause)};
   }
 
   static Outcome _decodeOutcome(String name) {

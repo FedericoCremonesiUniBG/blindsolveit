@@ -130,14 +130,17 @@ void main() {
       expect(OverviewExample.dnfSolve.officialExtra, isNull);
     });
 
-    test('solo il DNF ha la causa e la nota', () {
-      expect(OverviewExample.dnfSolve.cause, ErrorCause.recall);
+    test('solo il DNF ha le cause, più di una, e la nota', () {
+      expect(OverviewExample.dnfSolve.causes, {
+        ErrorCause.memo,
+        ErrorCause.recall,
+      });
       expect(OverviewExample.dnfSolve.note, isNotEmpty);
       for (final solve in [
         OverviewExample.successSolve,
         OverviewExample.plusTwoSolve,
       ]) {
-        expect(solve.cause, isNull);
+        expect(solve.causes, isEmpty);
         expect(solve.note, isEmpty);
       }
     });

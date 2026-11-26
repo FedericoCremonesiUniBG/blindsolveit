@@ -14,15 +14,17 @@ const _result = AttemptResult(
 );
 
 /// Un riepilogo di prova, salvato il 12/11/2026 alle 10:00 UTC. Con [note] e
-/// [userCause] si cambia la nota.
-AttemptSummary _summary({String note = '', ErrorCause? userCause}) =>
-    AttemptSummary(
-      id: 3,
-      savedAt: DateTime.utc(2026, 11, 12, 10),
-      result: _result,
-      note: note,
-      userCause: userCause,
-    );
+/// [userCauses] si cambia la nota.
+AttemptSummary _summary({
+  String note = '',
+  Set<ErrorCause> userCauses = const {},
+}) => AttemptSummary(
+  id: 3,
+  savedAt: DateTime.utc(2026, 11, 12, 10),
+  result: _result,
+  note: note,
+  userCauses: userCauses,
+);
 
 void main() {
   group('AttemptSummary', () {
@@ -34,11 +36,11 @@ void main() {
       expect(summary.result, _result);
     });
 
-    test('senza nota il testo è vuoto e la causa non c\'è', () {
+    test('senza nota il testo è vuoto e le cause non ci sono', () {
       final summary = _summary();
 
       expect(summary.note, isEmpty);
-      expect(summary.userCause, isNull);
+      expect(summary.userCauses, isEmpty);
     });
 
     test('hasNote è falso senza testo e senza causa', () {
@@ -49,13 +51,35 @@ void main() {
       expect(_summary(note: 'Da rifare').hasNote, isTrue);
     });
 
-    test('hasNote è vero con la sola causa', () {
-      expect(_summary(userCause: ErrorCause.memo).hasNote, isTrue);
+    test('hasNote è vero con le sole cause', () {
+      expect(_summary(userCauses: {ErrorCause.memo}).hasNote, isTrue);
+      expect(
+        _summary(userCauses: {ErrorCause.memo, ErrorCause.recall}).hasNote,
+        isTrue,
+      );
     });
 
     test('due riepiloghi con gli stessi dati sono uguali', () {
-      final first = _summary(note: 'Da rifare', userCause: ErrorCause.recall);
-      final second = _summary(note: 'Da rifare', userCause: ErrorCause.recall);
+      final first = _summary(
+        note: 'Da rifare',
+        userCauses: {ErrorCause.recall},
+      );
+      final second = _summary(
+        note: 'Da rifare',
+        userCauses: {ErrorCause.recall},
+      );
+
+      expect(first, second);
+      expect(first.hashCode, second.hashCode);
+    });
+
+    test('le stesse cause in un altro ordine danno riepiloghi uguali', () {
+      final first = _summary(
+        userCauses: {ErrorCause.memo, ErrorCause.recall, ErrorCause.wrongSetup},
+      );
+      final second = _summary(
+        userCauses: {ErrorCause.wrongSetup, ErrorCause.memo, ErrorCause.recall},
+      );
 
       expect(first, second);
       expect(first.hashCode, second.hashCode);
@@ -67,7 +91,15 @@ void main() {
       expect(base, isNot(_summary(note: 'Altra nota')));
       expect(
         base,
-        isNot(_summary(note: 'Da rifare', userCause: ErrorCause.memo)),
+        isNot(_summary(note: 'Da rifare', userCauses: {ErrorCause.memo})),
+      );
+      expect(
+        _summary(userCauses: {ErrorCause.memo}),
+        isNot(_summary(userCauses: {ErrorCause.memo, ErrorCause.recall})),
+      );
+      expect(
+        _summary(userCauses: {ErrorCause.memo, ErrorCause.recall}),
+        isNot(_summary(userCauses: {ErrorCause.memo, ErrorCause.wrongSetup})),
       );
       expect(
         base,

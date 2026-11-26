@@ -13,7 +13,7 @@ final class AttemptSummary {
     required this.savedAt,
     required this.result,
     this.note = '',
-    this.userCause,
+    this.userCauses = const {},
   });
 
   /// L'id con cui il deposito ritrova il tentativo.
@@ -28,12 +28,12 @@ final class AttemptSummary {
   /// La nota che l'utente ha scritto sulla solve; vuota se non ne ha scritte.
   final String note;
 
-  /// La causa che l'utente ritiene più adatta, scelta tra tutte e non solo tra
-  /// quelle suggerite dall'app; `null` se non ne ha scelta una.
-  final ErrorCause? userCause;
+  /// Le cause che l'utente ritiene più adatte, scelte tra tutte e non solo tra
+  /// quelle suggerite dall'app: nessuna, una o più. L'ordine non conta.
+  final Set<ErrorCause> userCauses;
 
-  /// Vero se la solve ha una nota o una causa scelta dall'utente.
-  bool get hasNote => note.isNotEmpty || userCause != null;
+  /// Vero se la solve ha una nota o almeno una causa scelta dall'utente.
+  bool get hasNote => note.isNotEmpty || userCauses.isNotEmpty;
 
   @override
   bool operator ==(Object other) =>
@@ -42,13 +42,22 @@ final class AttemptSummary {
       other.savedAt == savedAt &&
       other.result == result &&
       other.note == note &&
-      other.userCause == userCause;
+      _sameCauses(other.userCauses, userCauses);
 
   @override
-  int get hashCode => Object.hash(id, savedAt, result, note, userCause);
+  int get hashCode => Object.hash(
+    id,
+    savedAt,
+    result,
+    note,
+    Object.hashAllUnordered(userCauses),
+  );
 
   @override
   String toString() =>
       'AttemptSummary(#$id, ${result.outcome.name}, ${result.totalTime}'
       '${hasNote ? ', con nota' : ''})';
 }
+
+bool _sameCauses(Set<ErrorCause> a, Set<ErrorCause> b) =>
+    a.length == b.length && a.containsAll(b);
