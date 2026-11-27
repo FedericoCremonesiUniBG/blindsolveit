@@ -62,6 +62,22 @@ else connessione fallita
 end
 deactivate CM
 
+== Batteria (Could) ==
+opt connessione riuscita
+  P ->> CM : richiediBatteria()
+  CM ->> IC : richiediBatteria()
+  IC ->> ID : richiediBatteria()
+  ID ->> Cube : richiesta batteria
+  note right of CM : richiesta una sola volta,\nsubito dopo la connessione\n(insieme a quella dello stato)
+  opt il cubo risponde
+    Cube ->> ID : livello batteria
+    ID ->> IC : batteria(livello)
+    IC ->> CM : batteria(livello)
+    CM ->> P : batteria(livello)
+    P -> UI : mostra batteria
+  end
+end
+
 == Verifica dello stato ==
 opt connessione riuscita
   P -> CM : statoProposto()
@@ -108,15 +124,6 @@ opt l'utente tocca "Cubo risolto" (nessun tentativo in corso)
     IC -> ID : resetStato()
     ID -> Cube : reset
   end
-end
-
-== Batteria (Could) ==
-opt il cubo espone la batteria
-  Cube ->> ID : livello batteria
-  ID ->> IC : batteria(livello)
-  IC ->> CM : batteria(livello)
-  CM ->> P : batteria(livello)
-  P -> UI : mostra batteria
 end
 
 == Disconnessione ==
