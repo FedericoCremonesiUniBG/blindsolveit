@@ -11,7 +11,7 @@ Il progetto segue le regole della Clean Architecture. Ogni strato è una cartell
 - `entities/`: strato 1, il Domain Model.
 - `use_cases/`: strato 2, la logica dell'applicazione. In `interfaces/` le interfacce che questo strato richiede agli strati esterni.
 - `interface_adapters/`: strato 3. In `interfaces/` le interfacce richieste a Frameworks & Drivers, in `presenters/` i ViewModel.
-- `frameworks_drivers/`: strato 4: driver GAN, database, file system, renderer 3D, interfaccia utente. In `app/` il widget dell'app e il collegamento tra interfacce e implementazioni (provider Riverpod).
+- `frameworks_drivers/`: strato 4: driver GAN, database, dispositivo (device/: scambio di file e schermo acceso), renderer 3D, interfaccia utente. In `app/` il widget dell'app e il collegamento tra interfacce e implementazioni (provider Riverpod).
 
 La cartella `test/` ripete la struttura di `lib/`.
 
