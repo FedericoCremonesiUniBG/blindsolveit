@@ -33,3 +33,7 @@ Requisiti: Flutter 3.47.7 (stable), telefono Android con il debug USB attivo.
     flutter pub get
     flutter run
     flutter test
+
+## Licenze
+
+La licenza di BlindSolveIT non è ancora stata scelta. Parte del driver del GAN i4 e di `entities/` è tradotta in Dart da codice con licenza MIT di gan-web-bluetooth e smartcube-web-bluetooth: gli avvisi di copyright originali, l'elenco dei file e le licenze delle librerie usate sono in `THIRD_PARTY_NOTICES.md`.
