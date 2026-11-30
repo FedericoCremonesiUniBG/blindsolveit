@@ -6,7 +6,7 @@ Progetto della tesi di laurea triennale in Ingegneria Informatica, Università d
 
 ## Compatibilità
 
-L'applicazione è stata sviluppat~~~~a e collaudata solo con lo smart cube GAN i4 (protocollo Gen4) e con un telefono Samsung Galaxy S24 con Android 16 (API 36). Con altri modelli di cubo, anche della stessa marca, o con altre versioni di Android il funzionamento non è stato provato e non è garantito. Per usare un altro cubo servirebbe scrivere un nuovo driver in `lib/frameworks_drivers/`. Il progetto contiene solo la parte Android: non esiste una versione per iOS.
+L'applicazione è stata sviluppata e collaudata solo con lo smart cube GAN i4 (protocollo Gen4) e con un telefono Samsung Galaxy S24 con Android 16 (API 36). Con altri modelli di cubo, anche della stessa marca, o con altre versioni di Android il funzionamento non è stato provato e non è garantito. Per usare un altro cubo servirebbe scrivere un nuovo driver in `lib/frameworks_drivers/`. Il progetto contiene solo la parte Android: non esiste una versione per iOS.
 
 ## Architettura
 
