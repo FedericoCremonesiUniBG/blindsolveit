@@ -1,8 +1,12 @@
 # BlindSolveIT
 
-App Android realizzata con Flutter per imparare e allenarsi nel "blind solving" (risoluzione a occhi bendati) del cubo di Rubik. Instaura una connessione a uno "smart cube" di marca GAN, registra le mosse via Bluetooth Low Energy durante la solve e analizza gli errori.
+App Android realizzata con Flutter per imparare e allenarsi nel "blind solving" (risoluzione a occhi bendati) del cubo di Rubik. Instaura una connessione a uno "smart cube" GAN i4, registra le mosse via Bluetooth Low Energy durante la solve e analizza gli errori.
 
 Progetto della tesi di laurea triennale in Ingegneria Informatica, Università degli Studi di Bergamo.
+
+## Compatibilità
+
+L'applicazione è stata sviluppat~~~~a e collaudata solo con lo smart cube GAN i4 (protocollo Gen4) e con un telefono Samsung Galaxy S24 con Android 16 (API 36). Con altri modelli di cubo, anche della stessa marca, o con altre versioni di Android il funzionamento non è stato provato e non è garantito. Per usare un altro cubo servirebbe scrivere un nuovo driver in `lib/frameworks_drivers/`. Il progetto contiene solo la parte Android: non esiste una versione per iOS.
 
 ## Architettura
 
