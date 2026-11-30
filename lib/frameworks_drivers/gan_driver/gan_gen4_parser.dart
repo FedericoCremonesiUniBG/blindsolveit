@@ -27,10 +27,11 @@ const _historyFaceCodes = [1, 5, 3, 0, 4, 2];
 ///
 /// Restituisce una lista vuota per i messaggi non gestiti (giroscopio,
 /// informazioni hardware e altri). Traduzione di `handleStateEvent` di
-/// gan-web-bluetooth e smartcube-web-bluetooth (Andy Fedotov, licenza MIT),
-/// senza la gestione dei numeri di serie e delle mosse perse, che richiede
-/// uno stato e si fa nel connettore. La cronologia delle mosse (`0xD1`) si
-/// legge qui; il formato è stato verificato con un GAN i4 (card #35).
+/// gan-web-bluetooth e smartcube-web-bluetooth (Pau Oliva e Andy Fedotov,
+/// licenza MIT), senza la gestione dei numeri di serie e delle mosse perse,
+/// che richiede uno stato e si fa nel connettore. La cronologia delle mosse
+/// (`0xD1`) si legge qui; il formato è stato verificato con un GAN i4
+/// (card #35).
 List<GanCubeEvent> parseGanGen4Message(Uint8List message) {
   final view = GanMessageView(message);
   final eventType = view.getBitWord(0, 8);
