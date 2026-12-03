@@ -1,0 +1,10 @@
+Copyright (c) 2026 Federico Cremonesi. Tutti i diritti riservati.
+All rights reserved.
+
+BlindSolveIT è il progetto della tesi di laurea triennale in Ingegneria Informatica di Federico Cremonesi, Università degli Studi di Bergamo.
+
+Il codice sorgente e i documenti di questo repository sono pubblicati perché possano essere consultati e valutati. Nessuna licenza è concessa per copiarli, modificarli, ridistribuirli o usarli, in tutto o in parte e anche a fini commerciali, senza il permesso scritto dell'autore. Restano valide le facoltà che le condizioni d'uso di GitHub riconoscono a tutti gli utenti sui repository pubblici (visualizzare il contenuto e farne un fork su GitHub).
+
+Questa licenza non riguarda il codice e i dati di terzi presenti nel repository, che restano sotto le licenze originali riportate in THIRD_PARTY_NOTICES.md e nel file test/fixtures/gan_i4/LICENSE-smartcube-web-bluetooth.txt.
+
+Il software è fornito "così com'è", senza garanzie di alcun tipo, esplicite o implicite. L'autore non risponde di danni derivanti dal suo uso.

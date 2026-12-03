@@ -2,7 +2,7 @@
 
 Questo file riporta le licenze del codice di terzi che BlindSolveIT riusa o traduce. Le licenze MIT chiedono di conservare l'avviso di copyright e il testo del permesso in tutte le copie o parti sostanziali del software: per questo i testi originali sono riportati per intero più sotto.
 
-La licenza con cui verrà rilasciato il codice scritto dall'autore di BlindSolveIT non è ancora stata scelta. Finché non è indicata, quel codice resta coperto dal diritto d'autore e non può essere riutilizzato senza il permesso dell'autore. Il codice di terzi elencato in questo file mantiene invece le licenze originali.
+Il codice scritto dall'autore di BlindSolveIT è rilasciato con tutti i diritti riservati, come indicato nel file `LICENSE`: si può consultare, ma non riutilizzare senza il permesso dell'autore. Il codice di terzi elencato in questo file mantiene invece le licenze originali.
 
 ## Codice tradotto in Dart
 

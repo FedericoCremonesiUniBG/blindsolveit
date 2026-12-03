@@ -26,7 +26,7 @@ Gli import vanno solo verso l'interno: `entities/` non importa nulla del progett
 ## Convenzioni
 
 - Nomi nel codice in inglese; le interfacce hanno il prefisso `I`, come nel diagramma.
-- Commenti e messaggi dei commit in italiano; ogni commit cita la card della board (per esempio `#12`).
+- Commenti e messaggi dei commit in italiano. Il messaggio di un commit che realizza una card ne cita il numero (per esempio `#12`); i commit senza card (documentazione, README, licenze, strumenti e piccole correzioni) non lo citano.
 - Testi dell'interfaccia in italiano, tutti in `frameworks_drivers/ui/app_strings.dart`: nessun testo visibile all'utente è scritto direttamente nei widget, così l'app si può tradurre facilmente in caso di necessità.
 - Formattazione con `dart format`, controllo con `flutter analyze` (regole di `flutter_lints`).
 
@@ -38,6 +38,10 @@ Requisiti: Flutter 3.47.7 (stable), telefono Android con il debug USB attivo.
     flutter run
     flutter test
 
+## Documentazione
+
+La cartella `docs/` contiene i documenti del progetto: in `docs/architettura/requisiti/` i requisiti (`Requisiti_MoSCoW.docx`), in `docs/architettura/diagrammi/` i diagrammi UML (sorgente in `.puml` o `.drawio` e immagine in `.svg`) e in `docs/stato-dell-arte/` il catalogo delle fonti dello stato dell'arte (`Stato_arte.xlsx`).
+
 ## Licenze
 
-La licenza di BlindSolveIT non è ancora stata scelta. Parte del driver del GAN i4 e di `entities/` è tradotta in Dart da codice con licenza MIT di gan-web-bluetooth e smartcube-web-bluetooth: gli avvisi di copyright originali, l'elenco dei file e le licenze delle librerie usate sono in `THIRD_PARTY_NOTICES.md`.
+BlindSolveIT è distribuita con tutti i diritti riservati (si veda `LICENSE`): il codice è consultabile, ma non può essere copiato, modificato né ridistribuito senza il permesso dell'autore. Parte del driver del GAN i4 e di `entities/` è tradotta in Dart da codice con licenza MIT di gan-web-bluetooth e smartcube-web-bluetooth: gli avvisi di copyright originali, l'elenco dei file e le licenze delle librerie usate sono in `THIRD_PARTY_NOTICES.md`.
