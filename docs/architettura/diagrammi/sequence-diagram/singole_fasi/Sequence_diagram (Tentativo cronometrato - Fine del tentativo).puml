@@ -1,0 +1,35 @@
+@startuml Tentativo_5_Fine
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "«interface»\nICube\nConnection" as IC
+participant "Attempt\nEvaluator" as AE
+participant "«interface»\nIUserData\nRepository" as R
+
+[-> P : tocca lo schermo
+P -> SO : terminaTentativo(t)
+activate SO
+SO -> SO : attende le mosse in ritardo
+SO -> IC : smettiDiAscoltare()
+SO -> AE : valuta(CubeState, tempi)
+AE --> SO : esito, tempi
+SO -> R : salvaTentativo(attempt)
+R --> SO : id del tentativo
+SO --> P : risultato(id, esito, tempi)
+deactivate SO
+[<- P : mostra risultato e propone\n"Rivedi la solve"
+opt l'utente sceglie la revisione
+  ref over P, R : Sequence diagram\n(Revisione della solve)
+end
+@enduml

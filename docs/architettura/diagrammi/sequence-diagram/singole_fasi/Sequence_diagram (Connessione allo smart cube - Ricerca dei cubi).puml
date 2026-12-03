@@ -1,0 +1,35 @@
+@startuml Connessione_1_Ricerca
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+[-> P : tocca "Connect"
+[<- P : mostra istruzioni
+P -> CM : cercaCubi()
+activate CM
+CM -> IC : cercaCubi()
+IC -> ID : scansiona()
+ID ->> Cube : scansione BLE
+loop per ogni cubo trovato
+  Cube ->> ID : advertising
+  ID ->> IC : cuboTrovato\n(nome)
+  IC ->> CM : cuboTrovato\n(nome)
+  CM ->> P : cuboTrovato\n(nome)
+  [<- P : aggiorna l'elenco
+end
+deactivate CM
+@enduml

@@ -1,0 +1,36 @@
+@startuml Tentativo_2_Avvio_scramble
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "«interface»\nICube\nConnection" as IC
+participant "MethodConfig\nService" as MC
+participant "CubeCustomization\nService" as CCS
+participant "SetupMoves\nManager" as SMM
+participant "Scramble\nService" as SS
+
+activate SO
+SO -> MC : leggiMetodoESchema()
+MC --> SO : metodo, schema
+SO -> CCS : leggiOrientamento()
+CCS --> SO : orientamento
+SO -> SMM : leggiSetupEAlgoritmi()
+SMM --> SO : setup moves,\nalgoritmi
+SO -> SS : generaScramble()
+SS --> SO : scramble
+SO -> SO : creaAttempt()
+SO -> IC : ascoltaMosse()
+SO --> P : scramble
+deactivate SO
+[<- P : mostra scramble
+@enduml

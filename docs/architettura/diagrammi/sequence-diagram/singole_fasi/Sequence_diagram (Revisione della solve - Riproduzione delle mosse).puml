@@ -1,0 +1,28 @@
+@startuml Revisione_4_Riproduzione
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "«interface»\nIScene3D" as S3D
+
+[<- P : mostra la revisione
+P -> S3D : impostaStato(iniziale)
+loop finché l'utente scorre le mosse
+  [-> P : scorre le mosse
+  P -> S3D : applicaMossa(m)
+  [<- P : evidenzia la mossa e la\nlettera corrispondenti
+  opt punto di una causa (DNF)
+    P -> S3D : evidenzia(pezzi)
+    [<- P : evidenzia la causa nell'elenco
+  end
+end
+@enduml

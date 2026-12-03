@@ -1,0 +1,40 @@
+@startuml Connessione_2_Connessione
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+[-> P : sceglie il cubo
+P -> CM : connetti(cubo)
+activate CM
+CM -> IC : connetti(cubo)
+IC -> ID : connetti(cubo)
+ID -> Cube : connessione GATT
+Cube --> ID : connesso
+ID -> ID : handshake e chiavi
+alt connessione riuscita
+  ID --> IC : connesso
+  IC --> CM : connesso
+  CM --> P : connesso
+  [<- P : mostra "Connesso"
+else connessione fallita
+  ID --> IC : errore
+  IC --> CM : errore
+  CM --> P : errore
+  [<- P : mostra errore e consigli
+end
+deactivate CM
+@enduml

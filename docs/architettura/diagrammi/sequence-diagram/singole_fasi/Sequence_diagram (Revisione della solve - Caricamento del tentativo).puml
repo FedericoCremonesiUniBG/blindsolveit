@@ -1,0 +1,29 @@
+@startuml Revisione_2_Caricamento
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "SolveHistory\nService" as SH
+participant "«interface»\nIUserData\nRepository" as R
+participant "Solve\nAnalyzer" as SA
+
+[-> P : tocca "Rivedi\nla solve"
+P -> SH : rivediSolve(id)
+SH -> R : caricaTentativo(id)
+R --> SH : attempt
+SH -> SA : analizza(attempt)
+activate SA
+ref over SH, SA : analisi del tentativo
+SA --> SH : analisi
+deactivate SA
+SH --> P : analisi, note
+@enduml

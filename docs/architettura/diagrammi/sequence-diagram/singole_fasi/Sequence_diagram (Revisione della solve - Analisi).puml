@@ -1,0 +1,33 @@
+@startuml Revisione_3_Analisi
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "SolveHistory\nService" as SH
+participant "Solve\nAnalyzer" as SA
+participant "Solution\nPlanner" as SP
+
+SH -> SA : analizza(attempt)
+activate SA
+SA -> SA : traduce e divide le mosse
+SA -> SP : sequenzePlausibili(attempt)
+SP -> SP : calcola sequenze valide
+SP --> SA : sequenze plausibili
+SA -> SA : ricostruisce e confronta
+alt esito = +2
+  SA -> SA : trova l'ultima mossa
+else esito = DNF
+  SA -> SA : trova cause compatibili
+end
+note right of SA : Successo: nessun passo in più
+SA --> SH : analisi
+deactivate SA
+@enduml

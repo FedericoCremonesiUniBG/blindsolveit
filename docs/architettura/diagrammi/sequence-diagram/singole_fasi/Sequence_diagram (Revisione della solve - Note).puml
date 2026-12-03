@@ -1,0 +1,26 @@
+@startuml Revisione_5_Note
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "SolveHistory\nService" as SH
+participant "«interface»\nIUserData\nRepository" as R
+
+opt l'utente scrive una nota
+  [-> P : scrive la nota
+  P -> SH : salvaNota(id, nota)
+  SH -> R : aggiornaTentativo(id, nota)
+  R --> SH : ok
+  SH --> P : ok
+  [<- P : conferma il salvataggio
+end
+@enduml

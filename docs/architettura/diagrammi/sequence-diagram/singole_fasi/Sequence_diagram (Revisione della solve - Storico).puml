@@ -1,0 +1,26 @@
+@startuml Revisione_1_Storico
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "SolveHistory\nService" as SH
+participant "«interface»\nIUserData\nRepository" as R
+
+opt ingresso dallo storico
+  [-> P : apre lo storico\ndelle solve
+  P -> SH : elencaSolve()
+  SH -> R : leggiTentativi()
+  R --> SH : tentativi
+  SH --> P : elenco solve
+  [<- P : mostra l'elenco\ndelle solve
+end
+@enduml

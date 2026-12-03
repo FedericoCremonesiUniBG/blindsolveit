@@ -1,0 +1,35 @@
+@startuml Tentativo_4_Memo_esecuzione
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 70
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "«interface»\nICube\nConnection" as IC
+participant "Smart cube" as Cube
+
+SO -> SO : verificaStatoFinale()
+SO -> SO : avviaCronometro()
+SO ->> P : fase MEMO
+[<- P : mostra cronometro
+note over IC, Cube : L'utente memorizza
+Cube <-] : l'utente esegue la prima mossa
+Cube ->> IC : evento mossa
+IC ->> SO : mossa(m, t)
+SO -> SO : inizia esecuzione
+SO ->> P : fase ESECUZIONE
+loop per ogni mossa successiva
+  Cube <-] : l'utente esegue una mossa
+  Cube ->> IC : evento mossa
+  IC ->> SO : mossa(m, t)
+  SO -> SO : registraMossa(m)
+end
+@enduml

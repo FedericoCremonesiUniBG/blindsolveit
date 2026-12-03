@@ -1,0 +1,38 @@
+@startuml Tentativo_1_Avvio_stato
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 60
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "«interface»\nICube\nConnection" as IC
+participant "Smart cube" as Cube
+
+[-> P : tocca "Nuovo\ntentativo"
+P -> SO : avviaTentativo()
+activate SO
+SO -> IC : statoCorrente()
+IC --> SO : stato
+alt stato sconosciuto
+  SO --> P : richiesta: risolvi e conferma
+  [<- P : chiede di risolvere il cubo
+  [-> P : risolve il cubo e\ntocca "Cubo risolto"
+  P -> SO : confermaRisolto()
+  SO -> IC : impostaStato(risolto)
+else stato non risolto
+  SO --> P : richiesta: risolvi il cubo
+  [<- P : chiede di risolvere il cubo
+  Cube <-] : l'utente risolve il cubo
+  Cube ->> IC : mosse
+  IC ->> SO : cuboRisolto()
+end
+deactivate SO
+@enduml

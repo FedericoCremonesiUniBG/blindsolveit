@@ -1,0 +1,31 @@
+@startuml Connessione_3_Stato_richiesta
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+P -> CM : statoProposto()
+activate CM
+CM -> IC : statoProposto()
+IC -> ID : richiediStato()
+ID -> Cube : richiesta stato
+Cube --> ID : stato interno
+ID --> IC : stato interno
+IC --> CM : stato proposto
+CM --> P : stato proposto
+deactivate CM
+[<- P : mostra lo stato e chiede\nse coincide
+@enduml

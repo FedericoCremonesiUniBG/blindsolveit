@@ -1,0 +1,36 @@
+@startuml Connessione_7_Disconnessione
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+opt il cubo si disconnette
+  Cube ->> ID : disconnessione
+  ID ->> IC : disconnesso
+  note right of IC : stato = sconosciuto
+  IC ->> CM : disconnesso
+  alt riconnessione automatica
+    group#808080 #E6E6E6 Could, non realizzata
+      CM -> IC : riconnetti(ultimo cubo)
+      IC --> CM : connesso
+      note right of CM : si ripete la verifica dello stato
+    end
+  else senza riconnessione
+    CM ->> P : disconnesso
+    [<- P : mostra "Connect"
+  end
+end
+@enduml

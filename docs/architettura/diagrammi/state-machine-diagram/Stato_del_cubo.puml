@@ -1,0 +1,24 @@
+@startuml Stato_del_cubo
+hide empty description
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam ArrowFontSize 14
+skinparam roundCorner 14
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam state {
+  BackgroundColor #DCE9F5
+  BorderColor #5B7FA3
+  ArrowColor #444444
+}
+
+state Sconosciuto
+state Noto
+Sconosciuto : le mosse non lo cambiano
+Noto : ogni mossa lo aggiorna
+
+[*] --> Sconosciuto : connessione
+Sconosciuto --> Noto : l’utente conferma lo stato\nproposto dal cubo oppure\nche il cubo è risolto
+Noto --> Sconosciuto : disconnessione\noppure mosse perse\nnon recuperabili\n(più di 16)
+Noto --> Noto : l’utente conferma\nche il cubo è risolto
+@enduml

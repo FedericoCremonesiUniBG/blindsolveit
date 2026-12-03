@@ -1,0 +1,53 @@
+@startuml Stato_del_tentativo
+hide empty description
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam ArrowFontSize 14
+skinparam roundCorner 14
+skinparam nodesep 30
+skinparam ranksep 30
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #5B7FA3
+  FontSize 14
+}
+skinparam state {
+  BackgroundColor #DCE9F5
+  BorderColor #5B7FA3
+  ArrowColor #444444
+}
+
+state "Tentativo in corso" as InCorso {
+  state "Attesa del\ncubo risolto" as Attesa
+  state Scramble
+  state Memo
+  state Esecuzione
+  state Fine
+
+  Attesa --> Scramble : cubo risolto
+  Scramble --> Attesa : scramble non\ncompletabile
+  Scramble --> Memo : scramble\neseguito
+  Memo --> Esecuzione : prima mossa
+  Memo --> Fine : tocco\ndello schermo
+  Esecuzione --> Fine : tocco\ndello schermo
+}
+state Concluso
+state Interrotto
+
+[*] --> Attesa : avvio, cubo non\nrisolto o sconosciuto
+[*] --> Scramble : avvio,\ncubo risolto
+Fine --> Concluso : dopo 1 s:\nvalutazione\ne salvataggio
+InCorso --> Interrotto : interruzione
+state FineConcluso <<end>>
+state FineInterrotto <<end>>
+Concluso --> FineConcluso
+Interrotto --> FineInterrotto
+
+note right of Interrotto
+  disconnessione, stato del
+  cubo sconosciuto, uscita
+  dalla schermata, app in
+  background, scramble
+  non generabile
+end note
+@enduml

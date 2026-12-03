@@ -1,0 +1,110 @@
+@startuml Modello_dei_dati
+hide empty members
+hide circle
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam classAttributeIconSize 0
+skinparam roundCorner 0
+skinparam nodesep 16
+skinparam ranksep 34
+skinparam ArrowFontSize 14
+skinparam class {
+  BackgroundColor #E8F3E6
+  BorderColor #6E8F6A
+  ArrowColor #444444
+}
+skinparam stereotypeCBackgroundColor #E8F3E6
+skinparam ClassStereotypeFontSize 14
+skinparam note {
+  BackgroundColor #FFFFFF
+  BorderColor #6E8F6A
+  FontSize 14
+}
+
+class SavedAttempt {
+  id : int
+  savedAt : DateTime
+  note : String
+}
+class Attempt {
+  scramble : List<Move>
+  memoStartedAt : int
+  executionStartedAt : int?
+  endedAt : int
+}
+class TimedMove {
+  timestamp : int
+}
+class Move {
+  face : Face
+  turn : Turn
+}
+class Outcome <<enumeration>> #FFFFFF {
+  success
+  plusTwo
+  dnf
+}
+class ErrorCause <<enumeration>> #FFFFFF {
+  memo
+  forgottenPieces
+  recall
+  wrongSetup
+  parityError
+  setupExecution
+  algorithmExecution
+}
+class AttemptPreferences
+class UserPreferences
+class Method {
+  name : String
+  edgeBuffer : EdgeSticker
+  edgeTarget : EdgeSticker
+  cornerBuffer : CornerSticker
+  cornerTarget : CornerSticker
+}
+class LetterScheme {
+  name : String
+  letters : List<String>
+}
+class Orientation {
+  top : Face
+  front : Face
+}
+class SetupMovesData
+class SetupAlgorithm
+abstract class WrittenMove {
+  turn : Turn
+}
+note right of WrittenMove
+  sottoclassi:
+  FaceMove, WideMove,
+  SliceMove, RotationMove
+end note
+class WordAssociations
+class LetterPair {
+  first : String
+  second : String
+}
+class CubeState
+
+SavedAttempt *-down- "1" Attempt
+SavedAttempt -left-> "1" Outcome
+SavedAttempt -right-> "0..*" ErrorCause : userCauses
+Attempt *-down- "0..*" TimedMove : moves
+Attempt *-down- "1" AttemptPreferences : preferences
+Attempt .right.> CubeState : scrambledState,\nfinalState
+TimedMove -down-> "1" Move
+AttemptPreferences -down-> Method
+AttemptPreferences -down-> LetterScheme
+AttemptPreferences -down-> Orientation
+AttemptPreferences -down-> "0..1" SetupMovesData : setupMoves
+UserPreferences -down-> Method
+UserPreferences -down-> LetterScheme
+UserPreferences -down-> Orientation
+SetupMovesData *-down- "0..*" SetupAlgorithm
+SetupAlgorithm *-down- "0..*" WrittenMove : moves
+WordAssociations *-down- "0..*" LetterPair : words
+UserPreferences -[hidden]left- AttemptPreferences
+LetterScheme -[hidden]down- SetupMovesData
+Method -[hidden]down- WordAssociations
+@enduml

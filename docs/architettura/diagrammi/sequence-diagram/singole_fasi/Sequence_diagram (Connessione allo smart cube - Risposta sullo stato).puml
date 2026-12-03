@@ -1,0 +1,33 @@
+@startuml Connessione_4_Stato_risposta
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+
+[-> P : risponde sì o no
+alt coincide
+  P -> CM : confermaStatoProposto()
+  CM -> IC : impostaStato(proposto)
+else non coincide
+  [<- P : chiede se il cubo è risolto
+  [-> P : risponde "È risolto"\no "Non è risolto"
+  alt è risolto
+    P -> CM : confermaRisolto()
+    CM -> IC : impostaStato(risolto)
+  else non è risolto
+    P -> CM : statoSconosciuto()
+    CM -> IC : impostaStato(sconosciuto)
+  end
+end
+@enduml

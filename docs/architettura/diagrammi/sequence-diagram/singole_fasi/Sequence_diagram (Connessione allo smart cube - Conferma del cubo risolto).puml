@@ -1,0 +1,29 @@
+@startuml Connessione_5_Cubo_risolto
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Connection\nManager" as CM
+participant "«interface»\nICube\nConnection" as IC
+participant "«interface»\nICube\nDriver" as ID
+participant "Smart cube" as Cube
+
+opt nessun tentativo in corso
+  [-> P : tocca "Cubo\nrisolto"
+  P -> CM : confermaRisolto()
+  CM -> IC : impostaStato(risolto)
+  opt reset (Should)
+    IC -> ID : resetStato()
+    ID -> Cube : reset
+  end
+end
+@enduml

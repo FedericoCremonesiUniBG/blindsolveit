@@ -1,0 +1,29 @@
+@startuml Tentativo_6_Interruzione
+hide footbox
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam maxMessageSize 50
+skinparam boxPadding 4
+<style>
+participant {
+  Padding 6
+}
+</style>
+participant "Presenters/\nViewModels" as P
+participant "Session\nOrchestrator" as SO
+participant "«interface»\nICube\nConnection" as IC
+
+opt il tentativo viene interrotto
+  alt disconnessione
+    IC ->> SO : disconnesso
+  else uscita dalla schermata\no app in background
+    P -> SO : interrompiTentativo()
+  end
+  SO -> SO : scarta il tentativo
+  SO -> IC : smettiDiAscoltare()
+  SO ->> P : tentativo interrotto
+  [<- P : avvisa l'utente
+end
+@enduml
